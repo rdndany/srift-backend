@@ -1444,6 +1444,15 @@ export class Player implements EffectOwner {
     this.realm.emitNear(x, y, z, soft ? { t: 'burst', id, x, y, z, count: 8, soft: true } : { t: 'burst', id, x, y, z, count: 32 });
   }
 
+  /** Is there a block of still (source) water on a side of this cell? */
+  private waterSourceBeside(x: number, y: number, z: number): boolean {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const id = this.world.getBlock(x + dx, y, z + dz);
+      if (FLUID_KIND[id] === FLUID_WATER && isFluidSource(id)) return true;
+    }
+    return false;
+  }
+
   /** Remove a block as the player: sounds, particles and (survival) drops + tool wear. */
   breakBlock(x: number, y: number, z: number): void {
     const id = this.world.getBlock(x, y, z);
@@ -1457,9 +1466,12 @@ export class Player implements EffectOwner {
     const kept = ench.silk && silkKeeps(id) && canHarvest(def, tool);
 
     this.puff(x, y, z, id, false);
-    this.realm.emitNear(x, y, z, { t: 'sound', sound: def.sound, action: 'break', vol: 1 });
+    this.realm.emitNear(x, y, z, { t: 'sound', sound: def.sound, action: 'break', vol: 1, block: id });
     // Ice leaves water behind (the original needs silk touch to keep it). A sea plant does too, so the sea closes over the stalk.
-    const flood = isSeaPlant(id) || (id === B.ICE && !kept && this.world.getBlock(x, y - 1, z) !== B.AIR);
+    // Digging a wall of rock out of the water opens a hole the water fills whole, as the sea beside it stands (a tunnel under water
+    // is flooded, not a thin film on the floor): a block with water on a side of it, and a roof or more water over it.
+    const sunk = IS_SOLID[id] === 1 && this.world.getBlock(x, y + 1, z) !== B.AIR && this.waterSourceBeside(x, y, z);
+    const flood = isSeaPlant(id) || (id === B.ICE && !kept && this.world.getBlock(x, y - 1, z) !== B.AIR) || sunk;
     this.world.setBlock(x, y, z, flood ? B.WATER : B.AIR);
     const contents = this.realm.takeBlock(x, y, z, id);
 
@@ -2315,7 +2327,7 @@ export class Player implements EffectOwner {
           }
           if (this.hitTimer <= 0 && this.breakProgress < 1) {
             this.hitTimer = 0.24;
-            this.realm.emitNear(target.x, target.y, target.z, { t: 'sound', sound: def.sound, action: 'hit', vol: 1 });
+            this.realm.emitNear(target.x, target.y, target.z, { t: 'sound', sound: def.sound, action: 'hit', vol: 1, block: target.id });
             // Each blow knocks a few chips off the block.
             this.realm.emitNear(target.x, target.y, target.z, { t: 'burst', id: target.id, x: target.x, y: target.y, z: target.z, count: 3 });
           }
@@ -4460,6 +4472,8 @@ export class Player implements EffectOwner {
 
   /** Absorb experience (an orb reached you, or a cheat). Plays the pickup sound and announces new levels. */
   addXp(amount: number, orb = false): void {
+    // No experience on the island: levels are for the multiplayer realm.
+    if (!this.realm.hasLevels) return;
     const gained = this.xp.add(this.mode === 'survival' ? this.mend(amount) : amount);
     // At the level cap the surplus fills bottles o' enchanting, which are yours to keep, use or trade.
     if (this.mode === 'survival') {

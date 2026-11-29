@@ -321,6 +321,28 @@ export class World implements WorldAccess {
     if (this.frame % 30 === 0) this.unloadFar(pcx, pcz, R + 3);
   }
 
+  private culled = false;
+
+  /**
+   * Hides the chunks that lie wholly past `far` blocks from (x, z), where the fog has taken them (0 shows everything again).
+   * Under water the fog ends within ~100 blocks while the land is loaded for 240: the far chunks would be drawn only to be painted over.
+   * The distance is flat, and the fog's is the straight line, so a chunk hidden here is always fully fogged.
+   */
+  cullFogged(x: number, z: number, far: number): void {
+    if (far <= 0 && !this.culled) return;
+    this.culled = far > 0;
+    const limit = far * far;
+    for (const c of this.chunks.values()) {
+      const x0 = c.cx * CHUNK_SIZE;
+      const z0 = c.cz * CHUNK_SIZE;
+      const dx = x < x0 ? x0 - x : x > x0 + CHUNK_SIZE ? x - x0 - CHUNK_SIZE : 0;
+      const dz = z < z0 ? z0 - z : z > z0 + CHUNK_SIZE ? z - z0 - CHUNK_SIZE : 0;
+      const show = far <= 0 || dx * dx + dz * dz <= limit;
+      if (c.opaque) c.opaque.visible = show;
+      if (c.translucent) c.translucent.visible = show;
+    }
+  }
+
   private neighborsLoaded(cx: number, cz: number): boolean {
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {

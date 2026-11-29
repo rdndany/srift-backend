@@ -583,3 +583,28 @@ describe('shapes', () => {
     }
   });
 });
+describe('digging out of the water', () => {
+  it('floods a tunnel dug under water whole, block after block', () => {
+    const { s, world } = make();
+    // A rock mass with a flooded cave on one side and a roof of stone over everything.
+    for (let x = CX; x <= CX + 6; x++) for (let y = FLOOR + 1; y <= FLOOR + 4; y++) for (let z = CZ - 2; z <= CZ + 2; z++) world.setBlock(x, y, z, B.STONE);
+    for (let x = CX - 3; x < CX; x++) for (let y = FLOOR + 1; y <= FLOOR + 3; y++) for (let z = CZ - 2; z <= CZ + 2; z++) world.setBlock(x, y, z, B.WATER);
+    for (let x = CX - 3; x < CX; x++) for (let z = CZ - 2; z <= CZ + 2; z++) world.setBlock(x, FLOOR + 4, z, B.STONE);
+    s.breakBlock(CX, FLOOR + 1, CZ);
+    s.breakBlock(CX + 1, FLOOR + 1, CZ);
+    s.breakBlock(CX + 2, FLOOR + 1, CZ);
+    for (let x = CX; x <= CX + 2; x++) expect(world.getBlock(x, FLOOR + 1, CZ)).toBe(B.WATER);
+  });
+
+  it('leaves a hole in dry rock dry, and one open to the air', () => {
+    const { s, world } = make();
+    world.setBlock(CX + 4, FLOOR + 1, CZ, B.STONE);
+    s.breakBlock(CX + 4, FLOOR + 1, CZ);
+    expect(world.getBlock(CX + 4, FLOOR + 1, CZ)).toBe(B.AIR);
+    // A block under open sky beside a pond: nothing roofs the hole, so it fills the way water does.
+    world.setBlock(CX + 5, FLOOR + 1, CZ, B.WATER);
+    world.setBlock(CX + 6, FLOOR + 1, CZ, B.STONE);
+    s.breakBlock(CX + 6, FLOOR + 1, CZ);
+    expect(world.getBlock(CX + 6, FLOOR + 1, CZ)).not.toBe(B.WATER);
+  });
+});

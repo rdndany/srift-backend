@@ -56,6 +56,8 @@ export interface FxFrame {
   underwater: boolean;
   /** World Y of the water's surface while the eyes are under it. */
   surfaceY: number;
+  /** The water over the eyes opens to the sky (false in a flooded cave, where what is above is rock, not land and sky). */
+  seaOpen?: boolean;
   /** 0..1, how strong the sun shafts through the water are this frame (0 above water, in lava, under rock). */
   shafts: number;
   /** The direction the light comes from (the sun by day, the moon at night). */
@@ -267,6 +269,40 @@ class WaterShafts extends Effect {
 const DISTANCE_BLUR = /* glsl */ `
 uniform float uNear;
 uniform float uFar;
+uniform float uCheap;
+uniform float uSea;
+uniform float uSeaY;
+uniform mat4 uProjInv;
+uniform mat4 uCamWorld;
+
+/** How much of this pixel is above the water, seen from under it: the sky and the land past the surface (1), or the sea itself (0). */
+float aboveWater(vec2 suv, float sd) {
+  vec4 v = uProjInv * vec4(suv * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
+  v /= v.w;
+  if (sd > 0.999) {
+    float up = normalize((uCamWorld * vec4(v.xyz, 0.0)).xyz).y;
+    return smoothstep(0.0, 0.12, up);
+  }
+  float wy = (uCamWorld * vec4(v.xyz, 1.0)).y;
+  return smoothstep(uSeaY - 0.6, uSeaY - 0.2, wy);
+}
+
+/** The view through the water's skin: what is above it is out of focus, the way the real thing is. */
+vec3 seenThrough(vec2 uv, vec3 sharp, float a) {
+  float rad = 6.5 * (resolution.y / 900.0);
+  vec2 px = texelSize * rad;
+  vec3 acc = sharp;
+  float w = 1.0;
+  for (int i = 0; i < 8; i++) {
+    float ang = float(i) * 0.7853982;
+    float reach = (i % 2 == 0) ? 1.0 : 0.55;
+    vec2 suv = uv + vec2(cos(ang), sin(ang)) * px * reach;
+    float tap = aboveWater(suv, readDepth(suv));
+    acc += texture2D(inputBuffer, suv).rgb * tap;
+    w += tap;
+  }
+  return mix(sharp, acc / w, a);
+}
 
 vec3 farTap(vec2 uv, vec2 o, float centerZ, inout float w) {
   vec2 suv = uv + o;
@@ -280,6 +316,14 @@ vec3 farTap(vec2 uv, vec2 o, float centerZ, inout float w) {
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+  // Eyes under the water: the sky and the land past the surface are seen through it, soft.
+  if (uSea > 0.5) {
+    float a = aboveWater(uv, depth);
+    if (a > 0.02) {
+      outputColor = vec4(seenThrough(uv, inputColor.rgb, a), inputColor.a);
+      return;
+    }
+  }
   // The dome and the clouds leave the depth clear. Blurring that paints the whole sky soft.
   if (depth > 0.999) {
     outputColor = inputColor;
@@ -296,6 +340,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
   vec2 px = texelSize * rad;
   float w = 0.28;
   vec3 acc = inputColor.rgb * w;
+  // (Under water the haze starts at the eyes, so nearly every pixel blurs: four taps there, at a wider reach, instead of eight.)
+  if (uCheap > 0.5) {
+    px *= 1.35;
+    acc += farTap(uv, px * vec2(0.7, 0.7), centerZ, w);
+    acc += farTap(uv, px * vec2(-0.7, 0.7), centerZ, w);
+    acc += farTap(uv, px * vec2(0.7, -0.7), centerZ, w);
+    acc += farTap(uv, px * vec2(-0.7, -0.7), centerZ, w);
+    outputColor = vec4(acc / max(w, 0.001), inputColor.a);
+    return;
+  }
   acc += farTap(uv, px * vec2(1.0, 0.0), centerZ, w);
   acc += farTap(uv, px * vec2(-1.0, 0.0), centerZ, w);
   acc += farTap(uv, px * vec2(0.0, 1.0), centerZ, w);
@@ -309,20 +363,100 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 `;
 
 class DistanceBlur extends Effect {
-  constructor() {
+  constructor(camera: THREE.Camera) {
     super('DistanceBlur', DISTANCE_BLUR, {
       blendFunction: BlendFunction.NORMAL,
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map<string, THREE.Uniform>([
         ['uNear', new THREE.Uniform(60)],
         ['uFar', new THREE.Uniform(120)],
+        ['uCheap', new THREE.Uniform(0)],
+        ['uSea', new THREE.Uniform(0)],
+        ['uSeaY', new THREE.Uniform(0)],
+        // The camera's own matrices (shared, so they follow it).
+        ['uProjInv', new THREE.Uniform((camera as THREE.PerspectiveCamera).projectionMatrixInverse)],
+        ['uCamWorld', new THREE.Uniform(camera.matrixWorld)],
       ]),
     });
   }
 
-  set(near: number, far: number): void {
+  /** Under water (eyes in the sea, its surface at `surfaceY`) what is above the surface is drawn soft. */
+  setSea(on: boolean, surfaceY: number): void {
+    this.uniforms.get('uSea')!.value = on ? 1 : 0;
+    this.uniforms.get('uSeaY')!.value = surfaceY;
+  }
+
+  set(near: number, far: number, cheap = false): void {
     this.uniforms.get('uNear')!.value = near;
     this.uniforms.get('uFar')!.value = far;
+    this.uniforms.get('uCheap')!.value = cheap ? 1 : 0;
+  }
+}
+
+/**
+ * Shafts of light that fan out from the sun (or the moon) and stay when it is out of the picture: the streaks come from where the light
+ * lies in the sky, which may be above the top of the screen. (The shafts of `SunRays` need the disc in view to have anything to smear.)
+ */
+const SKY_RAYS = /* glsl */ `
+uniform vec2 uSunUv;
+uniform float uAmount;
+uniform float uTime;
+uniform vec3 uColor;
+
+float lane(float i, float k) {
+  return fract(sin(mod(i, k) * 127.1 + k * 311.7) * 43758.5453);
+}
+
+/** Smooth noise round the circle: k streaks' worth of lattice points, wrapping where the angle does. */
+float around(float a, float k) {
+  float t = a * k;
+  float i = floor(t);
+  float f = fract(t);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(lane(i, k), lane(i + 1.0, k), f);
+}
+
+void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
+  if (uAmount < 0.002) {
+    outputColor = vec4(0.0);
+    return;
+  }
+  vec2 p = uv - uSunUv;
+  p.x *= resolution.x / resolution.y;
+  float r = length(p);
+  float a = atan(p.y, p.x) / 6.2831853 + 0.5;
+  // Two sets of streaks of different widths, drifting slowly so that they breathe.
+  float s1 = around(a + uTime * 0.004, 40.0);
+  float s2 = around(a - uTime * 0.0027, 96.0);
+  float s3 = around(a + uTime * 0.0013, 17.0);
+  float streak = pow(clamp(s1 * 0.5 + s2 * 0.35 + s3 * 0.35, 0.0, 1.0), 2.4);
+  // Strong round the light, thinning away from it; a long tail so that a sun above the picture still lays streaks across it.
+  float fall = exp(-r * 1.15) * (0.25 + 0.75 * smoothstep(0.0, 0.5, r));
+  // The sky takes the light fully; land and sea in the way take some of it.
+  float seen = depth > 0.999 ? 1.0 : 0.5;
+  outputColor = vec4(uColor * streak * fall * uAmount * seen, 1.0);
+}
+`;
+
+class SkyRays extends Effect {
+  constructor() {
+    super('SkyRays', SKY_RAYS, {
+      blendFunction: BlendFunction.SCREEN,
+      attributes: EffectAttribute.DEPTH,
+      uniforms: new Map<string, THREE.Uniform>([
+        ['uSunUv', new THREE.Uniform(new THREE.Vector2(0.5, 1.5))],
+        ['uAmount', new THREE.Uniform(0)],
+        ['uTime', new THREE.Uniform(0)],
+        ['uColor', new THREE.Uniform(new THREE.Color(1, 0.93, 0.76))],
+      ]),
+    });
+  }
+
+  set(u: number, v: number, amount: number, color: THREE.Color, time: number): void {
+    (this.uniforms.get('uSunUv')!.value as THREE.Vector2).set(u, v);
+    this.uniforms.get('uAmount')!.value = amount;
+    this.uniforms.get('uTime')!.value = time;
+    (this.uniforms.get('uColor')!.value as THREE.Color).copy(color);
   }
 }
 
@@ -367,12 +501,18 @@ export class PostFx {
   private fxPass: EffectPass | null = null;
   private rays: SunRays | null = null;
   private distanceBlur: DistanceBlur | null = null;
+  private skyRays: SkyRays | null = null;
+  private readonly skyRayColor = new THREE.Color();
+  private readonly tmpC = new THREE.Vector3();
   private shafts: WaterShafts | null = null;
   private bloom: Glow | null = null;
   private grade: GradeEffect | null = null;
   private vignette: VignetteEffect | null = null;
   private blurPass: KawaseBlurPass | null = null;
   private flags: FxFlags = { ...DEFAULT_FX, ao: false, glow: false, grade: false, rays: false, menuBlur: false };
+  /** How long the eyes have been under water (0 .. 0.6 s), and whether the occlusion is resting because of it. */
+  private seaTime = 0;
+  private aoRests = false;
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
   private readonly shadow = new THREE.Vector3();
@@ -443,10 +583,14 @@ export class PostFx {
     const grade = new GradeEffect();
     const vignette = new VignetteEffect({ offset: 0.45, darkness: 0.42 });
     const shafts = new WaterShafts(rays.texture);
-    const distanceBlur = new DistanceBlur();
+    const distanceBlur = new DistanceBlur(camera);
     // The water warp in the grade reads the original picture, so anything drawn before it is wiped
     // while the eyes are under. The sea rays come after the grade, or the water swallows them.
-    const fxPass = new EffectPass(camera, distanceBlur, rays, bloom, grade, vignette, shafts);
+    // (The blur has a pass of its own, before that one: under water the warp in the grade reads the picture as it came in and would wipe it.)
+    const skyRays = new SkyRays();
+    composer.addPass(new EffectPass(camera, distanceBlur, skyRays));
+    this.skyRays = skyRays;
+    const fxPass = new EffectPass(camera, rays, bloom, grade, vignette, shafts);
     composer.addPass(fxPass);
 
     const blurPass = new KawaseBlurPass({ kernelSize: KernelSize.LARGE, resolutionScale: 0.5 });
@@ -572,7 +716,16 @@ export class PostFx {
       }
       this.grade!.set(this.shadow, this.light, amount, 1.06 + 0.14 * frame.dusk);
     }
-    this.distanceBlur!.set(frame.fogNear, frame.fogFar);
+    // Under water the occlusion is the most expensive part of the picture (it draws the whole scene again for its depth, and the sea a
+    // third and fourth time) and the haze hides what it would darken. It rests while the eyes are under, with a short delay either way
+    // so that bobbing at the surface does not make it blink.
+    this.seaTime = Math.min(0.6, Math.max(0, this.seaTime + (frame.underwater ? frame.dt : -2 * frame.dt)));
+    if (this.seaTime >= 0.6) this.aoRests = true;
+    else if (this.seaTime <= 0) this.aoRests = false;
+    this.ao!.enabled = f.ao && (frame.warm === true || !this.aoRests);
+    this.distanceBlur!.set(frame.fogNear, frame.fogFar, frame.underwater);
+    this.distanceBlur!.setSea(frame.underwater && frame.seaOpen !== false, frame.surfaceY);
+    this.setSkyRays(frame, open);
     // The blur lives in this pass, so the pass stays on even when the colour grade and the shafts are off.
     this.fxPass!.enabled = true;
 
@@ -585,6 +738,31 @@ export class PostFx {
 
     this.blurPass!.enabled = f.menuBlur && frame.menu;
     composer.render(frame.dt);
+  }
+
+  /** The fan of light from the sun or the moon, wherever it is in the sky (see `SkyRays`). Off under water, under rock, and in a black moon's night. */
+  private setSkyRays(frame: FxFrame, open: number): void {
+    const fx = this.skyRays;
+    if (!fx) return;
+    const night = 1 - frame.day;
+    const moon = night > frame.day;
+    this.camera.getWorldDirection(this.tmpB);
+    // Where the light lies on the screen (it may be beyond the edge), and whether it is in front of the eyes at all.
+    const facing = frame.sunDir.dot(this.tmpB);
+    const toward = sstep(-0.05, 0.4, facing);
+    let amount = 0;
+    if (this.flags.rays && !frame.underwater && (frame.warp ?? 0) < 0.02 && toward > 0 && !(moon && frame.blackMoon)) {
+      const base = moon ? 0.16 * night : (0.34 + 0.3 * frame.dusk) * frame.day;
+      amount = base * toward * open * (1 - 0.8 * frame.rain);
+    }
+    if (frame.warm === true) amount = Math.max(amount, 0.001);
+    if (amount <= 0.0005) {
+      fx.set(0.5, 2, 0, this.skyRayColor, 0);
+      return;
+    }
+    this.tmpC.copy(this.camera.position).addScaledVector(frame.sunDir, 100).project(this.camera);
+    this.skyRayColor.setRGB(moon ? 0.55 : 1, moon ? 0.7 : 0.93 - 0.1 * frame.dusk, moon ? 1 : 0.76 - 0.2 * frame.dusk);
+    fx.set(this.tmpC.x * 0.5 + 0.5, this.tmpC.y * 0.5 + 0.5, amount, this.skyRayColor, performance.now() / 1000);
   }
 
   /** For tuning and the debug hook. */
@@ -605,6 +783,7 @@ export class PostFx {
     this.fxPass = null;
     this.rays = null;
     this.distanceBlur = null;
+    this.skyRays = null;
     this.shafts = null;
     this.bloom = null;
     this.grade = null;

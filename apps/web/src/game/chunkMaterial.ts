@@ -481,6 +481,7 @@ ${HERO_TILES.map((n) => {
   float seaLid = 0.0;
   float seaSeal = 0.0;
   vec3 lidColor = vec3(0.0);
+  vec3 roadAdd = vec3(0.0);
 
   if (water) {
     // The mesher marks the sheet (vExtra 1) and the same sheet seen from below (vExtra 2). A slope is still
@@ -548,7 +549,12 @@ ${HERO_TILES.map((n) => {
       lidColor *= mix(0.2, 1.0, lit);
       seaLid = 1.0;
       n = sn;
-      alpha = mix(0.55, 0.32, smoothstep(0.2, 0.8, upN)) * (0.92 + 0.08 * crest);
+      // What lies above the water is seen through it: never as clear as air. A shallow swimmer looking straight up still has a veil of
+      // water over the sky and the shore, and the deeper the eyes are, the thicker that veil.
+      float below = clamp(vWorld.y - cameraPosition.y, 0.0, 24.0);
+      float murk = smoothstep(0.5, 14.0, below);
+      float veil = mix(0.7, 0.5, smoothstep(0.2, 0.8, upN));
+      alpha = mix(veil, 0.92, murk * 0.65) * (0.92 + 0.08 * crest);
     } else {
       // Light the water from the swell, not from the face normal, so a glance across the sea does not strobe.
       n = nw;
@@ -564,6 +570,24 @@ ${HERO_TILES.map((n) => {
     // Glints: a hard shine where the swells mirror the sun or the moon.
     float sp = max(dot(R, uLightDir), 0.0);
     tex.rgb += uSun * (pow(sp, 40.0) * 1.0 + pow(sp, 14.0) * 0.1) * uGlint * top * skyReach;
+    // The light's road: from the sun or the moon a path of glitter lies across the sea towards you, whatever the angle of the light.
+    // It is added after the lighting (a moon road would be lost in the dark of the night otherwise) and is stronger the lower the light.
+    if (top > 0.5) {
+      vec2 toLight = normalize(uLightDir.xz + vec2(0.0001, 0.0));
+      vec2 along = normalize(-V.xz + vec2(0.0001, 0.0));
+      float align = max(dot(along, toLight), 0.0);
+      float lane = pow(align, 44.0) * 0.9 + pow(align, 8.0) * 0.24;
+      float elev = smoothstep(-0.04, 0.1, uLightDir.y) * (1.0 - 0.2 * smoothstep(0.4, 0.95, uLightDir.y));
+      float spark = smoothstep(0.38, 0.95, wnoise3(vec3(wp2 * 1.25, tm * 0.8))) * (0.55 + 0.45 * wnoise3(vec3(wp2 * 3.1 + 11.0, tm * 1.6)));
+      float reach = 0.35 + 0.65 * smoothstep(8.0, 90.0, vDepth);
+      // Glitter: a soft sheen over the lane, and hot points where a swell faces the light.
+      float roadAmt = lane * elev * reach * (0.2 + 0.8 * spark + 0.9 * spark * spark * spark) * clamp(uGlint, 0.0, 1.0) * skyReach;
+      float dayK = clamp(uDay, 0.0, 1.0);
+      vec3 moonRoad = vec3(0.2, 0.3, 0.42) * (1.0 - dayK);
+      vec3 sunRoad = vec3(1.0, 0.94, 0.78) * 0.7 * dayK;
+      roadAdd = (uSun * 1.2 + uGlow * 0.5 + moonRoad + sunRoad) * roadAmt;
+      seaSeal = max(seaSeal, clamp(roadAmt * 2.0, 0.0, 1.0));
+    }
     // (The material's own opacity is for glass and ice: the water's is what is set above.)
     alpha = min(alpha / max(uOpacity, 0.01), 1.0);
   }
@@ -629,9 +653,12 @@ ${HERO_TILES.map((n) => {
     float dep = clamp((vExtra - 1.0) / 3.0, 0.0, 1.0);
     rgb *= mix(vec3(0.78, 0.88, 1.0), vec3(0.55, 0.7, 0.9), dep * 0.35);
     // Sunlight through the ripples: only where the sky reaches this block. A cave with no sun or moon stays dark.
-    float cau = caustic(vWorld.xz * 0.16, uTime * 0.4);
     float sunHere = smoothstep(0.04, 0.4, vLight.g) * clamp(uGlint, 0.0, 1.0);
-    rgb += vec3(0.62, 0.84, 1.08) * cau * sunHere * (1.0 - dep * 0.85) * max(n.y, 0.18) * 0.9;
+    // (The net is four rounds of sines and divisions: not worked out where it would add nothing, in a cave, at night, deep down.)
+    if (sunHere * (1.0 - dep * 0.85) > 0.01) {
+      float cau = caustic(vWorld.xz * 0.16, uTime * 0.4);
+      rgb += vec3(0.62, 0.84, 1.08) * cau * sunHere * (1.0 - dep * 0.85) * max(n.y, 0.18) * 0.9;
+    }
   }
   // Glass stays clear face-on and picks up a cool reflection where you look along it.
   if (aux.b > 0.5) {
@@ -654,6 +681,8 @@ ${HERO_TILES.map((n) => {
   // Full cover, on land and under water. A light veil leaves the chunk edge as a solid shape, so
   // land that has not loaded yet reads as a hole and a chunk that arrives pops in.
   rgb = mix(rgb, skyAt(-V), fog);
+  // The road of light stays bright into the haze: it is the light itself, not the water.
+  rgb += roadAdd * (1.0 - 0.45 * fog);
   float outA = alpha * uOpacity;
   if (seaLid < 0.5) outA = mix(outA, 1.0, seaSeal);
   // The underside stops where the water is loaded. It fades out before that edge, so no line is left across the sea.

@@ -3,7 +3,7 @@
 import { B, CLASSES, CLASS_IDS, EXPANSIONS, GAME_VERSION, I, STATUS_LABEL, latestExpansion, toolId, type ClassId, type ContentKind, type Expansion, type ExpansionContent } from '@solrift/shared';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ClassSkills } from './ClassSkills';
-import { AccountPanel } from './AccountPanel';
+import { SiteNav } from './SiteNav';
 import { COUNTS } from './beyondGuide';
 import { Blocks } from './BlockCube';
 import { ClickSparks, CountUp, Embers, Marquee, Reveal, Spot, useFrontMotion } from './fx';
@@ -110,26 +110,19 @@ export function Landing({ onEnter }: { onEnter: (way: Way, mode: HomeMode | null
       {asking !== false && <WayDialog mode={asking} onDone={onEnter} onClose={() => setAsking(false)} />}
       <div className="fp-rail" data-no-play>
         <button className="fp-brand" onClick={() => scrollTo('fp-top')} aria-label="SolRift, to the top"><img src="/art/solrift-token-logo.png" alt="SolRift" draggable={false} /></button>
-          <header className="fp-nav fp-px">
-          <span className="fp-brand-gap" aria-hidden="true" />
-          <nav className="site-nav fp-links" aria-label="Menu">
-            <button className="fp-link-play" onClick={onPlay}>
-              Play
-            </button>
-            <button onClick={goBeyond}>The World</button>
-            <button onClick={() => scrollTo('site-features')}>Classes</button>
-            <button onClick={() => scrollTo('l-expansions')}>Expansions</button>
-            <button className="fp-link-farm" onClick={goFarm}>Farm</button>
-            <button className="fp-link-ranks" onClick={goRanks}>Ranks</button>
-            <button className="fp-link-market" onClick={goMarket}>Market</button>
-            <button className="fp-link-shop" onClick={goShop}>Shop</button>
-            <button className="fp-link-token" onClick={goToken}>Token</button>
-          </nav>
-          <div className="fp-account">
-            <AccountPanel bar />
-          </div>
-          <i className="fp-progress" aria-hidden="true" />
-        </header>
+          <SiteNav
+            links={[
+              { label: 'Play', className: 'fp-link-play', onClick: onPlay },
+              { label: 'The World', onClick: goBeyond },
+              { label: 'Classes', onClick: () => scrollTo('site-features') },
+              { label: 'Expansions', onClick: () => scrollTo('l-expansions') },
+              { label: 'Farm', className: 'fp-link-farm', onClick: goFarm },
+              { label: 'Ranks', className: 'fp-link-ranks', onClick: goRanks },
+              { label: 'Market', className: 'fp-link-market', onClick: goMarket },
+              { label: 'Shop', className: 'fp-link-shop', onClick: goShop },
+              { label: 'Token', className: 'fp-link-token', onClick: goToken },
+            ]}
+          />
       </div>
 
       <section className="fp-hero" id="fp-top">

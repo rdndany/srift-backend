@@ -2,7 +2,7 @@
 
 import { B, BEYOND_BIOMES, GAME_VERSION, type BeyondBiome, type BiomeFamily } from '@solrift/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { AccountPanel } from './AccountPanel';
+import { SiteNav } from './SiteNav';
 import { Blocks } from './BlockCube';
 import { COPY, COUNTS, DEEDS, FAMILIES, PLACES, RARITY_LABEL, REALMS, CAVES, biomesIn, caveName, caveText, familyName, placeText, rarityCounts } from './beyondGuide';
 import { SHOTS, shotUrl, type Shot } from './beyondShots';
@@ -192,26 +192,19 @@ export function BeyondPage() {
 
       <div className="fp-rail" data-no-play>
         <button className="fp-brand" onClick={() => toFront(null)} aria-label="SolRift, to the front page"><img src="/art/solrift-token-logo.png" alt="SolRift" draggable={false} /></button>
-          <header className="fp-nav fp-px">
-          <span className="fp-brand-gap" aria-hidden="true" />
-          <nav className="site-nav fp-links" aria-label="Menu">
-            <button className="fp-link-play" onClick={play}>
-              Play
-            </button>
-            <button aria-current="page" onClick={() => document.getElementById('home-layer')?.scrollTo({ top: 0, behavior: 'smooth' })}>The World</button>
-            <button onClick={() => toFront('site-features')}>Classes</button>
-            <button onClick={() => toFront('l-expansions')}>Expansions</button>
-            <button className="fp-link-farm" onClick={goFarm}>Farm</button>
-            <button className="fp-link-ranks" onClick={goRanks}>Ranks</button>
-            <button className="fp-link-market" onClick={goMarket}>Market</button>
-            <button className="fp-link-shop" onClick={goShop}>Shop</button>
-            <button className="fp-link-token" onClick={goToken}>Token</button>
-          </nav>
-          <div className="fp-account">
-            <AccountPanel bar />
-          </div>
-          <i className="fp-progress" aria-hidden="true" />
-        </header>
+          <SiteNav
+            links={[
+              { label: 'Play', className: 'fp-link-play', onClick: play },
+              { label: 'The World', current: true, onClick: () => document.getElementById('home-layer')?.scrollTo({ top: 0, behavior: 'smooth' }) },
+              { label: 'Classes', onClick: () => toFront('site-features') },
+              { label: 'Expansions', onClick: () => toFront('l-expansions') },
+              { label: 'Farm', className: 'fp-link-farm', onClick: goFarm },
+              { label: 'Ranks', className: 'fp-link-ranks', onClick: goRanks },
+              { label: 'Market', className: 'fp-link-market', onClick: goMarket },
+              { label: 'Shop', className: 'fp-link-shop', onClick: goShop },
+              { label: 'Token', className: 'fp-link-token', onClick: goToken },
+            ]}
+          />
       </div>
 
       {/* ------------------------------------------------------------------ the top */}

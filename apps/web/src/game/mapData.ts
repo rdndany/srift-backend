@@ -98,7 +98,10 @@ export function paintArea(src: MapSource, x0: number, z0: number, w: number, h: 
 
 /** What a block looks like from above: the average of its top texture, with fixed greens for the tinted ones. */
 export function blockColors(atlas: HTMLCanvasElement): (id: number) => RGB {
-  const g = atlas.getContext('2d', { willReadFrequently: true })!;
+  // The whole atlas is read once, here, while the game loads. Reading a tile at the moment the map first meets a block (kelp, a
+  // sea plant, a new ore) made the graphics card hand the picture back in the middle of a frame: a freeze of up to a second.
+  const aw = atlas.width;
+  const whole = atlas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, aw, atlas.height).data;
   const cache = new Map<number, RGB>();
   const fixed: Record<number, RGB> = {
     [B.GRASS]: [102, 158, 60],
@@ -118,17 +121,21 @@ export function blockColors(atlas: HTMLCanvasElement): (id: number) => RGB {
     let rgb = fixed[id];
     if (!rgb) {
       const tile = BLOCKS[id].tiles.top;
-      const data = g.getImageData((tile % ATLAS_COLS) * TILE_PX, Math.floor(tile / ATLAS_COLS) * TILE_PX, TILE_PX, TILE_PX).data;
+      const left = (tile % ATLAS_COLS) * TILE_PX;
+      const top = Math.floor(tile / ATLAS_COLS) * TILE_PX;
       let r = 0;
       let gr = 0;
       let b = 0;
       let n = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] < 128) continue;
-        r += data[i];
-        gr += data[i + 1];
-        b += data[i + 2];
-        n++;
+      for (let y = 0; y < TILE_PX; y++) {
+        for (let x = 0; x < TILE_PX; x++) {
+          const i = ((top + y) * aw + left + x) * 4;
+          if (whole[i + 3] < 128) continue;
+          r += whole[i];
+          gr += whole[i + 1];
+          b += whole[i + 2];
+          n++;
+        }
       }
       rgb = n ? [Math.round(r / n), Math.round(gr / n), Math.round(b / n)] : [128, 128, 128];
     }

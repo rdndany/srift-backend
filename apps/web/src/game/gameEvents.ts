@@ -95,7 +95,7 @@ export function makeEventHandler(parts: EventParts): (events: SessionEvent[]) =>
           break;
         }
         case 'sound':
-          audio.play(e.sound, e.action, e.vol, e.x !== undefined && e.z !== undefined ? panOf(e.x, e.z) : 0);
+          audio.play(e.sound, e.action, e.vol, e.x !== undefined && e.z !== undefined ? panOf(e.x, e.z) : 0, e.block);
           if ((e.action === 'step' || e.action === 'land') && e.x !== undefined && e.y !== undefined && e.z !== undefined) footDust(e.sound, e.action, e.x, e.y, e.z, e.vol);
           break;
         case 'chest':

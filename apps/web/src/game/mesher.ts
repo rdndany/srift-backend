@@ -334,13 +334,15 @@ function plantsInWater(region: Uint16Array, yCount: number): Uint16Array {
         const above = region[regionIndex(x, t, z)];
         let wet = FLUID_KIND[above] === FLUID_WATER;
         // (Only the plants of the sea itself, with water round them: a meadow of grass and flowers must never be taken for water.)
-        if (!wet && above === 0 && SEA_PLANTS.has(region[regionIndex(x, t - 1, z)])) {
+        if (!wet && (above === 0 || IS_OPAQUE[above] === 1) && SEA_PLANTS.has(region[regionIndex(x, t - 1, z)])) {
           let sides = 0;
           for (let d = 0; d < 4; d++) {
             const nb = region[regionIndex(x + SHORE_DX[d], t - 1, z + SHORE_DZ[d])];
             if (FLUID_KIND[nb] === FLUID_WATER || SEA_PLANTS.has(nb)) sides++;
           }
-          wet = sides >= 3;
+          // Open air over it: it must stand in the water (three sides). A roof over it (a flooded cave, a crawlspace) is no surface:
+          // one side of water is enough, or the water would draw a wall round the stalk.
+          wet = above === 0 ? sides >= 3 : sides >= 1;
         }
         if (!wet) continue;
         if (out === region) out = region.slice();

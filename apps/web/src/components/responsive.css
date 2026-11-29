@@ -135,6 +135,539 @@
   }
 }
 
+/* ---------- phone and tablet: the links leave the bar and open in a drawer (see SiteNav.tsx) ---------- */
+
+#home .fp .fp-burger,
+#home .fp .fp-menu-layer {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  #home .fp .fp-links {
+    display: none;
+  }
+  #home .fp .fp-account {
+    margin-left: auto;
+  }
+  #home .fp .fp-burger {
+    display: inline-flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    background: rgba(8, 5, 16, 0.55);
+    color: #fff;
+  }
+  #home .fp .fp-burger i {
+    display: block;
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    transition: transform 0.16s ease, opacity 0.16s ease;
+  }
+  #home .fp .fp-burger.on i:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+  }
+  #home .fp .fp-burger.on i:nth-child(2) {
+    opacity: 0;
+  }
+  #home .fp .fp-burger.on i:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
+  }
+  #home .fp .fp-menu-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    pointer-events: none;
+  }
+  #home .fp .fp-menu-layer.open {
+    pointer-events: auto;
+  }
+  #home-layer:has(.fp-menu-layer.open) {
+    overflow: hidden;
+  }
+  #home .fp .fp-drawer-shade {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  #home .fp .fp-menu-layer.open .fp-drawer-shade {
+    opacity: 1;
+  }
+  #home .fp .fp-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: min(340px, 86vw);
+    padding: max(20px, env(safe-area-inset-top)) 0 max(16px, env(safe-area-inset-bottom));
+    border-left: 2px solid rgba(255, 196, 90, 0.5);
+    background: linear-gradient(#171028, #0c0817);
+    box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
+    overflow-y: auto;
+    visibility: hidden;
+    transform: translateX(104%);
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+  #home .fp .fp-menu-layer.open .fp-drawer {
+    visibility: visible;
+    transform: none;
+    transition: transform 0.22s ease;
+  }
+  #home .fp .fp-drawer-kicker {
+    margin: 0 20px 10px;
+    font-size: 11px;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--ember);
+  }
+  #home .fp .fp-drawer button {
+    min-height: 52px;
+    padding: 0 20px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: transparent;
+    font-family: var(--pixel);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    text-align: left;
+    text-transform: uppercase;
+    color: #e9e0f6;
+  }
+  #home .fp .fp-drawer .fp-link-play {
+    color: var(--gold);
+  }
+  #home .fp .fp-drawer button[aria-current='page'] {
+    border-left: 3px solid var(--ember);
+    background: rgba(255, 163, 71, 0.12);
+    color: #fff;
+  }
+}
+
+/* ---------- the front page on a phone or a tablet ---------- */
+
+@media (max-width: 960px) {
+  #home .fp .fp-center {
+    width: min(640px, calc(100% - 40px));
+  }
+  #home .fp .fp-sec {
+    padding: 80px 20px 0;
+  }
+  #home .fp .fp-head {
+    margin-bottom: 30px;
+  }
+  #home .fp .fp-tile.fp-world-tile {
+    min-height: 440px;
+  }
+  #home .fp .fp-events .fp-tile.fp-world-tile {
+    min-height: 340px;
+  }
+  #home .fp .fp-actions {
+    flex-wrap: nowrap;
+    width: 100%;
+    max-width: 460px;
+    gap: 12px;
+  }
+  #home .fp .fp-actions .fp-glow {
+    display: flex;
+    flex: 3 1 0;
+    min-width: 0;
+  }
+  #home .fp .fp-actions .fp-play {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  #home .fp .fp-actions .fp-ghost {
+    flex: 2 1 0;
+    min-width: 0;
+  }
+  #home .fp .fp-actions .fp-play,
+  #home .fp .fp-actions .fp-ghost {
+    height: 58px;
+    padding: 0 28px;
+    font-size: 15px;
+  }
+  #home .fp .fp-badges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    max-width: 460px;
+    gap: 12px;
+  }
+  #home .fp .fp-badges li {
+    display: flex;
+    min-width: 0;
+  }
+  #home .fp .fp-badge {
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
+    height: 52px;
+    padding: 0 10px;
+  }
+  #home .fp .fp-classes {
+    max-width: 640px;
+  }
+  #home .fp .fp-stats {
+    margin-top: 40px;
+  }
+  #home .fp .fp-end {
+    padding-bottom: 90px;
+  }
+}
+
+@media (max-width: 700px) {
+  /* the hero: the logo, one line about the game, a full-width Play, the three ways to play in one row */
+  #home .fp .fp-hero {
+    min-height: 100svh;
+    min-height: 100dvh;
+  }
+  #home .fp .fp-center {
+    width: calc(100% - 32px);
+    padding: calc(max(26px, env(safe-area-inset-top) + 12px) + 84px) 0 calc(76px + env(safe-area-inset-bottom));
+  }
+  #home .fp .fp-logo {
+    margin-top: 6px;
+  }
+  #home .fp .fp-logo img {
+    width: min(64vw, 260px);
+  }
+  #home .fp .fp-xp {
+    margin-top: 22px;
+  }
+  #home .fp .fp-xp-kicker {
+    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.26em;
+  }
+  #home .fp .fp-xp-name {
+    font-size: clamp(18px, 6vw, 26px);
+  }
+  #home .fp .fp-lead {
+    max-width: 34ch;
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  /* Play and Explore share one row at one height: Play takes the larger share */
+  #home .fp .fp-actions {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    width: 100%;
+    max-width: 380px;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  #home .fp .fp-actions .fp-glow {
+    display: flex;
+    flex: 3 1 0;
+    min-width: 0;
+  }
+  #home .fp .fp-actions .fp-play,
+  #home .fp .fp-actions .fp-ghost {
+    height: 52px;
+    padding: 0 10px;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  #home .fp .fp-actions .fp-play {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  #home .fp .fp-actions .fp-ghost {
+    flex: 2 1 0;
+    min-width: 0;
+  }
+  #home .fp .fp-actions .fp-play span,
+  #home .fp .fp-actions .fp-ghost span {
+    gap: 9px;
+  }
+  #home .fp .fp-actions .fp-play i {
+    border-left-width: 10px;
+    border-top-width: 7px;
+    border-bottom-width: 7px;
+  }
+  /* the three modes: one row exactly as wide as the buttons above, icon beside the name */
+  #home .fp .fp-badges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    max-width: 380px;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  #home .fp .fp-badges li {
+    display: flex;
+    min-width: 0;
+  }
+  #home .fp .fp-badge {
+    flex: 1;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    height: 46px;
+    padding: 0 6px;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+  #home .fp .fp-badge canvas {
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+  #home .fp .fp-badge small {
+    display: none;
+  }
+  #home .fp .fp-cue {
+    display: none;
+  }
+  #home .fp .fp-chips {
+    left: 0;
+    right: 0;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    justify-content: center;
+  }
+
+  /* below the hero: tighter, and fewer screens of scrolling */
+  #home .fp .fp-sec {
+    padding: 64px 16px 0;
+  }
+  #home .fp .fp-head {
+    margin-bottom: 24px;
+  }
+  #home .fp .fp-head h2 {
+    font-size: clamp(26px, 8vw, 34px);
+  }
+  #home .fp .fp-stats {
+    width: calc(100% - 32px);
+    margin-top: 32px;
+    padding: 20px 4px 16px;
+  }
+  #home .fp .fp-stats li {
+    padding: 4px 8px;
+  }
+  #home .fp .fx-marquee-row li {
+    padding: 14px 20px 14px 0;
+    font-size: 12px;
+  }
+  #home .fp .fp-tile.fp-world-tile {
+    min-height: 380px;
+  }
+  #home .fp .fp-events .fp-tile.fp-world-tile {
+    min-height: 300px;
+  }
+  #home .fp .fp-end {
+    padding-bottom: 72px;
+  }
+  #home .fp .fp-end p {
+    font-size: 15px;
+  }
+  #home .fp .fp-foot {
+    padding: 28px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---------- the pages of the menu (Classes, Expansions, Farm, Ranks, Market, Shop, Token) share one top: tuned together ---------- */
+
+#home .fp.cp {
+  overflow-x: clip;
+}
+
+@media (max-width: 960px) {
+  #home .fp.cp .cp-hero,
+  #home .fp.cp .mk-hero,
+  #home .fp.cp .fm-hero,
+  #home .fp.cp .lb-hero,
+  #home .fp.cp .tk-hero,
+  #home .fp.cp .sp-hero {
+    min-height: 0;
+    padding: 118px 24px 52px;
+  }
+  #home .fp.cp .cp-stage {
+    height: 440px;
+  }
+  #home .fp.cp .cp-actions {
+    gap: 12px;
+    margin-top: 18px;
+  }
+  #home .fp.cp .cp-actions .fp-play,
+  #home .fp.cp .cp-actions .fp-ghost {
+    height: 58px;
+    padding: 0 26px;
+    font-size: 15px;
+  }
+  #home .fp.mk .mk-board {
+    padding: 14px 14px 16px;
+  }
+  #home .fp.lb .lb-boards {
+    width: min(680px, calc(100% - 32px));
+    margin: 28px auto 64px;
+  }
+}
+
+@media (max-width: 700px) {
+  #home .fp.cp .cp-hero,
+  #home .fp.cp .mk-hero,
+  #home .fp.cp .fm-hero,
+  #home .fp.cp .lb-hero,
+  #home .fp.cp .tk-hero,
+  #home .fp.cp .sp-hero {
+    padding: 100px 16px 40px;
+  }
+  #home .fp.cp .cp-hero-copy,
+  #home .fp.cp .mk-hero-in,
+  #home .fp.cp .fm-hero-in,
+  #home .fp.cp .lb-hero-in {
+    gap: 12px;
+  }
+  #home .fp.cp .cp-crumbs {
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+  }
+  #home .fp.cp .cp-role {
+    margin-top: 2px;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+  }
+  #home .fp.cp .cp-name:not(.tk-title) {
+    font-size: clamp(38px, 13vw, 64px);
+    overflow-wrap: anywhere;
+  }
+  #home .fp.cp .cp-tagline {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  #home .fp.cp .cp-lead {
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  #home .fp.cp .cp-badges {
+    gap: 6px;
+  }
+  #home .fp.cp .cp-badges li {
+    padding: 6px 9px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  /* the two buttons: full width, the same height, Play first */
+  #home .fp.cp .cp-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 420px;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  #home .fp.cp .cp-actions .fp-glow {
+    display: flex;
+  }
+  #home .fp.cp .cp-actions .fp-play,
+  #home .fp.cp .cp-actions .fp-ghost {
+    width: 100%;
+    height: 52px;
+    padding: 0 14px;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  #home .fp.cp .cp-stage {
+    height: 360px;
+    min-height: 0;
+  }
+  #home .fp.tk .tk-coin img {
+    width: min(210px, 56vw);
+  }
+
+  /* the market: the tabs slide sideways in one line, the board uses the whole width */
+  #home .fp.mk .mk-sec {
+    padding-top: 56px;
+  }
+  #home .fp.mk .mk-board {
+    padding: 10px 10px 14px;
+  }
+  #home .fp.mk .mk-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -10px 12px;
+    padding: 0 10px 12px;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  #home .fp.mk .mk-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  #home .fp.mk .mk-tabs button {
+    flex: none;
+    padding: 10px 14px;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+  #home .fp.mk .mk-live {
+    flex: none;
+    margin-left: 12px;
+    white-space: nowrap;
+  }
+  #home .fp.mk .mk-cats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -10px;
+    padding: 0 10px 4px;
+    scrollbar-width: none;
+  }
+  #home .fp.mk .mk-cats::-webkit-scrollbar {
+    display: none;
+  }
+  #home .fp.mk .mk-cats button {
+    flex: none;
+    white-space: nowrap;
+  }
+  #home .fp.mk .mk-search {
+    flex-wrap: wrap;
+  }
+  #home .fp.mk .mk-search input {
+    flex: 1 1 100%;
+  }
+  #home .fp.mk .mk-search button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  /* the ranks */
+  #home .fp.lb .lb-boards {
+    width: calc(100% - 24px);
+    gap: 14px;
+    margin: 20px auto 48px;
+  }
+  #home .fp.lb .lb-board {
+    padding: 16px 12px 6px;
+  }
+  #home .fp.lb .lb-board h2 {
+    font-size: 19px;
+  }
+  #home .fp.lb .lb-table {
+    font-size: 14px;
+  }
+  #home .fp.lb .lb-table th,
+  #home .fp.lb .lb-table td {
+    padding: 8px 4px;
+  }
+}
+
 /* ---------- touch screens ---------- */
 
 /* a phone or a tablet cannot play: the Camp is what it is for, so it takes Play's place in the menu */
@@ -185,21 +718,122 @@
   }
 }
 
-/* the game needs a keyboard: a phone or a tablet without one is told so, kindly, on the character screen */
-#home .fp.gamepage .gp-touch {
-  display: none;
+/* the game needs a keyboard and a mouse: on a phone or a tablet (GameLobby draws these two notes) PLAY is shut and says why */
+#home .fp.gamepage .gp-touch,
+#home .fp.gamepage .gp-nogo {
+  margin: 0;
+  padding: 12px 14px;
+  border: 2px solid rgba(255, 176, 64, 0.6);
+  background: rgba(255, 176, 64, 0.12);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: #f6e3b4;
 }
-@media (hover: none) and (pointer: coarse) {
-  #home .fp.gamepage .gp-touch {
-    display: block;
-    margin: 0 0 12px;
-    padding: 12px 14px;
-    border: 2px solid rgba(240, 188, 76, 0.45);
-    background: rgba(240, 188, 76, 0.1);
-    font-size: 12px;
-    line-height: 1.5;
-    text-align: center;
-    color: #f6e3b4;
+#home .fp.gamepage .gp-touch {
+  margin: 0 0 12px;
+}
+#home .fp.gamepage .gp-touch b,
+#home .fp.gamepage .gp-nogo b {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--pixel);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffc04d;
+}
+#home .fp.gamepage .gp-nogo {
+  width: 100%;
+  max-width: 420px;
+}
+
+/* ---------- the character screen on a phone or a tablet: less to scroll ---------- */
+
+@media (max-width: 1100px) {
+  #home .fp.gamepage .gp-center {
+    height: 560px;
+  }
+  #home .fp.gamepage .gp-figure {
+    height: 100%;
+  }
+  /* a tablet: the character list and the character sheet sit side by side */
+  #home .fp.gamepage .gp-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 12px;
+    align-items: start;
+    width: calc(100% - 32px);
+    margin: 0 auto;
+    padding-top: 8px;
+  }
+  /* (the wide layout pins each part to a column and row, so every part is placed again here) */
+  #home .fp.gamepage .gp-main > .gp-touch {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  #home .fp.gamepage .gp-main > .gp-spacer {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #home .fp.gamepage .gp-main > .gp-roster {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  #home .fp.gamepage .gp-main > .gp-hero {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  #home .fp.gamepage .gp-roster,
+  #home .fp.gamepage .gp-hero {
+    padding: 14px;
+  }
+  #home .fp.gamepage .gp-bar {
+    gap: 14px;
+    padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  #home .fp.gamepage .gp-blurb {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  /* a phone: one column, and a shorter character */
+  #home .fp.gamepage .gp-main {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    padding-top: 4px;
+  }
+  #home .fp.gamepage .gp-main > .gp-touch {
+    width: calc(100% - 24px);
+    margin: 0 12px 10px;
+  }
+  #home .fp.gamepage .gp-main > .gp-roster,
+  #home .fp.gamepage .gp-main > .gp-hero {
+    grid-column: 1;
+  }
+  #home .fp.gamepage .gp-main > .gp-hero {
+    grid-row: 4;
+    margin-top: 12px;
+  }
+  #home .fp.gamepage .gp-center {
+    height: 440px;
+    margin-top: 72px;
+  }
+  #home .fp.gamepage .gp-roster,
+  #home .fp.gamepage .gp-hero {
+    padding: 12px;
+  }
+  #home .fp.gamepage .gp-bar-left,
+  #home .fp.gamepage .gp-go,
+  #home .fp.gamepage .gp-ctrl {
+    width: 100%;
+  }
+  #home .fp.gamepage .gp-go-row {
+    gap: 10px;
+  }
+  #home .fp.gamepage .gp-nogo {
+    max-width: none;
   }
 }
 /* no hover on a touch screen: a tap must not leave a hovered button behind */

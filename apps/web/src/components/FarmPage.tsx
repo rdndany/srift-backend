@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
 import { useAuth } from '../auth/store';
 import { useCamp } from '../camp/store';
 import { lobbyUrl } from '../game/route';
-import { AccountPanel } from './AccountPanel';
+import { SiteNav } from './SiteNav';
 import { Blocks } from './BlockCube';
 import { HeroLine } from './CampHero';
 import { CampTrips, DailyCard } from './CampTrips';
@@ -147,32 +147,19 @@ export function FarmPage() {
         <button className="fp-brand" onClick={() => toFront(null)} aria-label="SolRift, to the front page">
           <img src="/art/solrift-token-logo.png" alt="SolRift" draggable={false} />
         </button>
-        <header className="fp-nav fp-px">
-          <span className="fp-brand-gap" aria-hidden="true" />
-          <nav className="site-nav fp-links" aria-label="Menu">
-            <button className="fp-link-play" onClick={play}>
-              Play
-            </button>
-            <button onClick={goBeyond}>The World</button>
-            <button onClick={() => toFront('site-features')}>Classes</button>
-            <button onClick={() => toFront('l-expansions')}>Expansions</button>
-            <button className="fp-link-farm" aria-current="page" onClick={() => document.getElementById('home-layer')?.scrollTo({ top: 0, behavior: 'smooth' })}>
-              Farm
-            </button>
-            <button className="fp-link-ranks" onClick={goRanks}>Ranks</button>
-            <button className="fp-link-market" onClick={goMarket}>
-              Market
-            </button>
-            <button className="fp-link-shop" onClick={goShop}>Shop</button>
-            <button className="fp-link-token" onClick={goToken}>
-              Token
-            </button>
-          </nav>
-          <div className="fp-account">
-            <AccountPanel bar />
-          </div>
-          <i className="fp-progress" aria-hidden="true" />
-        </header>
+        <SiteNav
+          links={[
+            { label: 'Play', className: 'fp-link-play', onClick: play },
+            { label: 'The World', onClick: goBeyond },
+            { label: 'Classes', onClick: () => toFront('site-features') },
+            { label: 'Expansions', onClick: () => toFront('l-expansions') },
+            { label: 'Farm', className: 'fp-link-farm', current: true, onClick: () => document.getElementById('home-layer')?.scrollTo({ top: 0, behavior: 'smooth' }) },
+            { label: 'Ranks', className: 'fp-link-ranks', onClick: goRanks },
+            { label: 'Market', className: 'fp-link-market', onClick: goMarket },
+            { label: 'Shop', className: 'fp-link-shop', onClick: goShop },
+            { label: 'Token', className: 'fp-link-token', onClick: goToken },
+          ]}
+        />
       </div>
 
       <section className="cp-hero fm-hero" id="farm-top">

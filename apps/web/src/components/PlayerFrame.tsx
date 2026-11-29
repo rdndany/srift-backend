@@ -284,6 +284,8 @@ export function PlayerFrame() {
   const foodSick = useUi((s) => s.foodSick);
   const riding = useUi((s) => s.mount.mount);
   const level = useUi((s) => s.level);
+  // The island has no experience and no levels: those belong to the multiplayer realm.
+  const isle = useUi((s) => s.achBoard === 'isle');
   const hardcore = useUi((s) => s.hardcore);
   const cls = useUi((s) => s.cls);
   const spectating = useUi((s) => s.spectating);
@@ -367,7 +369,7 @@ export function PlayerFrame() {
         <div className="pf-portrait">
           <HeadShot />
         </div>
-        {survival && <div className="pf-level" title="Character level">{level}</div>}
+        {survival && !isle && <div className="pf-level" title="Character level">{level}</div>}
         <VoiceMic />
       </div>
       <div className="pf-side" ref={sideRef}>

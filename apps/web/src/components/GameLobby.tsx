@@ -1,6 +1,6 @@
 'use client';
 
-import { WalletLinks } from './WalletLinks';
+import { WalletLinks, isTouchDevice } from './WalletLinks';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import {
   B,
@@ -44,7 +44,7 @@ import {
 import { shortAddress, useAuth } from '../auth/store';
 import { hydrateProfile, useProfile } from '../profile/store';
 import { LocalSaveStore, type SavedWorld } from '../game/storage';
-import { AccountPanel } from './AccountPanel';
+import { SiteNav } from './SiteNav';
 import { TokenShop } from './TokenWallet';
 import { BlockCube } from './BlockCube';
 import { CharacterPreview } from './CharacterPreview';
@@ -332,6 +332,12 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
   const setName = useProfile((s) => s.setName);
   const setLook = useProfile((s) => s.setLook);
   const replaceLook = useProfile((s) => s.replaceLook);
+
+  /** A phone or a tablet: the game needs a keyboard and a mouse, so PLAY stays shut there (the lobby can still be looked at). */
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    setTouch(isTouchDevice() || window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  }, []);
 
   const [{ way, mode, world: chosenWorld }] = useState(readLobbyChoice);
   /** Survival single player is the island. It is not a world picked beside the overworld. */
@@ -704,7 +710,7 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
     return true;
   };
   const start = async (t: PlayTarget) => {
-    if (working) return;
+    if (working || touch) return;
     setWorking(true);
     setStarting(true);
     const ok = await commit();
@@ -842,29 +848,18 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
 
       <div className="fp-rail" data-no-play>
         <button className="fp-brand" onClick={home} aria-label="SolRift, to the front page"><img src="/art/solrift-token-logo.png" alt="SolRift" draggable={false} /></button>
-          <header className="fp-nav fp-px">
-          <span className="fp-brand-gap" aria-hidden="true" />
-          <nav className="site-nav fp-links" aria-label="Menu">
-            <button className="fp-link-play" aria-current="page">
-              Play
-            </button>
-            <button onClick={goBeyond}>The World</button>
-            {FRONT_MENU.map((m) => (
-              <button key={m.id} onClick={() => toFront(m.id)}>
-                {m.label}
-              </button>
-            ))}
-            <button className="fp-link-farm" onClick={goFarm}>Farm</button>
-            <button className="fp-link-ranks" onClick={goRanks}>Ranks</button>
-            <button className="fp-link-market" onClick={goMarket}>Market</button>
-            <button className="fp-link-shop" onClick={goShop}>Shop</button>
-            <button className="fp-link-token" onClick={goToken}>Token</button>
-          </nav>
-          <div className="fp-account">
-            <AccountPanel bar />
-          </div>
-          <i className="fp-progress" aria-hidden="true" />
-        </header>
+          <SiteNav
+            links={[
+              { label: 'Play', className: 'fp-link-play', current: true, onClick: () => {} },
+              { label: 'The World', onClick: goBeyond },
+              ...FRONT_MENU.map((m) => ({ label: m.label, onClick: () => toFront(m.id) })),
+              { label: 'Farm', className: 'fp-link-farm', onClick: goFarm },
+              { label: 'Ranks', className: 'fp-link-ranks', onClick: goRanks },
+              { label: 'Market', className: 'fp-link-market', onClick: goMarket },
+              { label: 'Shop', className: 'fp-link-shop', onClick: goShop },
+              { label: 'Token', className: 'fp-link-token', onClick: goToken },
+            ]}
+          />
       </div>
 
       {/* The character stands on the bottom edge of the screen, behind everything else. */}
@@ -905,10 +900,12 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
       </div>
 
       <main className="gp-main">
-        {/* (shown on touch screens only, see responsive.css) */}
-        <p className="gp-touch" role="note">
-          SolRift is played with a keyboard and a mouse. Look around here, and open it on a computer to play.
+        {touch && (
+        <p className="gp-touch" role="alert">
+          <b>SolRift cannot be played on a phone or a tablet.</b>
+          It needs a keyboard and a mouse. Look around here, and open solrift.io on a computer to play.
         </p>
+        )}
         {/* ---------------------------------------------------- your characters (left) */}
         <section className="gp-roster" id="lb-slots" aria-label="Characters" ref={rosterRef}>
           {island ? (
@@ -1479,7 +1476,7 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
                                 {w.player.gameOver && <em> &middot; game over</em>}
                                 <small>{timeAgo(w.player.savedAt ?? null)}</small>
                               </span>
-                              <button type="button" className="lb-mini play" disabled={working} onClick={() => void start({ kind: 'single', seed: w.seed, mode: island ? mode : m, ...(island ? { world: 'isle' as const } : {}) })}>
+                              <button type="button" className="lb-mini play" disabled={working || touch} onClick={() => void start({ kind: 'single', seed: w.seed, mode: island ? mode : m, ...(island ? { world: 'isle' as const } : {}) })}>
                                 Play
                               </button>
                               <button type="button" className="lb-mini delete danger" onClick={() => void removeWorld(w.seed)}>
@@ -1513,6 +1510,12 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
             <RealmPill />
           )}
 
+          {touch && !creating && (
+            <p className="gp-nogo" id="touch-warning" role="alert">
+              <b>Not playable on a phone or a tablet</b>
+              Open SolRift on a computer with a keyboard and a mouse.
+            </p>
+          )}
           <div className="gp-go-row">
             {(!island || blocker) && (
             <span className="gp-ready" id="dest-sub">
@@ -1540,7 +1543,7 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
               </button>
             )}
             {way === 'single' && latest && !creating && (
-              <button type="button" className="lb-continue fp-ghost fp-px" disabled={working || blocker !== null} onClick={() => void start({ kind: 'single', seed: latest.seed, mode, ...(island ? { world: 'isle' as const } : {}) })}>
+              <button type="button" className="lb-continue fp-ghost fp-px" disabled={working || touch || blocker !== null} onClick={() => void start({ kind: 'single', seed: latest.seed, mode, ...(island ? { world: 'isle' as const } : {}) })}>
                 <span>
                   {over ? 'Visit last world' : 'Continue'}
                   <small>{island ? `seed ${latest.seed} · ` : ''}{timeAgo(latest.player.savedAt ?? null)}</small>
@@ -1548,11 +1551,11 @@ export function GameLobby({ onEnter }: { onEnter: (target: PlayTarget) => void }
               </button>
             )}
             {!islandContinue && (
-            <span className={`fp-glow ${blocker || starting ? 'idle' : ''}`}>
-              <button type="button" id="play-go" className="fp-play fp-px" data-way={way} data-step={creating ? 'create' : 'play'} title={creating && blocker ? blocker : undefined} disabled={starting || working || (creating && blocker !== null) || (blocker !== null && who === 'wallet' && !signedIn)} onClick={primary}>
+            <span className={`fp-glow ${blocker || starting || (touch && !creating) ? 'idle' : ''}`}>
+              <button type="button" id="play-go" className="fp-play fp-px" data-way={way} data-step={creating ? 'create' : 'play'} title={touch && !creating ? 'Not playable on a phone or a tablet' : creating && blocker ? blocker : undefined} disabled={starting || working || (touch && !creating) || (creating && blocker !== null) || (blocker !== null && who === 'wallet' && !signedIn)} onClick={primary}>
                 <span>
                   <i aria-hidden="true" />
-                  {label}
+                  {touch && !creating ? 'Computer only' : label}
                 </span>
               </button>
             </span>

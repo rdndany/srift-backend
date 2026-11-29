@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { B, BB, BLOCKS, DRESS, MASONRY, WORLD_HEIGHT, WorldGenerator, campfireId, packWaterDepth, placementFor, slabId, stairId } from '@solrift/shared';
+import { B, BB, BUBBLE_BLOOM, BLOCKS, DRESS, MASONRY, WORLD_HEIGHT, WorldGenerator, campfireId, packWaterDepth, placementFor, slabId, stairId } from '@solrift/shared';
 import { REGION, TILE_EXTRA, assembleRegion, meshChunk, regionIndex, type MeshData } from './mesher';
 
 function emptyRegion(): Uint16Array {
@@ -334,6 +334,27 @@ describe('mesher', () => {
       return meshChunk(p);
     };
     expect(quads(pond(true).translucent)).toBe(quads(pond(false).translucent));
+  });
+
+  it('draws no wall of water round a bubble bloom in a flooded cave with a low roof', () => {
+    // A flooded cave: stone floor and roof, the bloom on the floor, a roof right over it, water on two sides and rock on the other two.
+    const cave = (mid: number): ReturnType<typeof meshChunk> => {
+      const p = emptyRegion();
+      for (let x = 3; x <= 7; x++) {
+        for (let z = 3; z <= 7; z++) {
+          p[regionIndex(x, 2, z)] = B.STONE;
+          p[regionIndex(x, 3, z)] = B.WATER;
+          p[regionIndex(x, 4, z)] = B.STONE;
+        }
+      }
+      for (let z = 3; z <= 7; z++) p[regionIndex(4, 3, z)] = B.STONE;
+      for (let x = 4; x <= 7; x++) p[regionIndex(x, 3, 4)] = B.STONE;
+      p[regionIndex(5, 3, 5)] = mid;
+      return meshChunk(p);
+    };
+    const plain = cave(B.WATER);
+    const bloom = cave(BUBBLE_BLOOM);
+    expect(quads(bloom.translucent)).toBe(quads(plain.translucent));
   });
 
   it('never takes the plants of a meadow for water (no blue blocks in the grass)', () => {

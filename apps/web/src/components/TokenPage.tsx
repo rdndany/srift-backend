@@ -2,7 +2,7 @@
 
 import { ACH_CATEGORIES, ACH_TIERS, ACH_TIER_ORDER, B, GAME_VERSION, achievementsFor, type AchCategory } from '@solrift/shared';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AccountPanel } from './AccountPanel';
+import { SiteNav } from './SiteNav';
 import { Blocks } from './BlockCube';
 import { TokenWallet, useTokenBalance } from './TokenWallet';
 import { TokenEconomy } from './TokenEconomy';
@@ -107,30 +107,19 @@ export function TokenPage() {
         <button className="fp-brand" onClick={() => toFront(null)} aria-label="SolRift, to the front page">
           <img src="/art/solrift-token-logo.png" alt="SolRift" draggable={false} />
         </button>
-        <header className="fp-nav fp-px">
-          <span className="fp-brand-gap" aria-hidden="true" />
-          <nav className="site-nav fp-links" aria-label="Menu">
-            <button className="fp-link-play" onClick={play}>
-              Play
-            </button>
-            <button onClick={goBeyond}>The World</button>
-            <button onClick={() => toFront('site-features')}>Classes</button>
-            <button onClick={() => toFront('l-expansions')}>Expansions</button>
-            <button className="fp-link-farm" onClick={goFarm}>Farm</button>
-            <button className="fp-link-ranks" onClick={goRanks}>Ranks</button>
-            <button className="fp-link-market" onClick={goMarket}>
-              Market
-            </button>
-            <button className="fp-link-shop" onClick={goShop}>Shop</button>
-            <button className="fp-link-token" aria-current="page" onClick={() => scrollTo('tk-top')}>
-              Token
-            </button>
-          </nav>
-          <div className="fp-account">
-            <AccountPanel bar />
-          </div>
-          <i className="fp-progress" aria-hidden="true" />
-        </header>
+        <SiteNav
+          links={[
+            { label: 'Play', className: 'fp-link-play', onClick: play },
+            { label: 'The World', onClick: goBeyond },
+            { label: 'Classes', onClick: () => toFront('site-features') },
+            { label: 'Expansions', onClick: () => toFront('l-expansions') },
+            { label: 'Farm', className: 'fp-link-farm', onClick: goFarm },
+            { label: 'Ranks', className: 'fp-link-ranks', onClick: goRanks },
+            { label: 'Market', className: 'fp-link-market', onClick: goMarket },
+            { label: 'Shop', className: 'fp-link-shop', onClick: goShop },
+            { label: 'Token', className: 'fp-link-token', current: true, onClick: () => scrollTo('tk-top') },
+          ]}
+        />
       </div>
 
       {/* ------------------------------------------------------------------ the top */}

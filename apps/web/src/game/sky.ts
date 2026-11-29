@@ -197,6 +197,16 @@ export class Sky {
     this.cloudsWanted = v;
     this.clouds.visible = v && this.skyShown;
   }
+  /**
+   * While the game loads: the sun, the moon and their glows are drawn wherever the camera looks, so that their shaders are built then
+   * (in every picture the game draws them into) and not the first time the moon comes into view, which froze the game.
+   */
+  warmDiscs(on: boolean): void {
+    for (const m of [this.sun, this.moon, this.sunGlow, this.moonGlow]) {
+      m.frustumCulled = !on;
+      if (on) m.visible = true;
+    }
+  }
   /** Weather inputs, set by the game each frame: 0..1 rain amount, sky dimming, lightning flash. */
   rain = 0;
   dim = 0;

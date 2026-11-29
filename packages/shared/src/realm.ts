@@ -439,6 +439,11 @@ export class Realm {
     };
   }
 
+  /** Whether this world has experience and levels: the island has none (they belong to the multiplayer realm). */
+  get hasLevels(): boolean {
+    return this.generator.kind !== 'isle';
+  }
+
   /** 0 (night) .. 1 (full day), including storm darkness and lightning. */
   get daylight(): number {
     return daylightAt(this.time, this.weather.darkness, this.weather.flash);
@@ -687,6 +692,8 @@ export class Realm {
    * their own orbs, worth `PARTY_XP` times as much. Anything else drifts to whoever comes near, and is taken on touch.
    */
   awardXp(amount: number, x: number, y: number, z: number, owner?: unknown): void {
+    // The island has no experience (levels belong to the multiplayer realm): nothing drops orbs there.
+    if (!this.hasLevels) return;
     const killer = owner != null ? this.players.find((p) => p === owner) : undefined;
     const party = killer ? this.parties.partyOf(killer) : null;
     if (!killer || !party || party.members.length < 2) {
@@ -1902,6 +1909,8 @@ export class Realm {
 
   /** After a block disappears, pop off anything that depended on it (torches, flowers, crops). */
   settleAround(x: number, y: number, z: number, withDrops: boolean): void {
+    // A hole under a body of water fills whole, up to the level of its surface (see `FluidSim.opened`); before the flow rules see it.
+    this.fluids.opened(x, y, z);
     this.blockChanged(x, y, z);
     railRemoved(this.world, x, y, z);
     const stack: [number, number, number][] = [[x, y, z]];

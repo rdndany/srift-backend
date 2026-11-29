@@ -195,7 +195,7 @@ export type SessionEvent =
    * `phase`: the next phase (`phase`) begins; `down`: he has fallen; `step`: a stride; `swing`: a melee blow.
    */
   | { t: 'bossFx'; what: BossFxKind; spell?: BossSpell; phase?: number; seconds?: number; x?: number; y?: number; z?: number }
-  | { t: 'sound'; sound: SoundKind; action: 'break' | 'place' | 'step' | 'hit' | 'land' | 'jump'; vol: number; x?: number; y?: number; z?: number }
+  | { t: 'sound'; sound: SoundKind; action: 'break' | 'place' | 'step' | 'hit' | 'land' | 'jump'; vol: number; x?: number; y?: number; z?: number; /** The block it is the sound of (an ore rings in its own way). */ block?: number }
   /** Chips of a block's own texture. `soft` is the short puff of placing one; without it, the block has broken. */
   | { t: 'burst'; id: number; x: number; y: number; z: number; count: number; soft?: boolean }
   /** A chest lid opened or shut. Everyone near hears it. */

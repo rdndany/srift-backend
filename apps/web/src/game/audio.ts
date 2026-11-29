@@ -1,4 +1,5 @@
-import type { BossFx, MobKind, MobSound, SoundKind } from '@solrift/shared';
+import { BLOCKS, type BossFx, type MobKind, type MobSound, type SoundKind } from '@solrift/shared';
+import { oreVoiceOf, playOre } from './oreSounds';
 import { Ambience, hallImpulse, type AmbientEnv } from './ambience';
 import { bossLoudness, playBoss, playBossNamed, playGrunt, playYell, type BossPlay, type BossSoundName } from './bossSounds';
 import { VoicePool, makeSink, type DarkSink } from './darkSounds';
@@ -192,10 +193,14 @@ export class GameAudio {
   }
 
   /** A block sound; `pan` is -1 (left) .. 1 (right) for where it is heard from. */
-  play(kind: SoundKind, action: Action, volume = 1, pan = 0): void {
+  play(kind: SoundKind, action: Action, volume = 1, pan = 0, block?: number): void {
     this.pan = pan;
     try {
-      this.playNow(kind, action, volume);
+      // An ore or a metal rings in its own way over the crunch of the stone (a place or a blow is a lighter touch of it).
+      const touch = action === 'break' || action === 'place' || action === 'hit' ? action : null;
+      const voice = touch && block !== undefined ? oreVoiceOf(BLOCKS[block]?.name) : null;
+      this.playNow(kind, action, voice ? volume * 0.8 : volume);
+      if (voice && touch && this.ctx && this.noise && this.master) playOre(this.ctx, this.dest(), this.noise, voice, touch, volume);
     } finally {
       this.pan = 0;
     }

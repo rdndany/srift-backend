@@ -208,6 +208,114 @@ export class FluidSim {
     this.fillNow(x, y, z);
   }
 
+  // ---- pressure: a hole opened under a body of water --------------------------------
+
+  /** Cells the water is still pushing into, nearest first, each with the level of the surface that presses on it. */
+  private pressing: { x: number; y: number; z: number; head: number }[] = [];
+  /** Cells one opening may fill in all (a cavern the size of a hall, not the whole underworld). */
+  private static readonly PRESS_TOTAL = 6000;
+  private static readonly PRESS_PER_UPDATE = 16;
+  private pressLeft = 0;
+
+  /**
+   * A block was taken away at (x, y, z). If water stands against it and that water is one body reaching up to a free surface above this
+   * cell (the sea over a cave, a lake over a cellar), the water is level with that surface everywhere it reaches: the opened cell and the
+   * hollows it joins fill whole, a block at a time, up to the surface and no higher. Without a surface over it (a pool on the floor, a
+   * bucket), nothing changes: the water flows as it always did.
+   */
+  opened(x: number, y: number, z: number): void {
+    const id = this.host.getBlock(x, y, z);
+    const already = FLUID_KIND[id] === FLUID_WATER && FLUID_LEVEL[id] === 0;
+    if (!already && !(FLUID_KIND[id] === FLUID_NONE && washable(id))) return;
+    if (this.host.isProtected?.(x, y, z)) return;
+    const surface = this.surfaceAbove(x, y, z);
+    if (surface === null || surface <= y) return;
+    if (!already) {
+      if (id !== B.AIR) this.host.washAway(x, y, z, id);
+      this.setPressed(x, y, z);
+    }
+    if (this.pressing.length === 0) this.pressLeft = FluidSim.PRESS_TOTAL;
+    this.pressing.push({ x, y, z, head: surface });
+  }
+
+  /**
+   * The level of the nearest free surface (a water source with air over it) in the body of still water this cell touches, found by
+   * climbing: the highest cell not yet looked at is taken first, so a column of sea is a short walk and a winding cave is not a flood
+   * of the world. Null when there is no water beside the cell, or no surface turns up within a few thousand cells.
+   */
+  private surfaceAbove(x: number, y: number, z: number): number | null {
+    const host = this.host;
+    const seen = new Set<string>();
+    const buckets = new Map<number, [number, number, number][]>();
+    let top = -Infinity;
+    let any = false;
+    const add = (px: number, py: number, pz: number): void => {
+      const id = host.getBlock(px, py, pz);
+      if (FLUID_KIND[id] !== FLUID_WATER || FLUID_LEVEL[id] !== 0) return;
+      const k = keyOf(px, py, pz);
+      if (seen.has(k)) return;
+      seen.add(k);
+      let b = buckets.get(py);
+      if (!b) buckets.set(py, (b = []));
+      b.push([px, py, pz]);
+      if (py > top) top = py;
+      any = true;
+    };
+    for (const [dx, dy, dz] of NEIGHBOURS) add(x + dx, y + dy, z + dz);
+    if (!any) return null;
+    for (let n = 0; n < 4000; n++) {
+      while (top >= 0 && !buckets.get(top)?.length) top--;
+      if (top < 0) return null;
+      const [cx, cy, cz] = buckets.get(top)!.pop()!;
+      const over = host.getBlock(cx, cy + 1, cz);
+      if (over === B.AIR || (FLUID_KIND[over] === FLUID_NONE && washable(over))) return cy;
+      for (const [dx, dy, dz] of NEIGHBOURS) add(cx + dx, cy + dy, cz + dz);
+    }
+    return null;
+  }
+
+  /** The cell becomes a source: the sea stands in it. */
+  private setPressed(x: number, y: number, z: number): void {
+    this.host.setBlock(x, y, z, B.WATER);
+    this.filling = true;
+    try {
+      this.notify(x, y, z);
+    } finally {
+      this.filling = false;
+    }
+  }
+
+  /** Push the water further into the hollow it has opened into, a few cells at a time. */
+  private press(): void {
+    if (this.pressing.length === 0) return;
+    let work = FluidSim.PRESS_PER_UPDATE;
+    while (work > 0 && this.pressing.length > 0 && this.pressLeft > 0) {
+      const c = this.pressing[0]!;
+      let grew = false;
+      for (const [dx, dy, dz] of NEIGHBOURS) {
+        if (work <= 0) break;
+        const nx = c.x + dx;
+        const ny = c.y + dy;
+        const nz = c.z + dz;
+        if (ny >= c.head) continue;
+        const id = this.host.getBlock(nx, ny, nz);
+        // Air and soft blocks take the water; so does water that has only trickled in (a flow, a fall): at this depth it stands whole.
+        const trickle = FLUID_KIND[id] === FLUID_WATER && FLUID_LEVEL[id] !== 0;
+        if (!trickle && (FLUID_KIND[id] !== FLUID_NONE || !washable(id))) continue;
+        if (this.blocked(c.x, c.y, c.z, nx, ny, nz)) continue;
+        if (!trickle && id !== B.AIR) this.host.washAway(nx, ny, nz, id);
+        this.setPressed(nx, ny, nz);
+        this.pressing.push({ x: nx, y: ny, z: nz, head: c.head });
+        this.pressLeft--;
+        work--;
+        grew = true;
+      }
+      // (A cell is done once every side has been looked at: it stays at the front only while it still has work to do.)
+      if (!grew || work > 0) this.pressing.shift();
+    }
+    if (this.pressLeft <= 0) this.pressing.length = 0;
+  }
+
   /** True while a hole is being filled, so the water that lands there does not flood onward in the same moment. */
   private filling = false;
 
@@ -259,6 +367,7 @@ export class FluidSim {
   }
 
   update(dt: number): void {
+    this.press();
     if (this.due.size === 0) return;
     this.clock += dt;
     const ready: { x: number; y: number; z: number }[] = [];
@@ -274,7 +383,7 @@ export class FluidSim {
   /** Run every pending update to completion (tests). Returns how many rounds it took. */
   settle(maxRounds = 400): number {
     let rounds = 0;
-    while (this.due.size > 0 && rounds < maxRounds) {
+    while ((this.due.size > 0 || this.pressing.length > 0) && rounds < maxRounds) {
       this.update(DELAY[FLUID_LAVA]!);
       rounds++;
     }

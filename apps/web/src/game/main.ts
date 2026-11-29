@@ -613,6 +613,13 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
   const torchGlow = new TorchGlow();
   let campfireSmoke = 0;
   let bloomScan = 0;
+  const BLOOM_R = 10;
+  /** The row of the scan that is next (above BLOOM_R: waiting for the next scan), and where the scan started. */
+  let bloomRow = BLOOM_R + 1;
+  let bloomCx = 0;
+  let bloomCz = 0;
+  let bloomTop = 0;
+  const bloomFound: { x: number; y: number; z: number; d: number }[] = [];
   const blooms: { x: number; y: number; z: number; d: number }[] = [];
   scene.add(torchGlow.group);
   const audio = new GameAudio();
@@ -1501,8 +1508,10 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     }
 
     world.update(body.x, body.z);
+    hitches.lap('chunks');
     if (!session.ready) tryFinishLoading();
     else if (input.locked && loadingEl && !loadingEl.classList.contains('gone')) hideLoading();
+    hitches.lap('loading');
 
     const playing = input.locked && session.screen === 'none';
     // The map: keep it painted, and raise or lower the map item on a right click while it is in hand.
@@ -1513,12 +1522,14 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
       mapData.inside = KIND === 'adventure' ? instanceFootprint(body.x, body.z) : null;
       mapData.underground = !!mapData.inside || (roof >= 0 && roof - body.y > 6);
       mapData.update(body.x, body.y, body.z, input.yaw);
+      hitches.lap('minimap');
       // What the minimap calls the place: worked out a couple of times a second, written only when it changes.
       placeWait -= dt;
       if (placeWait <= 0) {
         placeWait = 0.4;
         const place = placeNameAt(session.generator, body.x, body.y, body.z, KIND === 'adventure');
         if (useUi.getState().place !== place) useUi.setState({ place });
+        hitches.lap('place');
       }
       const box = mapData.inside;
       const within = (x: number, z: number): boolean => !box || (x >= box.x0 && x <= box.x1 + 1 && z >= box.z0 && z <= box.z1 + 1);
@@ -1560,6 +1571,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
         : null;
     if (link) link.send(buildFrame(dt, chasing));
     else remote!.frame(buildFrame(dt, chasing));
+    hitches.lap('sim');
     syncUi();
     hitches.lap('input');
     stabClock += dt;
@@ -1679,6 +1691,8 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     let drawnFar = fogFar;
     const light = sky.lighting;
     world.setInWater(eyesUnder || waterLook.blend > 0.02);
+    /** Under water, the land past this line is only fog: it is not drawn (0 draws all of it). */
+    let cullFar = 0;
     if (body.eyeInLava === true) {
         seaShafts = 0;
         const water = new THREE.Color(0xc2480a);
@@ -1720,6 +1734,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
         distanceFog.near = near;
         distanceFog.far = far;
         drawnFar = far;
+        cullFar = far + 4;
         scene.background = seaFog;
         sky.setView(seaFog, 0, true, skyOpen);
         light.ambient.multiplyScalar(keep);
@@ -1767,6 +1782,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
         }
       }
     }
+    world.cullFogged(camera.position.x, camera.position.z, cullFar);
     hud.setUnderwater(body.eyeInLava === true || waterLook.blend > 0.02, body.eyeInLava === true, { r: waterLook.fog[0], g: waterLook.fog[1], b: waterLook.fog[2], veil: waterLook.veil });
     const underEars = body.eyeInWater && body.eyeInLava !== true;
     audio.setUnderwater(underEars, dt, Math.min(1, Math.hypot(body.vx, body.vy, body.vz) / 3.5), underEars ? Math.max(0, seaSurface - camera.position.y) : 0);
@@ -1804,31 +1820,38 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     }
     entityLight.update(sky);
     particles.underwater(dt, camera.position.x, camera.position.y, camera.position.z, eyesUnder && body.eyeInLava !== true, (x, y, z) => isWaterBlock(world.getBlock(x, y, z)), input.yaw);
+    // The sea blooms near you, found a few rows of columns a frame (the whole disc at once, 300 columns of up to 48 blocks each through
+    // open water, was a spike every half second), and swapped in when the last row is done.
     bloomScan -= dt;
-    if (bloomScan <= 0) {
-      bloomScan = 0.45;
-      blooms.length = 0;
-      const cx = Math.floor(camera.position.x);
-      const cz = Math.floor(camera.position.z);
-      const top = Math.min(80, Math.floor(camera.position.y) + 6);
-      for (let dz = -10; dz <= 10; dz++) {
-        for (let dx = -10; dx <= 10; dx++) {
-          if (dx * dx + dz * dz > 100) continue;
-          const x = cx + dx;
-          const z = cz + dz;
-          let y = top;
-          for (let i = 0; i < 48 && y > 1; i++, y--) {
-            const id = world.getBlock(x, y, z);
-            if (isBubbleBloom(id)) {
-              blooms.push({ x: x + 0.5, y: y + 1, z: z + 0.5, d: dx * dx + dz * dz });
-              break;
-            }
-            if (IS_SOLID[id] === 1) break;
+    if (bloomRow > BLOOM_R && bloomScan <= 0) {
+      bloomRow = -BLOOM_R;
+      bloomFound.length = 0;
+      bloomCx = Math.floor(camera.position.x);
+      bloomCz = Math.floor(camera.position.z);
+      bloomTop = Math.min(80, Math.floor(camera.position.y) + 6);
+    }
+    for (let rows = 0; rows < 3 && bloomRow <= BLOOM_R; rows++, bloomRow++) {
+      const dz = bloomRow;
+      for (let dx = -BLOOM_R; dx <= BLOOM_R; dx++) {
+        if (dx * dx + dz * dz > BLOOM_R * BLOOM_R) continue;
+        const x = bloomCx + dx;
+        const z = bloomCz + dz;
+        let y = bloomTop;
+        for (let i = 0; i < 48 && y > 1; i++, y--) {
+          const id = world.getBlock(x, y, z);
+          if (isBubbleBloom(id)) {
+            bloomFound.push({ x: x + 0.5, y: y + 1, z: z + 0.5, d: dx * dx + dz * dz });
+            break;
           }
+          if (IS_SOLID[id] === 1) break;
         }
       }
-      blooms.sort((a, b) => a.d - b.d);
-      if (blooms.length > 6) blooms.length = 6;
+      if (bloomRow === BLOOM_R) {
+        bloomFound.sort((a, b) => a.d - b.d);
+        blooms.length = 0;
+        for (let k = 0; k < Math.min(6, bloomFound.length); k++) blooms.push(bloomFound[k]);
+        bloomScan = 0.3;
+      }
     }
     particles.columns(dt, blooms);
     particles.update(dt);
@@ -2015,6 +2038,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     const warmFrame = figureWarm !== null && figureWarmWait-- <= 0;
     if (warmFrame) figureWarm?.begin();
     figureWarm?.show(scene);
+    sky.warmDiscs(!!figureWarm?.world);
     if (scene.background instanceof THREE.Color) renderer.setClearColor(scene.background, 1);
     if (postfx.on) {
       postfx.render({
@@ -2026,6 +2050,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
         rain: weather.rain,
         underwater: eyesUnder,
         surfaceY: seaSurface,
+        seaOpen: waterHere.open,
         shafts: seaShafts,
         warp: waterLook.distort,
         overhead: eyesUnder ? waterLook.sky : 1,
