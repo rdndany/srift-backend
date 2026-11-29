@@ -67,7 +67,7 @@ export const SLAM_IMPACT = 0.4;
 export const BASH_ANIM = 0.5;
 import { canStayAt, growColumn, growFruit, growVine, isBubbleBloom, isKelp, isSeaPlant, isTillable, isYoungCrop, lookDir, placementFor, placesUpper, ripeCrop, stemFruit } from './plants';
 import { seatDrop } from './shapes';
-import { FLUID_KIND, FLUID_WATER, isFluidSource } from './fluids';
+import { FLUID_KIND, FLUID_WATER, isFluid, isFluidSource, popsOffInWater } from './fluids';
 import { IS_LIQUID, IS_LOG, IS_SOLID, cakeId, cakeInfo } from './blocks';
 import { isRail, railPlaced } from './rails';
 import { type Rider, type Vehicle, type VehicleKind } from './vehicles';
@@ -1564,6 +1564,9 @@ export class Player implements EffectOwner {
     const pz = inPlace ? t.z : t.z + t.nz;
     const existing = world.getBlock(px, py, pz);
     const placeable = existing === B.AIR || BLOCKS[existing].liquid || BLOCKS[existing].replaceable;
+    // As in Minecraft, a torch (or any soft thing: a lever, rails, a flower) cannot be put into water: it would pop straight off. Lanterns,
+    // slabs, fences, kelp and the like can.
+    if (isFluid(existing) && popsOffInWater(item.block)) return null;
     // A block on a slab hangs below its cell. The click height has to be read from the block, not from the empty space above it.
     const drop = inPlace ? 0 : seatDrop(t.id, (dy) => world.getBlock(t.x, t.y - dy, t.z));
     let id = placementFor(item.block, inPlace ? 0 : t.nx, inPlace ? 1 : t.ny, inPlace ? 0 : t.nz, this.yaw, t.fy ?? 0.5, drop);
@@ -2308,8 +2311,11 @@ export class Player implements EffectOwner {
           this.breakProgress = 0;
           this.hitTimer = 0;
         }
-        // Standing or swimming in water mines at a fifth of the speed on land. Lava is not water.
-        const wet = this.body.inWater && !this.body.inLava ? 5 : 1;
+        // Under water (as in Minecraft): with the eyes under it mining takes five times as long, and five times as long again when swimming
+        // instead of standing on something. With the head out and the feet on the bottom there is no penalty. Lava is not water.
+        const eyesWet = this.body.eyeInWater && !this.body.eyeInLava;
+        const swimming = ((this.body.inWater && !this.body.inLava) || eyesWet) && !this.body.onGround;
+        const wet = (eyesWet ? 5 : 1) * (swimming ? 5 : 1);
         const time = this.mode === 'creative' ? 0 : breakTime(def, item?.tool ?? null, this.toolEnchants().efficiency, !!item?.shears) * wet;
         if (this.mode === 'creative') {
           if (this.breakCooldown <= 0) {

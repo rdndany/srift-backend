@@ -53,8 +53,8 @@ export class ItemModels {
   }
 
   /** The light on the hand, as a colour: gold at dusk, blue at night, orange next to a torch. */
-  setLight(c: THREE.Color): void {
-    const f = (v: number) => Math.min(1, Math.max(0.3, v));
+  setLight(c: THREE.Color, floor = 0.3): void {
+    const f = (v: number) => Math.min(1, Math.max(floor, v));
     this.tint.setRGB(f(c.r), f(c.g), f(c.b));
     for (const m of this.materials) m.color.copy(this.tint);
   }

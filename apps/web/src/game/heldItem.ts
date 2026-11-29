@@ -173,8 +173,8 @@ export class HeldItem {
   }
 
   /** The light on the hand, as a colour: gold at dusk, blue at night, orange next to a torch. */
-  setLight(c: THREE.Color): void {
-    this.models.setLight(c);
+  setLight(c: THREE.Color, floor = 0.3): void {
+    this.models.setLight(c, floor);
     for (const ch of this.chars) ch.setTint(this.models.tint);
   }
 

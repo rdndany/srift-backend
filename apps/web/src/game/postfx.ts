@@ -666,7 +666,7 @@ export class PostFx {
           ? 0
           : facing * open * (1 - frame.rain) * night * 0.18 * through
         : frame.underwater
-          ? facing * (1 - frame.rain) * (0.3 + 0.7 * frame.dusk) * frame.day * through
+          ? facing * (1 - frame.rain) * (0.3 + 0.7 * frame.dusk) * frame.day * through * 0.6
           : facing * open * (1 - frame.rain) * (0.3 + 0.7 * frame.dusk) * frame.day;
       const mat = this.rays!.godRaysMaterial;
       mat.exposure = (useMoon ? 0.35 : 0.9) * strength;

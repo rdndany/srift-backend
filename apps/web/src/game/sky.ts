@@ -259,6 +259,9 @@ export class Sky {
   private clouds: THREE.Mesh;
   /** The water surface carried out to the horizon while the eyes are under it. */
   private farSurface: THREE.Mesh;
+  /** The colours the far surface fades between: the water's horizon colour and the colour overhead (as the fog of the land does). */
+  private readonly farHorizon = new THREE.Color();
+  private readonly farZenith = new THREE.Color();
   private cloudMat: THREE.ShaderMaterial;
   private cloudKey = '';
   private readonly textures: THREE.Texture[] = [];
@@ -271,8 +274,10 @@ export class Sky {
   private readonly horizonClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   /** World height of that cut. Fragments of the discs below it are dropped. */
   private readonly clipY = { value: 0 };
+  /** How many blocks (at the disc's distance) the cut fades over: hard at the horizon in the air, soft under water. */
+  private readonly clipSoft = { value: 0.5 };
   /** The compiled disc shaders. The cut is written here each frame, sun and moon both. */
-  private readonly clipShaders: { uniforms: { uClipY: { value: number } } }[] = [];
+  private readonly clipShaders: { uniforms: { uClipY: { value: number }; uClipSoft: { value: number } } }[] = [];
   private hasOverride = false;
   private darkness = 0;
   /** The eyes are under water. The horizon is the water; overhead, the real sky still shows. */
@@ -333,9 +338,11 @@ export class Sky {
       const clipY = this.clipY;
       const clipShaders = this.clipShaders;
       mat.customProgramCacheKey = () => 'horizon-clip';
+      const clipSoft = this.clipSoft;
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uClipY = clipY;
-        clipShaders.push(shader as unknown as { uniforms: { uClipY: { value: number } } });
+        shader.uniforms.uClipSoft = clipSoft;
+        clipShaders.push(shader as unknown as { uniforms: { uClipY: { value: number }; uClipSoft: { value: number } } });
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying float vClipY;')
           .replace(
@@ -344,8 +351,8 @@ export class Sky {
             vClipY = (modelMatrix * vec4(transformed, 1.0)).y;`,
           );
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying float vClipY;\nuniform float uClipY;')
-          .replace('#include <dithering_fragment>', 'if (vClipY < uClipY) discard;\n#include <dithering_fragment>');
+          .replace('#include <common>', '#include <common>\nvarying float vClipY;\nuniform float uClipY;\nuniform float uClipSoft;')
+          .replace('#include <dithering_fragment>', 'float cutK = smoothstep(uClipY, uClipY + uClipSoft, vClipY);\n if (cutK <= 0.0) discard;\n gl_FragColor.a *= cutK;\n#include <dithering_fragment>');
       };
       return m;
     };
@@ -386,9 +393,11 @@ export class Sky {
     this.starMat.customProgramCacheKey = () => 'horizon-clip-stars';
     const clipY = this.clipY;
     const clipShaders = this.clipShaders;
+    const starSoft = this.clipSoft;
     this.starMat.onBeforeCompile = (shader) => {
       shader.uniforms.uClipY = clipY;
-      clipShaders.push(shader as unknown as { uniforms: { uClipY: { value: number } } });
+      shader.uniforms.uClipSoft = starSoft;
+      clipShaders.push(shader as unknown as { uniforms: { uClipY: { value: number }; uClipSoft: { value: number } } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying float vClipY;')
         .replace(
@@ -397,12 +406,13 @@ export class Sky {
           vClipY = (modelMatrix * vec4(transformed, 1.0)).y;`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vClipY;\nuniform float uClipY;')
+        .replace('#include <common>', '#include <common>\nvarying float vClipY;\nuniform float uClipY;\nuniform float uClipSoft;')
         .replace(
           '#include <clipping_planes_fragment>',
           `#include <clipping_planes_fragment>
           if (vClipY < uClipY) discard;`,
-        );
+        )
+        .replace('#include <dithering_fragment>', 'gl_FragColor.a *= smoothstep(uClipY, uClipY + uClipSoft, vClipY);\n#include <dithering_fragment>');
     };
     this.stars = new THREE.Points(g, this.starMat);
     this.stars.renderOrder = -11;
@@ -430,17 +440,43 @@ export class Sky {
 
     // While the eyes are under the water, the surface continues to the horizon. Without it the sky
     // shows as an empty band between the horizon and the water that is actually drawn.
-    const farSurface = new THREE.Mesh(
-      new THREE.PlaneGeometry(4000, 4000),
-      new THREE.MeshBasicMaterial({
-        color: 0x06243f,
-        side: THREE.BackSide,
-        fog: false,
-        // No depth: the sun sits beyond this plane, and writing depth would hide it. The land is drawn after and covers it.
-        depthWrite: false,
-        depthTest: false,
-      }),
-    );
+    // Its colour is the one the fogged water ahead fades into (the same `mix` as the fog of the land, from the horizon colour up to the
+    // zenith colour), so there is no band where the drawn water ends and this begins.
+    const farHorizon = this.farHorizon;
+    const farZenith = this.farZenith;
+    const farGlow = this.lighting.glow;
+    const farSun = this.sunDir;
+    const farMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.BackSide,
+      fog: false,
+      toneMapped: false,
+      // No depth: the sun sits beyond this plane, and writing depth would hide it. The land is drawn after and covers it.
+      depthWrite: false,
+      depthTest: false,
+    });
+    farMat.customProgramCacheKey = () => 'far-surface-gradient';
+    farMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uFarHorizon = { value: farHorizon };
+      shader.uniforms.uFarZenith = { value: farZenith };
+      shader.uniforms.uFarGlow = { value: farGlow };
+      shader.uniforms.uFarSun = { value: farSun };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vFarDir;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvFarDir = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vFarDir;\nuniform vec3 uFarHorizon;\nuniform vec3 uFarZenith;\nuniform vec3 uFarGlow;\nuniform vec3 uFarSun;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec3 farD = normalize(vFarDir);
+          float farH = max(farD.y, 0.0);
+          float farS = max(dot(farD, uFarSun), 0.0);
+          float farLow = 1.0 - smoothstep(0.0, 0.55, farH);
+          diffuseColor.rgb = mix(uFarHorizon, uFarZenith, pow(farH, 0.5)) + uFarGlow * (pow(farS, 5.0) * 0.45 * (0.35 + 0.65 * farLow) + pow(farS, 48.0) * 0.55);`,
+        );
+    };
+    const farSurface = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), farMat);
     farSurface.geometry.rotateX(-Math.PI / 2);
     farSurface.frustumCulled = false;
     farSurface.visible = false;
@@ -461,8 +497,10 @@ export class Sky {
    * Under water the horizon is the water, and `skyOpen` (0..1) is how much of the real sky remains overhead.
    * Lava passes 0, so the dome closes over. Hiding the dome entirely leaves a black clear.
    */
-  setView(fog: THREE.Color, dark: number, underwater: boolean, skyOpen = 0): void {
+  setView(fog: THREE.Color, dark: number, underwater: boolean, skyOpen = 0, zenith: THREE.Color = fog): void {
     this.horizonOverride.copy(fog);
+    this.farHorizon.copy(fog);
+    this.farZenith.copy(zenith);
     this.hasOverride = true;
     this.darkness = dark;
     this.submerged = underwater;
@@ -475,8 +513,6 @@ export class Sky {
     this.moonGlow.visible = show;
     this.stars.visible = show;
     this.clouds.visible = show && this.cloudsWanted;
-    const farMat = this.farSurface.material as THREE.MeshBasicMaterial;
-    farMat.color.copy(this.horizonOverride);
     this.farSurface.visible = underwater && this.farSurface.position.y > 0.05;
     this.applyDome();
     this.veilThroughWater();
@@ -499,10 +535,11 @@ export class Sky {
     if (!this.submerged) return;
     const t = Math.min(1, Math.max(0, this.skyOpen));
     const hold = 0.82 + 0.18 * t;
-    (this.sun.material as THREE.MeshBasicMaterial).opacity *= hold;
-    (this.sunGlow.material as THREE.MeshBasicMaterial).opacity *= hold;
-    (this.moon.material as THREE.MeshBasicMaterial).opacity *= hold;
-    (this.moonGlow.material as THREE.MeshBasicMaterial).opacity *= hold;
+    // Seen through the water the sun is a soft glow, not a hard bright square with a halo round it.
+    (this.sun.material as THREE.MeshBasicMaterial).opacity *= hold * 0.8;
+    (this.sunGlow.material as THREE.MeshBasicMaterial).opacity *= hold * 0.5;
+    (this.moon.material as THREE.MeshBasicMaterial).opacity *= hold * 0.9;
+    (this.moonGlow.material as THREE.MeshBasicMaterial).opacity *= hold * 0.6;
     this.starMat.opacity *= hold;
     const clouds = this.cloudMat.uniforms.uOpacity;
     clouds.value = (clouds.value as number) * hold;
@@ -526,11 +563,18 @@ export class Sky {
     }
   }
 
-  update(camera: THREE.Camera, horizonY = camera.position.y): void {
-    // Above water the disc ends at the horizon. Under water it ends at the surface, so the part of it below the water is not drawn.
-    this.horizonClip.constant = -horizonY;
-    this.clipY.value = horizonY;
-    for (const shader of this.clipShaders) shader.uniforms.uClipY.value = horizonY;
+  update(camera: THREE.Camera, horizonY = camera.position.y, seaFar = 0): void {
+    const dist = 300;
+    // Above water the disc ends at the horizon. Under water the sky is only seen through the surface overhead, and that surface is only
+    // there as far as the water is clear (`seaFar`): past it there is fog, and a disc seen in the fog is a disc in the water. So the cut is
+    // the line where the surface fades out, not the surface itself (a deeper dive makes it a steeper line, so only what is high enough shows).
+    const lift = horizonY - camera.position.y;
+    const sea = seaFar > 0 && lift > 0.05;
+    const cutY = sea ? camera.position.y + (lift * dist) / Math.max(seaFar, lift * 1.5) : horizonY;
+    this.horizonClip.constant = -cutY;
+    this.clipY.value = cutY;
+    this.clipSoft.value = sea ? 55 : 0.5;
+    for (const shader of this.clipShaders) shader.uniforms.uClipY.value = cutY;
     const a = this.time * Math.PI * 2;
     const sunHeight = sunHeightAt(this.time);
     this.sunHeight = sunHeight;
@@ -543,13 +587,11 @@ export class Sky {
 
     this.group.position.copy(camera.position);
     // The surface sits above the eyes. Carried out to the horizon, so no sky shows between them.
-    const lift = horizonY - camera.position.y;
     this.farSurface.position.set(0, lift, 0);
     this.farSurface.visible = lift > 0.05;
-    const dist = 300;
-    // While the eyes are under, the sun and the moon stay at the same height above the water.
-    // They do not sink with the camera, so the disc is cut on the surface the way it is in the air.
-    const rise = Math.max(0, lift);
+    // Under water with a known range of sight the discs are where they really are in the sky, and cut where the surface fades out.
+    // Without one they stay up at the surface, cut on it the way they are in the air.
+    const rise = sea ? 0 : Math.max(0, lift);
     this.sun.position.set(Math.cos(a) * dist, rise + sunHeight * dist, 40);
     this.moon.position.set(-Math.cos(a) * dist, rise - sunHeight * dist, -40);
     this.sunGlow.position.copy(this.sun.position).multiplyScalar(0.99);

@@ -5,7 +5,7 @@ import { isLavaId } from './fluids';
 import { makeStack, type ItemStack } from './inventory';
 import { I, ITEMS, type Drop } from './items';
 import { findPath, type PathNode } from './pathfinding';
-import { collides, createBody, stepPlayer, type BlockReader, type Body, type MoveInput, type Solid } from './physics';
+import { collides, createBody, isWaterBlock, stepPlayer, type BlockReader, type Body, type MoveInput, type Solid } from './physics';
 import { MOB_SOLID_BOXES } from './mobSolidsData';
 import { raycast } from './raycast';
 import type { VillagerState } from './trading';
@@ -3760,6 +3760,14 @@ export class MobManager {
   private stepArrow(a: Arrow, env: MobEnv, players: readonly MobPlayer[], events: MobEvents, dt: number): boolean {
     a.age += dt;
     if (a.age > 8) return true;
+    // An arrow (or a thrown bottle) in water is held back as in Minecraft: it loses two fifths of its speed every tick and sinks after a few blocks.
+    // (A spell flies straight through, and a pearl is not an arrow.)
+    if (a.spell === 0 && !a.pearl && isWaterBlock(env.world.getBlock(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)))) {
+      const keep = Math.pow(0.6, dt * 20);
+      a.vx *= keep;
+      a.vy *= keep;
+      a.vz *= keep;
+    }
     a.vy -= a.gravity * dt;
     const nx = a.x + a.vx * dt;
     const ny = a.y + a.vy * dt;

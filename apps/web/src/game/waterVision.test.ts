@@ -30,12 +30,12 @@ describe('WaterVision', () => {
     const v = new WaterVision();
     const entered = step(v, { depth: 1 }, 0.05);
     expect(entered.blend).toBe(1);
-    expect(entered.far).toBeCloseTo(96 * 0.65);
-    expect(entered.near).toBeCloseTo(entered.far * 0.55);
+    expect(entered.far).toBeCloseTo(128 * 0.95);
+    expect(entered.near).toBeCloseTo(entered.far * 0.7);
     expect(entered.fovScale).toBe(1);
     for (let i = 0; i < 600; i++) step(v, { depth: 1 }, 0.05);
     const later = step(v, { depth: 32 }, 0);
-    expect(later.far).toBeCloseTo(96);
+    expect(later.far).toBeCloseTo(128);
     expect(later.fovScale).toBe(1);
   });
 

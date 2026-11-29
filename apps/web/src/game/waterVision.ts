@@ -23,10 +23,10 @@ export function eyeAdjust(seconds: number): number {
   return h * h;
 }
 
-/** Java Edition's water fog ends at 96 blocks once the eyes have adjusted. */
+/** Murky water (a swamp) ends at 40% of this. Clear sea is not limited by it: see `span` below. */
 const WATER_FOG = 96;
 /** A fresh dive already sees this share of that distance, so the kelp is there from the first moment. */
-const WATER_FLOOR = 0.65;
+const WATER_FLOOR = 0.95;
 
 /** Swamp, mangrove and the wetlands that should stay murky even after the eyes have adjusted. */
 const MURKY_GROUND = new Set(['swamp', 'bog', 'toxic', 'marsh', 'mangrove']);
@@ -126,16 +126,17 @@ export class WaterVision {
     const reach = Math.max(16, s.viewDistance);
     // A fresh dive already sees most of the water. The eyes open the rest of the 96.
     const vision = Math.max(WATER_FLOOR, adjusted);
-    const span = s.clear ? reach * 0.9 : WATER_FOG * (s.murky ? 0.4 : 1);
+    // Clear sea is seen as far as the land is drawn: from above, the sea floor is seen out to the edge of the world, so from inside it must be too.
+    const span = s.murky ? WATER_FOG * 0.4 : reach;
     const far = Math.min(reach, span * vision);
     // The floor in front of you stays its own colour. From above the surface that floor is not lost
     // in fog, so going under should not repaint it either. The blue begins further out.
-    const near = far * (s.clear ? 0.5 : 0.55);
+    const near = far * (s.clear ? 0.6 : 0.7);
     // One block of water takes a little light. The first blocks are almost the surface, and the
     // drop eases the deeper you already are, so it never snaps to dark.
     const length = s.clear ? 26 : s.murky ? 12 : 18;
     const down = Math.exp(-Math.max(0, s.depth) / length);
-    const dim = 0.32 + 0.5 * down;
+    const dim = 0.5 + 0.45 * down;
     const fog: [number, number, number] = [
       Math.max(0.02, s.color[0] / 255 * dim),
       Math.max(0.06, s.color[1] / 255 * dim),
@@ -143,7 +144,7 @@ export class WaterVision {
     ];
     // A block overhead does not push the sky away. Depth does that, one block at a time.
     const sky = down;
-    const light = s.clear ? Math.max(0.4, 0.22 + 0.6 * down) : Math.max(0.16, 0.15 + 0.7 * down);
+    const light = s.clear ? Math.max(0.45, 0.3 + 0.6 * down) : Math.max(0.4, 0.4 + 0.5 * down);
     return {
       blend: this.blend,
       adjusted,

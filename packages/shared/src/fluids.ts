@@ -189,6 +189,11 @@ function washable(id: number): boolean {
   return !d.solid && !d.liquid;
 }
 
+/** Soft things (a torch, a lever, rails, a flower, redstone dust...) that cannot stay in a cell of water or lava: put there they would only be washed off again. */
+export function popsOffInWater(id: number): boolean {
+  return id !== B.AIR && washable(id);
+}
+
 export class FluidSim {
   private due = new Map<string, { x: number; y: number; z: number; at: number }>();
   private clock = 0;

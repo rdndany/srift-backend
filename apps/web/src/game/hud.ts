@@ -50,7 +50,7 @@ export class Hud {
     const key = veil + r * 0.001 + g * 0.0001;
     if (key === this.lastVeil) return;
     this.lastVeil = key;
-    const edge = Math.min(0.28, 0.08 + veil * 0.35);
+    const edge = Math.min(0.16, 0.05 + veil * 0.3);
     this.underwater.style.background = `radial-gradient(ellipse at 50% 42%, rgba(${r}, ${g}, ${b}, 0.04) 34%, rgba(${Math.round(r * 0.55)}, ${Math.round(g * 0.62)}, ${Math.round(b * 0.7)}, ${edge}) 100%)`;
     this.underwater.style.opacity = '1';
   }

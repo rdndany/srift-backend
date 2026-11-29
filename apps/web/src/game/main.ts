@@ -802,6 +802,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
   // Mobs, other players and your own body are lit like the world: sky colour, caves, torches, sun on each face.
   const handLight = new THREE.Color();
   const heldLightFull = new THREE.Color();
+  const handWater = new THREE.Color();
   const heldLightAt = new THREE.Vector3();
   const heldLightDir = new THREE.Vector3();
   const heldSpots: { x: number; y: number; z: number; r: number; g: number; b: number; range: number }[] = [];
@@ -1426,11 +1427,14 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
       if (!isWaterBlock(world.getBlock(cx, cy, cz)) && !cellCountsAsWater(world, cx, cy, cz)) return -1;
       let top = cy;
       let id = world.getBlock(cx, cy, cz);
-      for (let i = 1; i < 24; i++) {
+      // Up to the real surface, however deep the eyes are and whatever grows in between (a kelp stalk is not the sea's top). The sun and the
+      // moon are cut off at this height, so a short count here left them showing in the water above it.
+      for (let i = 1; i < 192; i++) {
         const above = world.getBlock(cx, cy + i, cz);
-        if (!isWaterBlock(above)) break;
-        top = cy + i;
-        id = above;
+        if (isWaterBlock(above)) {
+          top = cy + i;
+          id = above;
+        } else if (!isSeaPlant(above)) break;
       }
       if (!isWaterBlock(id)) return -1;
       return top + fluidSurface(id) / 16;
@@ -1457,7 +1461,8 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     const z = Math.floor(camera.position.z);
     let sheet = waterSheetY(x, y, z);
     if (sheet < 0 && body.inWater === true) sheet = waterSheetY(Math.floor(body.x), Math.floor(body.y), Math.floor(body.z));
-    if (sheet < 0 || camera.position.y > sheet + 0.02) return false;
+    // (A hair above the surface still counts as in it: the camera's near plane cuts the surface there, and a straight line runs across the picture.)
+    if (sheet < 0 || camera.position.y > sheet + 0.08) return false;
     eyeWaterSheet = sheet;
     return true;
   }
@@ -1684,7 +1689,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     // (The World Beyond's skies: an eternal night under a sky that gives little light.)
     sky.dim = beyond ? Math.min(0.92, 1 - (1 - weather.darkness) * beyond.feel.light) : weather.darkness;
     sky.flash = weather.flash;
-    sky.update(camera, eyesUnder && eyeWaterSheet >= 0 ? eyeWaterSheet : camera.position.y);
+    sky.update(camera, eyesUnder && eyeWaterSheet >= 0 ? eyeWaterSheet : camera.position.y, eyesUnder && waterLook.blend > 0.02 ? waterLook.far : 0);
     const fogFar = world.renderDistance * 16;
     const fogScale = (1 - 0.35 * weather.rain) * (beyond ? 1 - 0.8 * beyond.feel.fog : 1);
     /** How far the land is still drawn. Mobs stop at the same line, so they do not hang in the sky past it. */
@@ -1736,7 +1741,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
         drawnFar = far;
         cullFar = far + 4;
         scene.background = seaFog;
-        sky.setView(seaFog, 0, true, skyOpen);
+        sky.setView(seaFog, 0, true, skyOpen, seaZenith);
         light.ambient.multiplyScalar(keep);
         light.sun.multiplyScalar(keep);
         light.glow.multiplyScalar(keep);
@@ -2083,8 +2088,26 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     hand.setLight(entityLight.at(body.x, body.y, body.z, handLight));
     // The hand that holds a light is lit by it: nothing about it goes dark.
     if (lamp) hand.setLight(heldLightFull.setRGB(1, 1, 1));
+    // Under water the hand and what it holds are seen through the water, as in Minecraft: tinted the colour of the sea and darker with depth
+    // (a lit torch a little less so, it glows).
+    if (waterLook.blend > 0.02) {
+      const top = Math.max(0.001, waterLook.fog[0], waterLook.fog[1], waterLook.fog[2]);
+      const k = Math.min(1, waterLook.blend);
+      const dim = 1 - k * (1 - Math.max(lamp ? 0.7 : 0.3, waterLook.light));
+      handWater.setRGB(
+        (1 - k * 0.75 + (waterLook.fog[0] / top) * k * 0.75) * dim,
+        (1 - k * 0.75 + (waterLook.fog[1] / top) * k * 0.75) * dim,
+        (1 - k * 0.75 + (waterLook.fog[2] / top) * k * 0.75) * dim,
+      );
+      // The dark floor of the hand's own light is kept (it is never black); the sea then tints that, down to a lower floor.
+      const base = lamp ? heldLightFull.setRGB(1, 1, 1) : handLight;
+      handWater.r *= Math.min(1, Math.max(0.3, base.r));
+      handWater.g *= Math.min(1, Math.max(0.3, base.g));
+      handWater.b *= Math.min(1, Math.max(0.3, base.b));
+      hand.setLight(handWater, 0.1);
+    }
     hand.setArmor([0, 1, 2, 3].map((i) => session.armor.get(i)?.id ?? 0));
-    hand.visible = !debugHideHand && mountNow === 0 && session.screen !== 'dead' && !session.spectating && !body.eyeInWater && !session.sleeping && selfView.mode === 0;
+    hand.visible = !debugHideHand && mountNow === 0 && session.screen !== 'dead' && !session.spectating && !session.sleeping && selfView.mode === 0;
     hand.setMapUp(useUi.getState().mapUp);
     hand.setDraw(drawShown);
     // A bow drawn: it creaks as it comes back, ticks at full draw (the crosshair pulses), and the view kicks when the arrow is loosed.

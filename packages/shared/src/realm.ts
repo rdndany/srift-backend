@@ -1,7 +1,7 @@
 import { B, BLOCKS, FALLS, IS_LEAVES, IS_LOG, SOUL_WARD_HEIGHT, SOUL_WARD_RADIUS, chestId, chestInfo, chestPartnerPos, doorId, doorInfo, doorKind, isAnvil, isChest, signInfo } from './blocks';
 import { CHUNK_SIZE, WORLD_HEIGHT, blockIndex } from './chunk';
 import { LOOT_TABLES, positionRand, rollChest, spawnerKind } from './loot';
-import { PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, type Body, type Solid } from './physics';
+import { PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, isWaterBlock, type Body, type Solid } from './physics';
 import { mobSolid, mobTouch } from './mobSolids';
 import { BlockEntities } from './blockEntities';
 import { DAY_LENGTH_SECONDS, daylightAt } from './daylight';
@@ -2138,9 +2138,12 @@ export class Realm {
     const cz = Math.floor(z);
     const r = Math.ceil(radius);
     const rand = this.rand;
+    // A blast that goes off in water (as in Minecraft) hurts whoever is near but does not break the ground: the water takes it up.
+    const drowned = isWaterBlock(this.world.getBlock(cx, cy, cz));
     for (let dy = -r; dy <= r; dy++)
       for (let dz = -r; dz <= r; dz++)
         for (let dx = -r; dx <= r; dx++) {
+          if (drowned) continue;
           const d = Math.hypot(dx, dy, dz);
           if (d > radius + 0.4) continue;
           // The rim is ragged: outer blocks survive some of the time.

@@ -570,6 +570,15 @@ Details, tokenomics, program designs, payment flow diagrams and risk tables are 
 Every creature kind has a tier (common, uncommon, rare, epic: the item rarities' names and colours) and a level, in `packages/shared/src/mobTier.ts`. A boss is an epic with a "Boss" tag, and a strong dungeon monster (`elite`) is shown one tier higher. A rare kind is worth 1.25x the experience and 1.25x the chance of a gear drop, an epic kind 1.5x (a boss keeps its own experience). The crosshair picks the creature in front of it (the nearest, alive, not behind an opaque block, up to 32 blocks; `apps/web/src/game/mobTargeting.ts`), and it stays the target for 6 seconds after looking away. The frame (`MobTargetFrame` in `PlayerUI.tsx`, the same place as a player's frame, which wins when both are in view) shows the level, name, tier, a health bar with numbers and how it treats you (hostile, neutral, passive, quest giver, trader). The server sends `hp`/`mx` only for a hurt (or elite) creature and `el` for an elite; a client works out the full health of an unhurt one with `mobMaxHealth`.
 
 
+## Underwater rules (Minecraft parity)
+
+- **Hand and held item** stay visible with the eyes under water (`apps/web/src/game/main.ts`): tinted the colour of the sea and darker with depth (`waterLook.fog/light`), a lit torch less so. `HeldItem.setLight(c, floor)` has a lower floor (0.1) for this; out of water it stays 0.3.
+- **Soft things cannot be placed in water or lava**: `popsOffInWater` (`fluids.ts`, same test as `washable`) is checked in `blockPlaceSpot` (`player.ts`), so no torch, lever, rails, flower or redstone dust in a fluid cell. Full blocks, slabs, fences, lanterns and sea plants can.
+- **Mining** is 5x slower with the eyes under water, and 5x more when swimming off the ground (25x); no Aqua Affinity here.
+- **Explosions** hurt entities in water but do not break blocks that are in a fluid cell (`Realm.explode`). **Arrows** lose 40% of their speed per tick in water (`MobManager.stepArrow`; not spells or pearls).
+- Tests: `packages/shared/src/underwaterRules.test.ts`.
+
+
 ## Rift events
 
 A **rift** is a timed co-op world event: a tear opens 45-80 blocks from a player, a column of light marks it, and waves of monsters come out of it until the players seal it (or it collapses). Switched on by `RealmOptions.rifts` (the server enables it whenever natural spawning is on, `RoomOptions.rifts` overrides; single player passes it unless `?nomobs` or `?norifts`). It is off by default in `Realm`, so seeded tests are unaffected.
