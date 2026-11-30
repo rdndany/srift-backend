@@ -240,6 +240,9 @@ export interface UiState {
   mode: GameMode;
   health: number;
   hunger: number;
+  /** Thirst, 0..20, and whether this world has it (the island): the bar shows only then. */
+  thirst: number;
+  hasThirst: boolean;
   air: number;
   /** Eyes are in water, so the air bubbles stay up even when the bloom has filled them. */
   submerged: boolean;
@@ -377,6 +380,8 @@ export const useUi = create<UiState>()(() => ({
   mode: 'survival',
   health: 20,
   hunger: 20,
+  thirst: 20,
+  hasThirst: false,
   air: 15,
   submerged: false,
   bottle: -1,

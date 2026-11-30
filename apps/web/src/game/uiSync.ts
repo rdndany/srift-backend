@@ -56,6 +56,8 @@ export function makeUiSync(session: ClientSession, input: Input, overlay: HTMLEl
     if (rv ? !rshown || JSON.stringify(rv) !== JSON.stringify(rshown) : rshown !== null) useUi.setState({ rift: rv });
     const health = Math.ceil(session.vitals.health);
     const hunger = Math.ceil(session.vitals.hunger);
+    const thirst = Math.ceil(session.vitals.thirst ?? 20);
+    const hasThirst = session.hasThirst === true;
     const air = Math.round(session.vitals.air * 2) / 2;
     const submerged = session.body.eyeInWater === true && session.body.eyeInLava !== true;
     const bottle = session.bottleSec < 0 ? -1 : Math.round(session.bottleSec * 2) / 2;
@@ -74,6 +76,7 @@ export function makeUiSync(session: ClientSession, input: Input, overlay: HTMLEl
     if (s.hardcore !== session.hardcore || s.spectating !== session.spectating) {
       useUi.setState({ hardcore: session.hardcore, spectating: session.spectating });
     }
+    if (s.thirst !== thirst || s.hasThirst !== hasThirst) useUi.setState({ thirst, hasThirst });
     if (s.health !== health || s.hunger !== hunger || s.air !== air || s.submerged !== submerged || s.bottle !== bottle || s.spare !== spare || s.mode !== session.mode || s.selected !== session.selected || s.level !== level || s.xpProgress !== xpProgress) {
       useUi.setState({ health, hunger, air, submerged, bottle, spare, level, xpProgress, mode: session.mode, selected: session.selected });
     }

@@ -83,7 +83,8 @@ import type { Weather, WeatherKind } from './weather';
 import type { WorldGenerator } from './worldgen';
 import { campfireFood } from './campfire';
 import { COOK_SECONDS } from './smelting';
-import { EXHAUSTION, Vitals } from './survival';
+import { EXHAUSTION, MAX_THIRST, THIRST_NO_SPRINT, Vitals } from './survival';
+import { WORLD_HEIGHT } from './chunk';
 import type { BossView } from './boss';
 import type { RiftView } from './rift';
 import type { DungeonView } from './dungeonView';
@@ -134,6 +135,12 @@ export const ANVIL_WEAR_CHANCE = 0.12;
 /** Points of damage an ender pearl's trip costs. */
 export const PEARL_DAMAGE = PEARL_TRIP_DAMAGE;
 const EAT_TIME = 1.4;
+/** Holding the empty hand to water or rain: a drink takes this long, and gives this much (the sea gives little, and sickens). */
+const DRINK_TIME = 1.0;
+const RAIN_DRINK = 2.5;
+const SEA_DRINK = 1;
+const SEA_SICK_CHANCE = 0.8;
+const SEA_SICK_SECONDS = 20;
 const BOW_FULL_DRAW = 1.0;
 /** A crossbow is drawn fully or not at all, and takes this long to. */
 const CROSSBOW_DRAW = 0.8;
@@ -166,6 +173,7 @@ export const DEATH_TEXT: Record<string, string> = {
   fall: 'You hit the ground too hard',
   drown: 'You drowned',
   starve: 'You starved to death',
+  thirst: 'You died of thirst',
   void: 'You fell out of the world',
   mob: 'You were slain',
   player: 'You were slain',
@@ -1843,6 +1851,49 @@ export class Player implements EffectOwner {
     return true;
   }
 
+  /**
+   * With an empty hand and the use button held: look at water to cup a drink of it (salt, so it makes you sick), or look up
+   * into the rain with open sky over you. A drink takes about a second. Only on a world with thirst, and not in creative.
+   */
+  private updateDrinking(dt: number, pressed: boolean): boolean {
+    if (!pressed || !this.hasThirst || this.mode !== 'survival' || this.vitals.thirst >= MAX_THIRST || this.body.eyeInWater) {
+      this.drinkTimer = 0;
+      return false;
+    }
+    const d = this.look();
+    const eye = this.eye();
+    let source: 'sea' | 'rain' | null = null;
+    const hit = raycast(this.world, eye.x, eye.y, eye.z, d.x, d.y, d.z, REACH, true);
+    if (hit && IS_LIQUID[hit.id] === 1 && FLUID_KIND[hit.id] === FLUID_WATER) source = 'sea';
+    else if (!hit && d.y > 0.6 && this.weather.rain > 0.3 && this.openSkyOver(eye.x, eye.y, eye.z)) source = 'rain';
+    if (!source) {
+      this.drinkTimer = 0;
+      return false;
+    }
+    this.drinkTimer += dt;
+    if (this.drinkTimer < DRINK_TIME) return true;
+    this.drinkTimer = 0;
+    if (source === 'rain') {
+      this.vitals.drink(RAIN_DRINK);
+    } else {
+      this.vitals.drink(SEA_DRINK);
+      // Salt water: a little relief, then sickness (the food bar drains while it lasts).
+      if (this.rand() < SEA_SICK_CHANCE) this.foodSick = Math.max(this.foodSick, SEA_SICK_SECONDS);
+      this.emit({ t: 'toast', text: 'Salt water. It does not quench you, and it turns the stomach. Rain is fresh.' });
+    }
+    this.realm.emitNear(eye.x, eye.y, eye.z, { t: 'splash', vol: 0.3 });
+    this.emit({ t: 'swing' });
+    return true;
+  }
+
+  /** Is the sky open over this point (no block of any kind above it)? */
+  private openSkyOver(x: number, y: number, z: number): boolean {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    for (let cy = Math.floor(y) + 1; cy < Math.min(WORLD_HEIGHT, Math.floor(y) + 64); cy++) if (IS_SOLID[this.world.getBlock(bx, cy, bz)]) return false;
+    return true;
+  }
+
   /** Right-click a placed cake: one bite, if there is room for it. The seventh bite removes the cake. */
   private biteCake(t: { x: number; y: number; z: number; id: number }): boolean {
     const cake = cakeInfo(t.id);
@@ -2404,7 +2455,7 @@ export class Player implements EffectOwner {
 
     // ---- eating ----
     // A poisonous potato can be eaten on a full stomach. Ordinary food cannot, even when it can make you sick.
-    if (!plantSpot && item?.food && f.right && this.mode === 'survival' && (item.food.always || this.vitals.canEat())) {
+    if (!plantSpot && item?.food && f.right && this.mode === 'survival' && (item.food.always || this.vitals.canEat(item.food, this.hasThirst))) {
       this.eatTimer += dt;
       this.hudProgress = Math.min(1, this.eatTimer / EAT_TIME);
       if (this.eatTimer >= EAT_TIME) {
@@ -2430,6 +2481,9 @@ export class Player implements EffectOwner {
       return;
     }
     this.eatTimer = 0;
+
+    // ---- drinking: an empty hand to the sea, or to the rain ----
+    if (this.updateDrinking(dt, f.right && this.placeCooldown <= 0 && !held)) return;
 
     // ---- emberstone: hold the button and stand still, and it takes you home ----
     if (item?.use === 'emberstone' && f.right && !this.emberHeld && this.updateEmberstone(dt)) return;
@@ -4140,7 +4194,7 @@ export class Player implements EffectOwner {
   /** The main hand has its own use for the button (eat, draw a bow, place, pour, tame soil, wear). */
   private mainHandBusy(item: ItemDef | null): boolean {
     if (!item) return false;
-    if (item.food && this.mode === 'survival' && this.vitals.canEat()) return true;
+    if (item.food && this.mode === 'survival' && this.vitals.canEat(item.food, this.hasThirst)) return true;
     if (item.armor || (item.use !== null && TAKES_THE_BUTTON.has(item.use))) return true;
     if (item.use === 'bow' && (this.mode === 'creative' || this.inventory.countOf(I.ARROW) > 0)) return true;
     return !!this.target && usedOnBlock(item);
@@ -4478,8 +4532,6 @@ export class Player implements EffectOwner {
 
   /** Absorb experience (an orb reached you, or a cheat). Plays the pickup sound and announces new levels. */
   addXp(amount: number, orb = false): void {
-    // No experience on the island: levels are for the multiplayer realm.
-    if (!this.realm.hasLevels) return;
     const gained = this.xp.add(this.mode === 'survival' ? this.mend(amount) : amount);
     // At the level cap the surplus fills bottles o' enchanting, which are yours to keep, use or trade.
     if (this.mode === 'survival') {
@@ -5057,8 +5109,20 @@ export class Player implements EffectOwner {
       invulnerable: this.invulnerable,
       hard: this.hardcore,
       respiration: levelOf(this.armor.get(0), ENCH.RESPIRATION),
+      thirst: this.hasThirst,
+      sprinting: this.sprintNow,
     };
   }
+
+  /** Whether this world has thirst: the island does. Everywhere else the bar stays full and hidden. */
+  get hasThirst(): boolean {
+    return this.realm.generator.kind === 'isle';
+  }
+
+  /** Was the body sprinting on the last step (it dries the mouth faster). */
+  private sprintNow = false;
+  /** How long the empty hand has been held to a drink (seconds). */
+  private drinkTimer = 0;
 
   /** A diving helmet burns one oxygen item every 20 seconds. A bubble column refills air and burns nothing. */
   private refreshBreath(): void {
@@ -5351,10 +5415,11 @@ export class Player implements EffectOwner {
     const b = this.body;
     const px = b.x;
     const pz = b.z;
-    // A mount runs at its own speed: no sprinting on it (and so no hunger), and no sneaking.
-    const canSprint = (this.mode === 'creative' || this.vitals.hunger > 6) && !this.blocking && !this.mountId;
+    // A mount runs at its own speed: no sprinting on it (and so no hunger), and no sneaking. A dry mouth cannot sprint either.
+    const canSprint = (this.mode === 'creative' || (this.vitals.hunger > 6 && !(this.hasThirst && this.vitals.thirst <= THIRST_NO_SPRINT))) && !this.blocking && !this.mountId;
     const wings = this.wingDef;
     const move = buildMove(f, this.flying, canSprint, this.spectating, this.speedMul * (this.slowTime > 0 && this.rootTime <= 0 ? this.slowMul : 1), wings, this.wingFlying);
+    this.sprintNow = move.sprint;
     // Rooted: no walking, no jumping (the roots hold the feet).
     if (this.rootTime > 0 && !this.flying) rooted(move);
     if (this.mountId) {

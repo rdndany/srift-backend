@@ -102,7 +102,9 @@ export interface AimTarget {
  */
 export interface ClientSession {
   readonly body: Body;
-  readonly vitals: { health: number; hunger: number; saturation: number; air: number; dead: boolean };
+  readonly vitals: { health: number; hunger: number; saturation: number; air: number; dead: boolean; thirst?: number };
+  /** This world has thirst (the island), so the bar shows. */
+  readonly hasThirst?: boolean;
   /** Seconds left in the open oxygen bottle while the diving helmet is under water. -1 when the bottle is not in use. */
   bottleSec: number;
   /** Spare oxygen items while that bottle is in use. */

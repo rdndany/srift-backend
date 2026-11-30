@@ -2,6 +2,16 @@ import type { FoodDef } from './items';
 
 export const MAX_HEALTH = 20;
 export const MAX_HUNGER = 20;
+/** Thirst, on the worlds that have it (the island): a bar like the food bar. */
+export const MAX_THIRST = 20;
+/** Thirst lost a second walking, and a second more while sprinting (a full bar lasts about 22 minutes, or 11 sprinting). */
+export const THIRST_DRAIN = 0.015;
+export const THIRST_DRAIN_SPRINT = 0.015;
+/** Below this one cannot sprint. */
+export const THIRST_NO_SPRINT = 6;
+/** Dry mouth costs a heart every this many seconds, and never takes the last three hearts and a half. */
+export const THIRST_HURT_EVERY = 6;
+export const THIRST_HURT_FLOOR = 7;
 export const MAX_AIR = 15; // seconds underwater before drowning (300 ticks in the original)
 
 /** Exhaustion costs (from the original game). */
@@ -14,7 +24,7 @@ export const EXHAUSTION = {
   regen: 3,
 } as const;
 
-export type DamageSource = 'fall' | 'drown' | 'starve' | 'mob' | 'player' | 'explosion' | 'void' | 'lava' | 'cactus' | 'berry' | 'fire' | 'campfire' | 'anvil' | 'generic';
+export type DamageSource = 'fall' | 'drown' | 'starve' | 'mob' | 'player' | 'explosion' | 'void' | 'lava' | 'cactus' | 'thirst' | 'berry' | 'fire' | 'campfire' | 'anvil' | 'generic';
 
 export interface VitalsContext {
   /** Head under water. */
@@ -25,6 +35,10 @@ export interface VitalsContext {
   hard?: boolean;
   /** Respiration level of the helmet: air lasts that many times longer. */
   respiration?: number;
+  /** This world has thirst (the island). */
+  thirst?: boolean;
+  /** Sprinting right now: it dries the mouth faster. */
+  sprinting?: boolean;
 }
 
 /**
@@ -36,6 +50,8 @@ export class Vitals {
   /** Most health there can be: the unmodified game has 20, a class has its own (see classes.ts). */
   maxHealth = MAX_HEALTH;
   hunger = MAX_HUNGER;
+  /** 0..20; only moves on a world that has thirst. */
+  thirst = MAX_THIRST;
   saturation = 5;
   exhaustion = 0;
   air = MAX_AIR;
@@ -46,6 +62,7 @@ export class Vitals {
 
   private regenTimer = 0;
   private starveTimer = 0;
+  private thirstTimer = 0;
   private drownTimer = 0;
 
   addExhaustion(amount: number): void {
@@ -78,12 +95,19 @@ export class Vitals {
     return 0;
   }
 
-  canEat(): boolean {
-    return this.hunger < MAX_HUNGER;
+  /** A meal can be taken on an empty stomach or a dry mouth: on the island, fruit is eaten for the drink in it too. */
+  canEat(food?: FoodDef, thirsty = false): boolean {
+    return this.hunger < MAX_HUNGER || (thirsty && !!food?.thirst && this.thirst < MAX_THIRST);
+  }
+
+  /** Drink: `amount` points of thirst. */
+  drink(amount: number): void {
+    this.thirst = Math.min(MAX_THIRST, Math.max(0, this.thirst + amount));
   }
 
   eat(food: FoodDef): void {
     this.hunger = Math.min(MAX_HUNGER, this.hunger + food.hunger);
+    if (food.thirst) this.drink(food.thirst);
     this.saturation = Math.min(this.hunger, this.saturation + food.saturation);
   }
 
@@ -104,15 +128,29 @@ export class Vitals {
       else this.hunger = Math.max(0, this.hunger - 1);
     }
 
+    // ---- thirst: a dry mouth never kills, it only weakens ----
+    const parched = !!ctx.thirst && this.thirst <= 0;
+    if (ctx.thirst) {
+      this.thirst = Math.max(0, this.thirst - dt * (THIRST_DRAIN + (ctx.sprinting ? THIRST_DRAIN_SPRINT : 0)));
+      if (parched) {
+        this.thirstTimer += dt;
+        if (this.thirstTimer >= THIRST_HURT_EVERY) {
+          this.thirstTimer = 0;
+          if (this.health > THIRST_HURT_FLOOR) this.damage(1, 'thirst');
+        }
+      } else this.thirstTimer = 0;
+    }
+
     // ---- natural regeneration / starvation ----
-    if (this.hunger >= MAX_HUNGER && this.saturation > 0 && this.health < this.maxHealth) {
+    // (No healing while the mouth is dry.)
+    if (!parched && this.hunger >= MAX_HUNGER && this.saturation > 0 && this.health < this.maxHealth) {
       this.regenTimer += dt;
       if (this.regenTimer >= 0.5) {
         this.regenTimer = 0;
         this.heal(1);
         this.addExhaustion(EXHAUSTION.regen / 3);
       }
-    } else if (this.hunger >= 18 && this.health < this.maxHealth) {
+    } else if (!parched && this.hunger >= 18 && this.health < this.maxHealth) {
       this.regenTimer += dt;
       if (this.regenTimer >= 4) {
         this.regenTimer = 0;
@@ -150,22 +188,25 @@ export class Vitals {
   respawn(): void {
     this.health = this.maxHealth;
     this.hunger = MAX_HUNGER;
+    this.thirst = MAX_THIRST;
     this.saturation = 5;
     this.exhaustion = 0;
     this.air = MAX_AIR;
     this.dead = false;
     this.lastDamage = null;
-    this.regenTimer = this.starveTimer = this.drownTimer = 0;
+    this.regenTimer = this.starveTimer = this.drownTimer = this.thirstTimer = 0;
     this.sinceHit = 99;
   }
 
   toJSON() {
-    return { h: this.health, f: this.hunger, s: this.saturation, e: this.exhaustion };
+    return { h: this.health, f: this.hunger, s: this.saturation, e: this.exhaustion, t: this.thirst };
   }
 
-  loadJSON(d: { h?: number; f?: number; s?: number; e?: number }): void {
+  loadJSON(d: { h?: number; f?: number; s?: number; e?: number; t?: number }): void {
     this.health = Math.min(this.maxHealth, Math.max(1, Number(d.h) || this.maxHealth));
     this.hunger = Math.min(MAX_HUNGER, Math.max(0, Number.isFinite(Number(d.f)) ? Number(d.f) : MAX_HUNGER));
+    // (A save from before thirst starts with a full bar.)
+    this.thirst = Math.min(MAX_THIRST, Math.max(0, Number.isFinite(Number(d.t)) && d.t !== undefined ? Number(d.t) : MAX_THIRST));
     this.saturation = Math.max(0, Number(d.s) || 0);
     this.exhaustion = Math.max(0, Number(d.e) || 0);
   }

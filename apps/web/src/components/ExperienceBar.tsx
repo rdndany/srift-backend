@@ -8,9 +8,7 @@ export function ExperienceBar() {
   const mode = useUi((s) => s.mode);
   const level = useUi((s) => s.level);
   const progress = useUi((s) => s.xpProgress);
-  // The island has no experience: levels are for the multiplayer realm.
-  const isle = useUi((s) => s.achBoard === 'isle');
-  if (mode === 'creative' || isle) return null;
+  if (mode === 'creative') return null;
   const need = xpToNext(level);
   const xp = level >= MAX_LEVEL ? `next bottle ${Math.round(progress * 100)}%` : `${Math.round(progress * need)} / ${need} XP`;
   return (

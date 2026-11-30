@@ -553,6 +553,7 @@ export function installDebugHooks(parts: DebugParts): void {
     vitals: () => ({
       health: session.vitals.health,
       hunger: session.vitals.hunger,
+      thirst: session.vitals.thirst,
       saturation: session.vitals.saturation,
       air: session.vitals.air,
       dead: session.vitals.dead,
@@ -565,6 +566,9 @@ export function installDebugHooks(parts: DebugParts): void {
     },
     setHunger(n: number) {
       L().vitals.hunger = n;
+    },
+    setThirst(n: number) {
+      L().vitals.thirst = n;
     },
     openMenu: (kind: 'inventory' | 'crafting' | 'furnace' | 'chest' | 'creative') => act(() => L().openScreen(kind)),
     closeMenu: () => act(() => L().closeMenu()),

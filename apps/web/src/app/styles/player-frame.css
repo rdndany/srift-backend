@@ -202,6 +202,13 @@
 #player-frame .pf-bar.food i {
   background: linear-gradient(#ffe0a0, #e08a28 48%, #8a4a10);
 }
+#player-frame .pf-bar.thirst {
+  background: linear-gradient(#142a40, #08121e);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 3px rgba(0, 0, 0, 0.4);
+}
+#player-frame .pf-bar.thirst i {
+  background: linear-gradient(#bfe6ff, #3d9bf0 48%, #1a4f96);
+}
 /* Status effects, under the bars and outside the plate, lined up with the bars. The mount icon sits in the same row.
    Drawn on the page itself so a window that has the mouse cannot cover them. */
 .pf-buffs {

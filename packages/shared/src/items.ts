@@ -496,6 +496,8 @@ export interface FoodDef {
   leaves?: number;
   /** Clears status effects. Milk does. */
   clears?: boolean;
+  /** Thirst it quenches, on a world that has thirst (the island). */
+  thirst?: number;
 }
 
 /**
@@ -707,11 +709,11 @@ add({ id: I.COAL, name: 'coal', tile: tileIndex('coal'), fuel: 80 });
 add({ id: I.IRON_INGOT, name: 'iron_ingot', tile: tileIndex('iron_ingot') });
 add({ id: I.GOLD_INGOT, name: 'gold_ingot', tile: tileIndex('gold_ingot') });
 add({ id: I.DIAMOND, name: 'diamond', tile: tileIndex('diamond') });
-add({ id: I.APPLE, name: 'apple', tile: tileIndex('apple'), food: { hunger: 4, saturation: 2.4 } });
+add({ id: I.APPLE, name: 'apple', tile: tileIndex('apple'), food: { hunger: 4, saturation: 2.4, thirst: 3 } });
 add({ id: I.POTATO, name: 'potato', tile: tileIndex('potato'), block: B.POTATO_0, food: { hunger: 1, saturation: 0.6 } });
 add({ id: I.BAKED_POTATO, name: 'baked_potato', tile: tileIndex('baked_potato'), food: { hunger: 5, saturation: 6 } });
 add({ id: I.POISONOUS_POTATO, name: 'poisonous_potato', tile: tileIndex('poisonous_potato'), food: { hunger: 2, saturation: 1.2, always: true, poison: { chance: 0.6, seconds: 5 } } });
-add({ id: I.MELON_SLICE, name: 'melon_slice', tile: tileIndex('melon_slice'), food: { hunger: 2, saturation: 1.2 } });
+add({ id: I.MELON_SLICE, name: 'melon_slice', tile: tileIndex('melon_slice'), food: { hunger: 2, saturation: 1.2, thirst: 3 } });
 add({ id: I.SUGAR, name: 'sugar', tile: tileIndex('sugar') });
 add({ id: I.EGG, name: 'egg', tile: tileIndex('egg') });
 add({ id: I.PUMPKIN_PIE, name: 'pumpkin_pie', tile: tileIndex('pumpkin_pie'), food: { hunger: 8, saturation: 4.8 } });
@@ -726,8 +728,8 @@ add({ id: I.COCOA_BEANS, name: 'cocoa_beans', tile: tileIndex('cocoa_beans'), bl
 add({ id: I.COOKIE, name: 'cookie', tile: tileIndex('cookie'), food: { hunger: 2, saturation: 0.4 } });
 add({ id: I.CAKE, name: 'cake', tile: tileIndex('cake'), maxStack: 1, block: cakeId(0) });
 add({ id: I.MILK_BUCKET, name: 'milk_bucket', tile: tileIndex('milk_bucket'), maxStack: 1, food: { hunger: 0, saturation: 0, always: true, leaves: I.BUCKET, clears: true } });
-add({ id: I.SWEET_BERRIES, name: 'sweet_berries', tile: tileIndex('sweet_berries'), block: B.SWEET_BERRY_0, food: { hunger: 2, saturation: 0.4 } });
-add({ id: I.GLOW_BERRIES, name: 'glow_berries', tile: tileIndex('glow_berries'), block: B.CAVE_VINES, food: { hunger: 2, saturation: 0.4 } });
+add({ id: I.SWEET_BERRIES, name: 'sweet_berries', tile: tileIndex('sweet_berries'), block: B.SWEET_BERRY_0, food: { hunger: 2, saturation: 0.4, thirst: 1 } });
+add({ id: I.GLOW_BERRIES, name: 'glow_berries', tile: tileIndex('glow_berries'), block: B.CAVE_VINES, food: { hunger: 2, saturation: 0.4, thirst: 1 } });
 add({ id: I.MUSHROOM_STEW, name: 'mushroom_stew', tile: tileIndex('mushroom_stew'), maxStack: 1, food: { hunger: 6, saturation: 7.2, leaves: I.BOWL } });
 add({ id: I.RABBIT_STEW, name: 'rabbit_stew', tile: tileIndex('rabbit_stew'), maxStack: 1, food: { hunger: 10, saturation: 12, leaves: I.BOWL } });
 add({ id: I.RAW_MEAT, name: 'raw_meat', tile: tileIndex('raw_meat'), food: { hunger: 3, saturation: 1.8 } });

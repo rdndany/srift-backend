@@ -261,14 +261,17 @@ function Bar({ id, kind, value, max, label, title }: { id?: string; kind: string
   );
 }
 
-/** The 9×9 pictures beside the bars: a full heart and a haunch, each filling the same cell. */
+/** The 9×9 pictures beside the bars: a full heart, a haunch and a drop of water, each filling the same cell. */
+const DROP = ['    b    ', '    b    ', '   bbb   ', '   bwb   ', '  bbwbb  ', '  bbbbb  ', '  bbbbb  ', '   bbb   ', '         '];
+const DROP_PAL: Record<string, [number, number, number]> = { b: [64, 156, 255], w: [210, 235, 255] };
 const HEART = [' RR RR   ', 'RwwRRRRR ', 'RwwRRRRR ', 'RRRRRRRd ', ' RRRRRd  ', '  RRRd   ', '   Rd    ', '         ', '         '];
 const HEART_PAL: Record<string, [number, number, number]> = { w: [255, 255, 255], R: [255, 0, 0], d: [190, 0, 0] };
 const MEAT = ['     mkMm', '   mmMMMm', '  mMMMMMm', ' mMMMMMbm', ' mMMMbb  ', '  mMbb   ', '   bb    ', '  b      ', '         '];
 const MEAT_PAL: Record<string, [number, number, number]> = { m: [107, 58, 26], M: [176, 98, 42], k: [232, 176, 96], b: [240, 224, 196] };
 /** A voxel mark beside a bar: the heart and the haunch. */
-function StatMark({ kind }: { kind: 'health' | 'food' }) {
+function StatMark({ kind }: { kind: 'health' | 'food' | 'water' }) {
   if (kind === 'health') return <span className="pf-mark"><Sprite rows={HEART} pal={HEART_PAL} /></span>;
+  if (kind === 'water') return <span className="pf-mark"><Sprite rows={DROP} pal={DROP_PAL} /></span>;
   return <span className="pf-mark"><Sprite rows={MEAT} pal={MEAT_PAL} /></span>;
 }
 
@@ -280,12 +283,12 @@ export function PlayerFrame() {
   const mode = useUi((s) => s.mode);
   const health = useUi((s) => s.health);
   const hunger = useUi((s) => s.hunger);
+  const thirst = useUi((s) => s.thirst);
+  const hasThirst = useUi((s) => s.hasThirst);
   const poison = useUi((s) => s.poison);
   const foodSick = useUi((s) => s.foodSick);
   const riding = useUi((s) => s.mount.mount);
   const level = useUi((s) => s.level);
-  // The island has no experience and no levels: those belong to the multiplayer realm.
-  const isle = useUi((s) => s.achBoard === 'isle');
   const hardcore = useUi((s) => s.hardcore);
   const cls = useUi((s) => s.cls);
   const spectating = useUi((s) => s.spectating);
@@ -369,7 +372,7 @@ export function PlayerFrame() {
         <div className="pf-portrait">
           <HeadShot />
         </div>
-        {survival && !isle && <div className="pf-level" title="Character level">{level}</div>}
+        {survival && <div className="pf-level" title="Character level">{level}</div>}
         <VoiceMic />
       </div>
       <div className="pf-side" ref={sideRef}>
@@ -388,6 +391,12 @@ export function PlayerFrame() {
                 <StatMark kind="food" />
                 <Bar kind="food" value={hunger} max={20} label={`${Math.ceil(hunger)} / 20`} title={`Food ${Math.ceil(hunger)} / 20`} />
               </div>
+              {hasThirst && (
+                <div className="pf-stat" title={`Water ${Math.ceil(thirst)} / 20. Rain is fresh; the sea is salt.`}>
+                  <StatMark kind="water" />
+                  <Bar kind="thirst" value={thirst} max={20} label={`${Math.ceil(thirst)} / 20`} title={`Water ${Math.ceil(thirst)} / 20. Rain is fresh; the sea is salt.`} />
+                </div>
+              )}
             </div>
           )}
         </div>
