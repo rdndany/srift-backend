@@ -35,6 +35,7 @@ import {
   cellCountsAsWater,
   isWaterBlock,
   fluidSurface,
+  SEA_LEVEL,
   Biome,
   BEYOND_BIOMES,
   WATER_KIND_FROZEN,
@@ -147,7 +148,7 @@ import { makeUiSync } from './uiSync';
 import { TargetPicker } from './targeting';
 import { MobTargetPicker } from './mobTargeting';
 import { ViewFeel, type FeelFrame } from './viewFeel';
-import { WaterVision, murkyClimate } from './waterVision';
+import { WaterVision, murkyClimate, seaSight } from './waterVision';
 
 
 /** How much water is over the eyes, and whether that column opens to the sky. A plant or a pocket of air under stone is still a cave. */
@@ -803,6 +804,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
   const handLight = new THREE.Color();
   const heldLightFull = new THREE.Color();
   const handWater = new THREE.Color();
+  const seaHaze = new THREE.Color();
   const heldLightAt = new THREE.Vector3();
   const heldLightDir = new THREE.Vector3();
   const heldSpots: { x: number; y: number; z: number; r: number; g: number; b: number; range: number }[] = [];
@@ -1640,12 +1642,13 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     const column = session.generator.columnAt(Math.floor(camera.position.x), Math.floor(camera.position.z));
     const waterKind =
       column.biome === Biome.SWAMP ? WATER_KIND_SWAMP : column.biome === Biome.WARM_OCEAN ? WATER_KIND_WARM : column.biome === Biome.FROZEN_OCEAN || column.biome === Biome.FROZEN_RIVER ? WATER_KIND_FROZEN : WATER_KIND_PLAIN;
+    const seaMurky = murkyClimate(beyond ? (BEYOND_BIOMES[beyond.here] ?? null) : null, column.biome === Biome.SWAMP);
     const waterLook = waterVision.step({
       submerged: eyesUnder,
       depth: eyesUnder ? waterHere.depth : 0,
       open: waterHere.open,
       color: waterColor(column.t, waterKind),
-      murky: murkyClimate(beyond ? (BEYOND_BIOMES[beyond.here] ?? null) : null, column.biome === Biome.SWAMP),
+      murky: seaMurky,
       viewDistance: world.renderDistance * 16,
       clear: session.waterSight > 0,
       sprint: eyesUnder && (keys.sprinting || input.mod('ctrl')) && Math.hypot(body.vx, body.vz) > 1.2,
@@ -1696,6 +1699,22 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     let drawnFar = fogFar;
     const light = sky.lighting;
     world.setInWater(eyesUnder || waterLook.blend > 0.02);
+    // Above the surface the sea floor is lost in the water over it as much as from inside (see `seaSight`): the haze is the colour of this water.
+    if (eyesUnder || waterLook.blend > 0.02) world.setSeaSight(0, 0, seaHaze, 0);
+    else {
+      const sight = seaSight(seaMurky);
+      const wc = waterColor(column.t, waterKind);
+      const k = (0.12 + 0.78 * Math.min(1, sky.brightness)) * 0.9;
+      seaHaze.setRGB((wc[0] / 255) * k, (wc[1] / 255) * k, (wc[2] / 255) * k, THREE.SRGBColorSpace);
+      // (The surface under the camera if there is water below it; else the sea's.)
+      let top = -1;
+      const bx = Math.floor(camera.position.x);
+      const bz = Math.floor(camera.position.z);
+      for (let by = Math.floor(camera.position.y), n = 0; by >= 0 && n < 96 && top < 0; by--, n++) {
+        if (isWaterBlock(world.getBlock(bx, by, bz))) top = waterSheetY(bx, by, bz);
+      }
+      world.setSeaSight(sight.near, sight.far, seaHaze, top > 0 ? top : SEA_LEVEL + 0.9);
+    }
     /** Under water, the land past this line is only fog: it is not drawn (0 draws all of it). */
     let cullFar = 0;
     if (body.eyeInLava === true) {

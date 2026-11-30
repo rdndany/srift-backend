@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WaterVision, eyeAdjust, murkyClimate, type WaterSample } from './waterVision';
+import { WaterVision, eyeAdjust, murkyClimate, seaSight, type WaterSample } from './waterVision';
 
 const ocean: WaterSample = {
   submerged: true,
@@ -30,12 +30,12 @@ describe('WaterVision', () => {
     const v = new WaterVision();
     const entered = step(v, { depth: 1 }, 0.05);
     expect(entered.blend).toBe(1);
-    expect(entered.far).toBeCloseTo(128 * 0.95);
-    expect(entered.near).toBeCloseTo(entered.far * 0.7);
+    expect(entered.far).toBeCloseTo(84 * 0.72);
+    expect(entered.near).toBeCloseTo(entered.far * 0.25);
     expect(entered.fovScale).toBe(1);
     for (let i = 0; i < 600; i++) step(v, { depth: 1 }, 0.05);
     const later = step(v, { depth: 32 }, 0);
-    expect(later.far).toBeCloseTo(128);
+    expect(later.far).toBeCloseTo(84);
     expect(later.fovScale).toBe(1);
   });
 
@@ -107,5 +107,18 @@ describe('murkyClimate', () => {
     expect(murkyClimate(null, true)).toBe(true);
     expect(murkyClimate({ ground: 'mangrove', flora: 'mangrove', atmosphere: 'swamp' }, false)).toBe(true);
     expect(murkyClimate({ ground: 'sea_sand', flora: 'sea_warm', atmosphere: 'clear' }, false)).toBe(false);
+  });
+});
+
+describe('seaSight', () => {
+  it('is the range of a fresh dive, so the sea is never clearer from above than from inside', () => {
+    const v = new WaterVision();
+    const fresh = v.step({ ...ocean, dt: 0.05 });
+    const above = seaSight(false);
+    expect(above.far).toBeCloseTo(fresh.far);
+    expect(above.near).toBeCloseTo(fresh.near);
+    for (let i = 0; i < 700; i++) v.step({ ...ocean, dt: 0.05 });
+    expect(above.far).toBeLessThanOrEqual(v.step({ ...ocean, dt: 0 }).far);
+    expect(seaSight(true).far).toBeLessThan(above.far * 0.5);
   });
 });

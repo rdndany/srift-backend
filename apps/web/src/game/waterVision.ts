@@ -23,10 +23,20 @@ export function eyeAdjust(seconds: number): number {
   return h * h;
 }
 
-/** Murky water (a swamp) ends at 40% of this. Clear sea is not limited by it: see `span` below. */
-const WATER_FOG = 96;
-/** A fresh dive already sees this share of that distance, so the kelp is there from the first moment. */
-const WATER_FLOOR = 0.95;
+/**
+ * How far one can see in water, the way Minecraft does it: the fog starts at the eyes and the world is gone at the far end. A fresh dive sees
+ * `SEA_FRESH` of it and the eyes open to the whole in thirty seconds. Murky water (a swamp) sees 40% of it; Night Vision or Conduit Power far more.
+ * The same range holds from above: the sea floor seen through the surface is lost in the water over it as it is from inside, never clearer.
+ */
+const WATER_FOG = 84;
+const SEA_FRESH = 0.72;
+/** Where the haze begins, as a share of the far end: close, so the water thickens at once. */
+const SEA_NEAR = 0.25;
+/** The range of sight in water the eyes start with (from above the surface it is the one in use): where the haze starts and where it is total. */
+export function seaSight(murky: boolean): { near: number; far: number } {
+  const far = WATER_FOG * SEA_FRESH * (murky ? 0.4 : 1);
+  return { near: far * SEA_NEAR, far };
+}
 
 /** Swamp, mangrove and the wetlands that should stay murky even after the eyes have adjusted. */
 const MURKY_GROUND = new Set(['swamp', 'bog', 'toxic', 'marsh', 'mangrove']);
@@ -124,14 +134,12 @@ export class WaterVision {
 
     const adjusted = s.clear ? 1 : eyeAdjust(this.time);
     const reach = Math.max(16, s.viewDistance);
-    // A fresh dive already sees most of the water. The eyes open the rest of the 96.
-    const vision = Math.max(WATER_FLOOR, adjusted);
-    // Clear sea is seen as far as the land is drawn: from above, the sea floor is seen out to the edge of the world, so from inside it must be too.
-    const span = s.murky ? WATER_FOG * 0.4 : reach;
+    // A fresh dive already sees two thirds of the water. The eyes open the rest.
+    const vision = Math.max(SEA_FRESH, adjusted);
+    const span = s.clear ? reach * 0.75 : WATER_FOG * (s.murky ? 0.4 : 1);
     const far = Math.min(reach, span * vision);
-    // The floor in front of you stays its own colour. From above the surface that floor is not lost
-    // in fog, so going under should not repaint it either. The blue begins further out.
-    const near = far * (s.clear ? 0.6 : 0.7);
+    // The haze starts close to the eyes, as it does in Minecraft, and is total at `far`.
+    const near = far * (s.clear ? 0.3 : SEA_NEAR);
     // One block of water takes a little light. The first blocks are almost the surface, and the
     // drop eases the deeper you already are, so it never snaps to dark.
     const length = s.clear ? 26 : s.murky ? 12 : 18;

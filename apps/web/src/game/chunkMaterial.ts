@@ -120,6 +120,10 @@ ${FOG_GLSL}
 uniform float uAlphaTest;
 uniform float uOpacity;
 uniform float uInWater;
+uniform float uSeaNear;
+uniform float uSeaFar;
+uniform float uSeaY;
+uniform vec3 uSeaHaze;
 uniform sampler2D uPalette;
 uniform vec3 uBaseGrass;
 uniform vec3 uBaseWater;
@@ -660,6 +664,24 @@ ${HERO_TILES.map((n) => {
       rgb += vec3(0.62, 0.84, 1.08) * cau * sunHere * (1.0 - dep * 0.85) * max(n.y, 0.18) * 0.9;
     }
   }
+  // Seen from above, the floor of the sea is lost in the water over it the way it is from inside: the path of the eye through the water
+  // (its depth, over the slope of the view) goes through the same haze, so there is never more to see from outside than from within.
+  // (The sea plants too: kelp, seagrass and coral carry the number of blocks of water over them as 5 (none) to 8 (four or more).)
+  if (!water && vExtra > 0.5 && uInWater < 0.5 && uSeaFar > 0.5) {
+    float cls = vExtra - 1.0;
+    float est = cls < 0.5 ? 1.0 : (cls < 1.5 ? 3.0 : (cls < 2.5 ? 6.0 : 8.0));
+    if (vExtra > 4.5) est = vExtra < 5.5 ? 0.5 : (vExtra < 6.5 ? 1.5 : (vExtra < 7.5 ? 3.0 : 6.0));
+    est = max(est, uSeaY - vWorld.y);
+    // A shoal far off is seen along the water at a grazing angle: its path through the water is long, and the eye is just as far from it
+    // as from a block of the same distance under water. Whichever is longer counts, so a bank in the distance is never clearer from above.
+    float path = max(est / max(abs(V.y), 0.02), length(cameraPosition - vWorld));
+    // From above the light goes down through the water and back up, and the surface lies over it: the floor is lost sooner than from inside,
+    // by about a quarter of the range (a shallow reef under your feet shows, anything a few blocks off across the sea is gone), so what is
+    // seen from above is always less than what is seen from within.
+    // Where it is lost it takes the colour of the haze of the distance, exactly as the far floor does everywhere else under the sea's surface
+    // (a water colour of its own, darker than the sea around, would stand out as a dark shape, in the day and at sunset alike).
+    rgb = mix(rgb, skyAt(-V), smoothstep(uSeaNear * 0.08, uSeaFar * 0.23, path));
+  }
   // Glass stays clear face-on and picks up a cool reflection where you look along it.
   if (aux.b > 0.5) {
     float fres = pow(1.0 - clamp(abs(dot(V, n)), 0.0, 1.0), 1.7);
@@ -767,6 +789,8 @@ export interface ChunkMaterials {
   setTime(v: number): void;
   /** The camera is under water: the faces of the water blocks are not drawn. */
   setInWater(on: boolean): void;
+  /** Seen from above, the sea floor is lost in the water over it: where the haze begins and ends (blocks of water on the eye's path), its colour, the surface height. `far` 0 turns it off. */
+  setSeaSight(near: number, far: number, haze: THREE.Color, surfaceY: number): void;
   /** `zenith` is the colour overhead that the fog fades into when looking up (the sky dome's top); flat fog without it. */
   setFog(color: THREE.Color, near: number, far: number, zenith?: THREE.Color): void;
   /**
@@ -828,6 +852,10 @@ export function createChunkMaterials(atlas: Atlas): ChunkMaterials {
     uDay: { value: 1 },
     uTime: { value: 0 },
     uInWater: { value: 0 },
+    uSeaNear: { value: 0 },
+    uSeaFar: { value: 0 },
+    uSeaY: { value: 64 },
+    uSeaHaze: { value: new THREE.Color(0x0a3a6a) },
     uWind: { value: 1 },
     uBlockLook: { value: BLOCK_LOOK },
     uFogColor: { value: new THREE.Color(0x8fc4ff) },
@@ -908,6 +936,12 @@ export function createChunkMaterials(atlas: Atlas): ChunkMaterials {
     },
     setInWater(on: boolean) {
       shared.uInWater.value = on ? 1 : 0;
+    },
+    setSeaSight(near, far, haze, surfaceY) {
+      shared.uSeaNear.value = near;
+      shared.uSeaFar.value = far;
+      shared.uSeaHaze.value.copy(haze);
+      shared.uSeaY.value = surfaceY;
     },
     setFog(color, near, far, zenith = color) {
       shared.uFogColor.value.copy(color);

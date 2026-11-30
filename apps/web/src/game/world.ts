@@ -499,6 +499,11 @@ export class World implements WorldAccess {
     this.materials.setInWater(on);
   }
 
+  /** From above the surface, the sea floor is lost in the water over it (see `ChunkMaterials.setSeaSight`). */
+  setSeaSight(near: number, far: number, haze: THREE.Color, surfaceY: number): void {
+    this.materials.setSeaSight(near, far, haze, surfaceY);
+  }
+
   refreshStats(): WorldStats {
     this.stats.loaded = this.chunks.size;
     let meshed = 0;
