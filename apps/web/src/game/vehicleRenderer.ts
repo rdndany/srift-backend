@@ -187,17 +187,20 @@ function buildBoat(): View {
   const SIDE = 0.46;
   // The bottom: a flat deck, narrowing towards the bow in steps.
   addBox(v, 'planks', 0.84, 0.06, 1.35, 0, BOAT_DECK - 0.03, 0.12, on);
-  addBox(v, 'planks', 0.62, 0.06, 0.26, 0, BOAT_DECK - 0.03, -0.68, on);
+  // (the three pieces meet edge to edge, so no two faces lie in the same plane and fight over the pixel)
+  addBox(v, 'planks', 0.62, 0.06, 0.255, 0, BOAT_DECK - 0.03, -0.6825, on);
   addBox(v, 'planks', 0.26, 0.06, 0.16, 0, BOAT_DECK - 0.03, -0.89, on);
   // The sides, with a painted band, and the bow's two planes meeting in a point.
   for (const s of [1, -1]) {
     addBox(v, 'planksDark', 0.08, 0.34, 1.35, SIDE * s, 0.31, 0.12, on);
-    addBox(v, 'paint', 0.09, 0.1, 1.35, SIDE * s, 0.4, 0.12, on);
-    addBox(v, 'planksDark', 0.08, 0.34, 0.72, 0.23 * s, 0.31, -0.8, { parent: hull, ry: 0.75 * s });
-    addBox(v, 'paint', 0.09, 0.1, 0.72, 0.23 * s, 0.4, -0.8, { parent: hull, ry: 0.75 * s });
+    // (the bands are a little shorter than the planks they are painted on: ends in the same plane would flicker)
+    addBox(v, 'paint', 0.09, 0.1, 1.31, SIDE * s, 0.4, 0.12, on);
+    addBox(v, 'planksDark', 0.08, 0.336, 0.72, 0.23 * s, 0.309, -0.8, { parent: hull, ry: 0.75 * s });
+    addBox(v, 'paint', 0.09, 0.1, 0.68, 0.23 * s, 0.4, -0.8, { parent: hull, ry: 0.75 * s });
     // The gunwale along the top.
     addBox(v, 'rim', 0.13, 0.04, 1.4, SIDE * s, RIM - 0.01, 0.12, on);
-    addBox(v, 'rim', 0.13, 0.04, 0.76, 0.23 * s, RIM - 0.01, -0.8, { parent: hull, ry: 0.75 * s });
+    // (a hair higher than the side's gunwale, which it overlaps at the corner)
+    addBox(v, 'rim', 0.13, 0.04, 0.76, 0.23 * s, RIM + 0.004, -0.8, { parent: hull, ry: 0.75 * s });
   }
   // The stern: a transom and a bench across it. The bow: a stem that leans forward.
   addBox(v, 'planksDark', 0.88, 0.4, 0.08, 0, 0.34, 0.8, on);

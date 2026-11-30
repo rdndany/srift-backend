@@ -258,7 +258,8 @@ function paintFaces(geo: THREE.BufferGeometry, tint: THREE.Color, light: ArrayLi
 }
 
 const DIVE_MAT = new THREE.MeshBasicMaterial({ vertexColors: true });
-const DIVE_GLASS = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62 });
+// (It writes no depth: a pane that does fights the water for the pixel as the camera moves, and blinks in and out under the surface.)
+const DIVE_GLASS = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false });
 
 /** The metal that picks out each material's trim: brass on leather and steel, a gem on gold. */
 const ACCENT: Record<ArmorLook, ArmorLook> = { leather: 'gold', gold: 'diamond', iron: 'gold', diamond: 'gold', ember: 'lava', lava: 'lava' };
@@ -1005,8 +1006,9 @@ export class Character {
       this.armorGroup.push(mesh);
       this.armorGeos.push(geo);
     };
-    add(dark, [0.66, 0.07, 0.66], [0, -0.1, 0]);
-    add(steel, [0.66, 0.1, 0.66], [0, 0.4, 0]);
+    // (no two faces share a plane: the collar and the crown are a hair inside the plates, so they cannot fight over the pixel)
+    add(dark, [0.64, 0.07, 0.64], [0, -0.1, 0]);
+    add(steel, [0.64, 0.1, 0.64], [0, 0.4, 0]);
     add(steel, [0.66, 0.46, 0.1], [0, 0.14, 0.28]);
     add(steel, [0.1, 0.46, 0.52], [-0.28, 0.14, 0.02]);
     add(steel, [0.08, 0.46, 0.48], [0.26, 0.14, 0.02]);
@@ -1016,8 +1018,8 @@ export class Character {
     add(dark, [0.06, 0.24, 0.08], [0.22, 0.16, -0.28]);
     add(glass, [0.36, 0.2, 0.02], [0, 0.16, -0.3], true);
     for (const x of [-0.12, -0.04, 0.04, 0.12]) add(dark, [0.028, 0.22, 0.04], [x, 0.16, -0.33]);
-    add(steel, [0.14, 0.05, 0.14], [0, 0.47, 0]);
-    add(copper, [0.07, 0.05, 0.07], [0, 0.52, 0]);
+    add(steel, [0.14, 0.05, 0.14], [0, 0.46, 0]);
+    add(copper, [0.07, 0.05, 0.07], [0, 0.505, 0]);
     add(copper, [0.16, 0.2, 0.16], [0.4, 0.18, 0.02]);
     add(copper, [0.08, 0.08, 0.08], [0.48, 0.3, 0.02]);
     add(dark, [0.05, 0.08, 0.08], [0.32, 0.16, -0.14]);
