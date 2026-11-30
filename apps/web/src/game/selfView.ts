@@ -4,6 +4,7 @@ import { BASH_ANIM, type ClassId, type MountId } from '@solrift/shared';
 import { Character, DEFAULT_PALETTE, STAB_TIME, SWING_TIME, figureGlows, figureLoadout, layDown, standUp, type Palette, type SkinVoxel } from './character';
 import type { StepHandler } from './fenrir';
 import { MountRig } from './mountRig';
+import type { SeatInfo } from './vehicleRenderer';
 import { BEHIND_DISTANCE, ChaseCamera, MOUNTED_EXTRA, SHOULDER_SIDE, SHOULDER_UP, clearRun } from './chaseCamera';
 
 /** 0 = first person, 1 = third person from behind, 2 = third person from the front (F5 cycles). */
@@ -151,6 +152,11 @@ export function headYawWant(gaze: number, mounted: boolean): number {
   return mounted ? Math.max(-1.3, Math.min(1.3, gaze)) : Math.abs(gaze) > 2.3 ? 0 : Math.max(-1.0, Math.min(1.0, gaze));
 }
 
+/** How far the head of somebody seated in a boat turns from the way the boat points toward the view: the neck turns, the body stays. */
+export function seatedHeadYaw(gaze: number): number {
+  return Math.max(-1.45, Math.min(1.45, gaze));
+}
+
 export interface SelfState {
   x: number;
   y: number;
@@ -195,6 +201,8 @@ export interface SelfState {
   charging?: boolean;
   /** Casting the Emberstone: how far into the cast (0..1), 0 or left out when not. */
   casting?: number;
+  /** Sitting in a boat or a cart (see `VehicleRenderer.seatAt`): the figure sits, faces the way the vehicle points, and only the head turns. */
+  seat?: SeatInfo | null;
   /** The class the player is (the figure moves as it does: see classMotion.ts), and whether a fight is on (an enemy near): it stands to fight. */
   cls?: ClassId | null;
   engaged?: boolean;
@@ -325,7 +333,9 @@ export class SelfView {
   update(dt: number, s: SelfState): void {
     // In first person only a mount is drawn: you see the head of the beast you ride in front of you, not your own body.
     const mounted = !!s.mount;
-    if (this.mode === 0 && !mounted && !this.rig.mounted) {
+    const seat = !mounted ? (s.seat ?? null) : null;
+    if (this.mode === 0 && !mounted && !seat && !this.rig.mounted) {
+      this.character.setSeated(0);
       this.character.root.visible = true;
       // Walking in first person ends a sit: the body is not drawn, but other players are still shown it.
       if (s.speed > 0.3 || s.airborne || s.blocking || !!s.eating) this.character.stopIdle();
@@ -349,8 +359,8 @@ export class SelfView {
       { bodyYaw: this.bodyYaw, turnToAim: this.turnToAim },
       { yaw: s.yaw, vx: s.vx, vz: s.vz, speed: s.speed, airborne: s.airborne, mounted, winged: !!(s.winged && (s.wing ?? 0) > 0), acting, dt },
     );
-    this.bodyYaw = faced.bodyYaw;
-    this.turnToAim = faced.turnToAim;
+    this.bodyYaw = seat ? seat.yaw : faced.bodyYaw;
+    this.turnToAim = seat ? false : faced.turnToAim;
     if (dt > 0) this.turn += (wrapAngle(this.bodyYaw - before) / dt - this.turn) * (1 - Math.exp(-dt * 10));
     const c = this.character;
     if (s.sleeping > 0) {
@@ -373,15 +383,19 @@ export class SelfView {
     // The head looks where you aim, though the body eases round behind it (and the neck only turns so far).
     // Walking backward or sideways, the head turns toward the view only as far as a neck can; right round the back it looks along the body.
     const gaze = wrapAngle(s.yaw - this.bodyYaw);
-    const headWant = headYawWant(gaze, mounted);
+    const headWant = seat ? seatedHeadYaw(gaze) : headYawWant(gaze, mounted);
     this.headYaw += (headWant - this.headYaw) * (1 - Math.exp(-dt * 16));
     c.headPivot.rotation.y = this.headYaw;
     c.headPivot.rotation.x = s.pitch;
     // A rider holds nothing: no weapon in the hand, no shield on the arm.
-    const load = mounted ? { hand: 0, shield: 0 } : figureLoadout(s.held, s.offhand);
+    const load = mounted || seat ? { hand: 0, shield: 0 } : figureLoadout(s.held, s.offhand);
     const light = s.light ? s.light.at(s.x, s.y, s.z, this.tint) : this.tint.setScalar(Math.max(0.3, s.brightness));
     // In first person the camera is the rider's own, in the middle of the lightning that crackles over the mount.
     this.rig.update(dt, s.mount ?? null, s.speed, this.turn, s.vy, s.airborne, light, s.viewer ?? null, this.mode === 0 || this.cameraInHead);
+    // Seated in a boat or cart: the figure sits, and the hands row with the oars.
+    c.setSeated(seat ? seat.drop : 0);
+    c.rowPhase = seat?.phase ?? 0;
+    c.rowAmt = seat?.row ?? 0;
     c.slamPhase = mounted ? 0 : (s.slam ?? 0);
     c.charging = !mounted && !!s.charging;
     c.casting = mounted ? 0 : (s.casting ?? 0);

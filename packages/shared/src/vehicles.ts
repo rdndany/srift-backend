@@ -29,11 +29,13 @@ export interface VehicleSpec {
   seat: number;
   /** Seconds-based top speed. */
   maxSpeed: number;
+  /** How far the rider sits down from standing: the hips are this much lower (they are on a seat, with the legs out in front), and so are the eyes. */
+  sit: number;
 }
 
 export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
-  minecart: { width: 0.98, height: 0.7, seat: -0.3, maxSpeed: 8 },
-  boat: { width: 1.4, height: 0.5, seat: -0.1, maxSpeed: 8 },
+  minecart: { width: 0.98, height: 0.7, seat: -0.3, maxSpeed: 8, sit: 0.1 },
+  boat: { width: 1.4, height: 0.5, seat: -0.1, maxSpeed: 8, sit: 0.2 },
 };
 
 /** How high a boat's deck (the plank floor inside the hull) is above its origin: whoever stands in it has their feet there. */

@@ -65,6 +65,8 @@ export interface VehicleLike {
   speed: number;
   /** Seconds since it was last hit. */
   hurt: number;
+  /** Somebody sits in it (the figure is drawn seated). */
+  rider?: unknown;
 }
 
 /** A dropped item as the renderer needs it. */

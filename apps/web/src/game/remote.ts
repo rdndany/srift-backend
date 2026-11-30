@@ -413,6 +413,9 @@ export class RemoteSession implements ClientSession {
   eyeAt(at: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
     if (this.sleeping) return { x: at.x, y: at.y + SLEEP_EYE, z: at.z };
     if (this.mountIdx > 0) return { x: at.x, y: at.y + MOUNTED_EYE, z: at.z };
+    // Sitting in a boat or a cart: the eyes are down where the rider's head is.
+    const ride = this.riding && this.vehicleTargets.get(this.riding.id)?.obj;
+    if (ride) return { x: at.x, y: at.y + PLAYER_EYE - VEHICLE_SPECS[ride.kind].sit, z: at.z };
     return { x: at.x, y: at.y + PLAYER_EYE - (this.sneaking && !this.flying ? 0.2 : 0), z: at.z };
   }
 
@@ -999,7 +1002,7 @@ export class RemoteSession implements ClientSession {
       seenRigs.add(v.id);
       let t = this.vehicleTargets.get(v.id);
       if (!t) {
-        t = { obj: { id: v.id, kind: v.kind, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.speed, hurt: v.hurt }, x: v.x, y: v.y, z: v.z, yaw: v.yaw };
+        t = { obj: { id: v.id, kind: v.kind, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.speed, hurt: v.hurt, rider: v.rider }, x: v.x, y: v.y, z: v.z, yaw: v.yaw };
         this.vehicleTargets.set(v.id, t);
       }
       t.x = v.x;
@@ -1007,6 +1010,7 @@ export class RemoteSession implements ClientSession {
       t.z = v.z;
       t.yaw = v.yaw;
       t.obj.speed = v.speed;
+      t.obj.rider = v.rider;
       if (v.hurt < t.obj.hurt) t.obj.hurt = v.hurt;
       rigs.push(t.obj);
     }

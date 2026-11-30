@@ -4,7 +4,8 @@ import { BODY_SCALE, Character, SWING_TIME, disposeCharacterAssets, figureGlows,
 import { paletteOfCode } from './lookPalette';
 import type { OtherPlayer } from './remote';
 import type { EntityLight } from './entityLight';
-import { headYawWant, stepBodyFacing, wrapAngle } from './selfView';
+import { headYawWant, seatedHeadYaw, stepBodyFacing, wrapAngle } from './selfView';
+import type { SeatInfo } from './vehicleRenderer';
 import type { StepHandler } from './fenrir';
 import { MountRig, RIDER_LIFT } from './mountRig';
 
@@ -226,6 +227,8 @@ export class PlayerRenderer {
   speaking: ((id: number) => boolean) | null = null;
   /** Tells whether the cell at a point is water: a player with water at the feet and under them is swimming, not walking. */
   isWater: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** Whether a figure at this spot sits in a boat or a cart, and how (see `VehicleRenderer.seatAt`). */
+  seatAt: ((x: number, y: number, z: number) => SeatInfo | null) | null = null;
   /** The room over a figure's head (blocks, see `roofGap`): one with wings floats no higher than there is room. */
   roofAt: ((x: number, y: number, z: number) => number) | null = null;
 
@@ -353,6 +356,8 @@ export class PlayerRenderer {
         continue;
       }
       f.dead = false;
+      // In a boat or a cart: seated, facing the way it points.
+      let seat: SeatInfo | null = null;
 
       if (p.sleeping > 0) {
         layDown(f.group, p.x, p.y, p.z, p.sleeping);
@@ -362,6 +367,7 @@ export class PlayerRenderer {
       else {
         standUp(f.group);
         f.group.position.set(p.x, p.y - (p.sneaking ? 0.1 : 0), p.z);
+        seat = wantFull && !p.mount && this.seatAt ? this.seatAt(p.x, p.y, p.z) : null;
         if (wantFull) {
           // The step this frame, before the body decides which way to face: A and D turn the body to face the step.
           if (dt > 0) {
@@ -383,8 +389,8 @@ export class PlayerRenderer {
             { bodyYaw: f.bodyYaw, turnToAim: f.turnToAim },
             { yaw: p.yaw, vx: stepped ? f.vx : undefined, vz: stepped ? f.vz : undefined, speed: stepped ? p.speed : 0, airborne: f.air, mounted: !!p.mount, winged: !!p.winged && (p.wing ?? 0) > 0, acting, dt },
           );
-          f.bodyYaw = faced.bodyYaw;
-          f.turnToAim = faced.turnToAim;
+          f.bodyYaw = seat ? seat.yaw : faced.bodyYaw;
+          f.turnToAim = seat ? false : faced.turnToAim;
           if (dt > 0) f.turn += (wrapAngle(f.bodyYaw - before) / dt - f.turn) * (1 - Math.exp(-dt * 10));
         } else {
           f.bodyYaw = p.yaw; // far away nobody can tell
@@ -393,7 +399,7 @@ export class PlayerRenderer {
         f.group.rotation.y = f.bodyYaw;
         f.group.scale.y = p.sneaking ? 0.92 : 1;
       }
-      const lift = p.mount && p.sleeping === 0 ? RIDER_LIFT : 0;
+      const lift = p.mount && p.sleeping === 0 ? RIDER_LIFT : seat ? -seat.drop : 0;
       if (f.label) f.label.position.set(0, p.sleeping > 0 ? 0.9 : NAME_Y + lift, p.sleeping > 0 ? -1.2 : 0); // lying down, local -z is up
 
       if (!wantFull) {
@@ -444,12 +450,15 @@ export class PlayerRenderer {
         continue;
       }
       const gaze = wrapAngle(p.yaw - f.bodyYaw);
-      const headWant = headYawWant(gaze, !!p.mount);
+      const headWant = seat ? seatedHeadYaw(gaze) : headYawWant(gaze, !!p.mount);
       f.headYaw += (headWant - f.headYaw) * (dt > 0 ? 1 - Math.exp(-dt * 16) : 0);
       c.headPivot.rotation.x = p.pitch;
       c.headPivot.rotation.y = f.headYaw;
       // A rider holds nothing: no weapon in the hand, no shield on the arm.
-      const load = p.mount ? { hand: 0, shield: 0 } : figureLoadout(p.held, p.offhand);
+      const load = p.mount || seat ? { hand: 0, shield: 0 } : figureLoadout(p.held, p.offhand);
+      c.setSeated(seat ? seat.drop : 0);
+      c.rowPhase = seat?.phase ?? 0;
+      c.rowAmt = seat?.row ?? 0;
       c.setMotionClass(p.cls ?? null);
       // The body faces the step, so this is forward while they sidestep and only sideways while a swing or a block holds them facing the view.
       if (p.speed > 0.3) {

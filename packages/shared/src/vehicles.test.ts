@@ -21,6 +21,7 @@ import {
   railRemoved,
   type InputFrame,
   type Vehicle,
+  VEHICLE_SPECS,
 } from './index';
 
 const SEED = 1337;
@@ -500,6 +501,18 @@ describe('boats', () => {
     expect(boat.x).toBeCloseTo(CX + 0.5, 3);
     expect(s.realm.vehicles.raycast(CX - 3, boat.y + 0.2, CZ + 0.5, 1, 0, 0, 6)).toBeNull();
     expect(s.realm.saveState().vehicles).toBeUndefined();
+  });
+
+  it('a rider sits: the eyes are lower than standing, by what the vehicle says', () => {
+    const { s, world } = make();
+    pond(world, CX - 12, CX + 12, CZ - 12, CZ + 12);
+    s.teleport(CX + 0.5, FLOOR + 2, CZ + 0.5, 0, 0);
+    const standing = s.eye().y - s.body.y;
+    const boat = s.realm.vehicles.spawn('boat', CX + 0.5, FLOOR + 1.5, CZ + 0.5, 0)!;
+    expect(s.mount(boat)).toBe(true);
+    run(s, 0.5);
+    expect(s.eye().y - s.body.y).toBeCloseTo(standing - VEHICLE_SPECS.boat.sit, 5);
+    expect(VEHICLE_SPECS.boat.sit).toBeGreaterThan(0.1);
   });
 
   it('stops at the shore', () => {

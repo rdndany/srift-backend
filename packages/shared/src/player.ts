@@ -555,6 +555,8 @@ export class Player implements EffectOwner {
     if (this.sleeping) return { x: at.x, y: at.y + SLEEP_EYE, z: at.z };
     // On a mount the eyes sit higher, and a rider cannot sneak.
     if (this.mountId) return { x: at.x, y: at.y + MOUNTED_EYE, z: at.z };
+    // Sitting in a boat or a cart: the eyes are down where the rider's head is.
+    if (this.riding) return { x: at.x, y: at.y + PLAYER_EYE - this.riding.spec.sit, z: at.z };
     return { x: at.x, y: at.y + PLAYER_EYE - (this.sneaking && !this.flying ? 0.2 : 0), z: at.z };
   }
 

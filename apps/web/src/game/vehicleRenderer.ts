@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { VehicleLike } from './clientSession';
-import { BOAT_DECK } from '@solrift/shared';
+import { BOAT_DECK, VEHICLE_SPECS } from '@solrift/shared';
 import type { EntityLight } from './entityLight';
 
 type RGB = [number, number, number];
@@ -132,8 +132,10 @@ interface View {
   wake?: THREE.Mesh;
   /** The foam's materials (lit like the rest, but never flash red). */
   foam?: THREE.MeshBasicMaterial[];
+  /** Where it was drawn last (the people who sit in it are put by this), and whether somebody sits in it. */
+  at?: { x: number; y: number; z: number; yaw: number; kind: 'minecart' | 'boat'; rider: boolean };
   /** What the boat did last frame, for the lean and the bob. */
-  motion?: { yaw: number; rate: number; speed: number; phase: number; stroke: number; roll: number; pitch: number; lift: number };
+  motion?: { yaw: number; rate: number; speed: number; phase: number; stroke: number; roll: number; pitch: number; lift: number; rowing: number };
 }
 
 interface Place {
@@ -203,13 +205,13 @@ function buildBoat(): View {
   addBox(v, 'planks', 0.82, 0.05, 0.2, 0, 0.36, 0.66, on);
   addBox(v, 'planksDark', 0.12, 0.42, 0.12, 0, 0.5, -0.99, { parent: hull, rx: -0.4 });
   // Thwarts: the one the rider sits on, and one forward.
-  addBox(v, 'planks', 0.84, 0.05, 0.18, 0, 0.34, 0.12, on);
+  addBox(v, 'planks', 0.84, 0.05, 0.2, 0, 0.34, 0.02, on);
   addBox(v, 'planks', 0.66, 0.05, 0.14, 0, 0.34, -0.42, on);
   // Oars in their locks, either side of the rider's thwart.
   v.oars = [];
   for (const side of [1, -1] as const) {
     const pivot = new THREE.Group();
-    pivot.position.set(SIDE * side, RIM + 0.05, 0.1);
+    pivot.position.set(SIDE * side, RIM + 0.05, 0.02);
     const arm = new THREE.Group();
     pivot.add(arm);
     addBox(v, 'planks', 1.3, 0.045, 0.045, 0.42 * side, 0, 0, { parent: arm });
@@ -253,6 +255,15 @@ function buildBoat(): View {
   return v;
 }
 
+/** How a rider sits (see `VehicleRenderer.seatAt`). */
+export interface SeatInfo {
+  kind: 'minecart' | 'boat';
+  yaw: number;
+  drop: number;
+  phase: number;
+  row: number;
+}
+
 /** Draws minecarts and boats. */
 export class VehicleRenderer {
   readonly group = new THREE.Group();
@@ -290,6 +301,7 @@ export class VehicleRenderer {
       }
       view.group.position.set(v.x, v.y, v.z);
       view.group.rotation.y = v.yaw;
+      view.at = { x: v.x, y: v.y, z: v.z, yaw: v.yaw, kind: v.kind, rider: !!v.rider };
       if (view.hull) this.moveBoat(view, v, step);
       // A hit makes it flash red for a moment.
       const hit = v.hurt < 0.25;
@@ -316,6 +328,29 @@ export class VehicleRenderer {
   }
 
   /**
+   * Where a figure at (x, y, z) sits, if it is in a boat or a cart: the heading of the vehicle, how far down the figure sits, and how the oars
+   * pull (the phase of the stroke, and how hard: 0 when they hang). `own` is the id of the vehicle you ride yourself (it is the one to look at);
+   * for anybody else it is the vehicle with a rider closest to the spot.
+   */
+  seatAt(x: number, y: number, z: number, own: number | null = null): SeatInfo | null {
+    let best: View & { kind: string } | null = null;
+    let bestD = 0.7;
+    for (const [id, view] of this.views) {
+      const at = view.at;
+      if (!at) continue;
+      if (own !== null ? id !== own : !at.rider) continue;
+      const d = Math.hypot(at.x - x, at.z - z);
+      if (d >= bestD || Math.abs(at.y + VEHICLE_SPECS[at.kind].seat - y) > 0.8) continue;
+      best = view;
+      bestD = d;
+    }
+    const at = best?.at;
+    if (!best || !at) return null;
+    const m = best.motion;
+    return { kind: at.kind, yaw: at.yaw, drop: VEHICLE_SPECS[at.kind].sit, phase: m?.stroke ?? 0, row: m?.rowing ?? 0 };
+  }
+
+  /**
    * A boat on the water: it bobs on the swell, leans into a turn, lifts its bow as it picks up speed, and the oars pull while it moves.
    * (Its place and heading are already smooth: the game eases them between snapshots.) On dry land it sits still.
    */
@@ -323,7 +358,7 @@ export class VehicleRenderer {
     const hull = view.hull!;
     let m = view.motion;
     if (!m) {
-      m = { yaw: v.yaw, rate: 0, speed: v.speed, phase: (v.id * 1.7) % 6.28, stroke: 0, roll: 0, pitch: 0, lift: 0 };
+      m = { yaw: v.yaw, rate: 0, speed: v.speed, phase: (v.id * 1.7) % 6.28, stroke: 0, roll: 0, pitch: 0, lift: 0, rowing: 0 };
       view.motion = m;
     }
     const afloat = this.isWater(v.x, v.y + 0.3, v.z);
@@ -353,6 +388,7 @@ export class VehicleRenderer {
 
     // The oars: they pull while the boat moves (the blades dip on the pull and lift clear on the return), and hang still otherwise.
     const rowing = afloat && v.speed > 0.6 ? Math.min(1, v.speed / 3) : 0;
+    m.rowing += (rowing - m.rowing) * k(8);
     m.stroke += dt * (2.6 + m.speed * 0.45) * (rowing > 0 ? 1 : 0);
     const swing = Math.sin(m.stroke) * 0.5 * rowing;
     const clear = Math.max(0, Math.cos(m.stroke)) * 0.4 * rowing;

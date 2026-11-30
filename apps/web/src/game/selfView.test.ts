@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEHIND_DISTANCE, HEAD_TURN_LIMIT, SHOULDER_SIDE, SHOULDER_UP, THIRD_PERSON_DISTANCE, cameraPose, followBodyYaw, headYawWant, motionYaw, stepBodyFacing, wrapAngle } from './selfView';
+import { BEHIND_DISTANCE, HEAD_TURN_LIMIT, SHOULDER_SIDE, SHOULDER_UP, THIRD_PERSON_DISTANCE, cameraPose, followBodyYaw, headYawWant, motionYaw, seatedHeadYaw, stepBodyFacing, wrapAngle } from './selfView';
 
 const eye = { x: 10.5, y: 41.62, z: 10.5 };
 const open = (): boolean => false;
@@ -189,5 +189,14 @@ describe('the way a figure on the wing faces', () => {
     // (Right behind it faces the view still, and is eased in on the way there.)
     expect(Math.abs(wingedYaw(0, 0, 8, 8))).toBeLessThan(0.05);
     expect(Math.abs(wingedYaw(0, -4, 6, 8))).toBeLessThan(Math.abs(wingedYaw(0, -8, 0, 8)));
+  });
+});
+
+describe('sitting in a boat', () => {
+  it('turns the head toward the view as far as a neck can, and no further', () => {
+    expect(seatedHeadYaw(0.4)).toBeCloseTo(0.4);
+    expect(seatedHeadYaw(-0.9)).toBeCloseTo(-0.9);
+    expect(seatedHeadYaw(3)).toBeLessThan(1.5);
+    expect(seatedHeadYaw(-3)).toBeGreaterThan(-1.5);
   });
 });

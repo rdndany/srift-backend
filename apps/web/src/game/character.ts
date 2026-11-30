@@ -1720,7 +1720,7 @@ export class Character {
       mi.amp = this.amp;
       mi.air = air;
       mi.still = (1 - this.amp) * (1 - air);
-      mi.engaged = this.engaged && !this.riding;
+      mi.engaged = this.engaged && !this.riding && !this.seated;
       // (A swing alone is not a fight: the same swing breaks a block. Blocking, drawing a bow, an ability or a spell are.)
       mi.fighting = blocking || this.aimDraw > 0.02 || ph > 0 || bashing || charged || this.stabAge < STAB_TIME * 2;
       mi.swinging = attack < 1;
@@ -1790,7 +1790,10 @@ export class Character {
       const sway = 0.02 + 0.05 * Math.min(1, this.spd / 6);
       this.capeSegs.forEach((s, i) => (s.rotation.z = Math.sin(this.clock * (2.1 + i * 0.6) + i * 1.7) * sway * (i + 1)));
     }
-    if (this.riding) {
+    if (this.seated) {
+      this.restPose();
+      this.sitInBoat(attack, holding);
+    } else if (this.riding) {
       this.restPose();
       this.sit(spd, attack, holding, rise, air);
     } else this.humanize(dt, ease, { s, a, walk, run, air, rise, crouch, still, breath, eatK, wL, wR });
@@ -1880,7 +1883,7 @@ export class Character {
    * hands keep what they are doing (a blow, a guard, a bow drawn, a spell, a shield), and the wings brace for it.
    */
   private wingStep(dt: number, ease: (rate: number) => number, vy: number, turn: number, busy: boolean, holding: boolean): void {
-    const on = this.wingRig !== null && !this.riding && !this.afloat;
+    const on = this.wingRig !== null && !this.riding && !this.seated && !this.afloat;
     this.wingW += ((on ? 1 : 0) - this.wingW) * ease(on ? 6 : 8);
     if (this.wingW < 0.002) this.wingW = 0;
     this.wingBusy += ((busy ? 1 : 0) - this.wingBusy) * ease(busy ? 22 : 7);
@@ -1949,7 +1952,7 @@ export class Character {
 
   /** Blend the swimming (or treading) pose over what `humanize` did, by how far it has come in. */
   private swimStep(dt: number, ease: (rate: number) => number, vy: number): void {
-    const on = this.afloat && !this.riding && this.slamPhase === 0;
+    const on = this.afloat && !this.riding && !this.seated && this.slamPhase === 0;
     if (!on) this.swimMode = 0;
     else if (this.spd > 0.5) this.swimMode = 1;
     else if (this.spd < 0.2 || this.swimMode === 0) this.swimMode = 2;
@@ -2527,7 +2530,7 @@ export class Character {
     } else this.heldMount.rotation.z = 0;
     // The shoulders: the arms turn about the spine with the chest (the chest block has its own turn, `torso.rotation.y`).
     const th = this.shoulderTwist;
-    if (Math.abs(th) > 1e-4 && !this.riding) {
+    if (Math.abs(th) > 1e-4 && !this.riding && !this.seated) {
       const c = Math.cos(th);
       const sn = Math.sin(th);
       const q = Character.twistQ.setFromAxisAngle(Character.TWIST_AXIS, th);
@@ -2684,7 +2687,7 @@ export class Character {
 
   /** The idle timer: still for long enough starts one; anything the figure does ends it; each one eases in and out. */
   private idleStep(dt: number, speed: number, turn: number, attack: number, blocking: boolean, airborne: boolean, eating: boolean): void {
-    const busy = speed > 0.3 || airborne || attack < 1 || blocking || eating || this.slamPhase !== 0 || Math.abs(turn) > 0.6 || this.riding;
+    const busy = speed > 0.3 || airborne || attack < 1 || blocking || eating || this.slamPhase !== 0 || Math.abs(turn) > 0.6 || this.riding || this.seated;
     if (busy) {
       this.idleT = 0;
       this.idleKind = 0;
@@ -3143,6 +3146,56 @@ export class Character {
 
   get isRiding(): boolean {
     return this.riding;
+  }
+
+  /** Sitting down in a boat or a cart (see `sitInBoat`), and how far the hips are down from standing. */
+  private seated = false;
+  private seatDrop = 0;
+  /** How the oars pull while seated: the phase of the stroke, and how hard (0: the hands rest). Set before `animate`. */
+  rowPhase = 0;
+  rowAmt = 0;
+
+  /** Sit down on a seat `drop` below standing (0: stand up again). The caller puts the figure where its feet would be were it standing. */
+  setSeated(drop: number): void {
+    const on = drop > 0;
+    this.seatDrop = drop;
+    if (on === this.seated) return;
+    this.seated = on;
+    this.legL.rotation.set(0, 0, 0);
+    this.legR.rotation.set(0, 0, 0);
+    this.armL.rotation.set(0, 0, 0);
+    this.armR.rotation.set(0, 0, 0);
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
+    this.torso.rotation.y = 0;
+    this.torso.rotation.x = 0;
+    this.restPose();
+    this.setCape(-0.07);
+  }
+
+  get isSeated(): boolean {
+    return this.seated;
+  }
+
+  /**
+   * Sitting on a boat's thwart: down on the seat, the back straight, the legs out in front with the feet on the floor, the hands on the
+   * oars. Only the head turns (the caller points it). While the oars pull the hands go back and forth with them and the back rocks a little.
+   */
+  private sitInBoat(attack: number, holding: boolean): void {
+    const pull = Math.sin(this.rowPhase) * this.rowAmt;
+    this.legL.rotation.set(1.3, 0, -0.1);
+    this.legR.rotation.set(1.3, 0, 0.1);
+    this.root.position.set(0, -this.seatDrop, 0.05);
+    this.root.scale.setScalar(BODY_SCALE);
+    this.root.rotation.set(-0.03 + 0.07 * pull, 0, 0);
+    this.root.rotation.z = 0;
+    this.torso.rotation.y = 0;
+    const reach = 1.0 - 0.8 * pull;
+    this.armL.rotation.set(reach, 0, -0.14);
+    let right = reach + (holding ? 0.1 : 0);
+    if (attack > 0 && attack < 1) right += Math.sin(Math.sqrt(attack) * Math.PI) * 1.2;
+    this.armR.rotation.set(right, 0, 0.14);
+    this.setCape(-0.1);
   }
 
   /** The seated pose over the walk cycle: knees out and a little forward, leaning into the speed, the arms on the reins. */

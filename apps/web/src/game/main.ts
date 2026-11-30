@@ -884,6 +884,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
   mobRenderer.setEnvironment(entityLight);
   players.setEnvironment(entityLight);
   players.roofAt = (x, y, z) => roofGap(world, createBody(x, y, z));
+  players.seatAt = (x, y, z) => vehicleRenderer.seatAt(x, y, z);
   players.isWater = (x, y, z) => isWaterBlock(world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
   drops.setEnvironment(entityLight);
   campfireFood.setEnvironment(entityLight);
@@ -1945,6 +1946,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
       engaged: hostileNear(view.x, view.y, view.z),
       sleeping: sleeping ? sleeping.dir + 1 : 0,
       mount: mountNow > 0 ? (MOUNTS[mountNow - 1]?.id ?? null) : null,
+      seat: session.riding ? vehicleRenderer.seatAt(view.x, view.y, view.z, session.riding.id) : null,
       dead: session.screen === 'dead' || performance.now() < debugDeadUntil,
       brightness: sky.brightness,
       viewer: camera.position,
