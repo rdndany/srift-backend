@@ -244,6 +244,7 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
 
   if (stack.id === I.COMPASS) {
     lines.push({ text: 'Always points north', color: 'good' });
+    lines.push({ text: 'Keep it in the hotbar or the off hand: it shows where you stand (X, Y, Z) and the way you face', color: 'good' });
     lines.push({ text: 'Hold it and turn around: the red needle shows where north is', color: 'dim' });
   }
 

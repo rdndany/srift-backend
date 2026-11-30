@@ -359,6 +359,8 @@ export interface UiState {
   hasMap: boolean;
   /** Which picture of the compass the needle is at now (0..COMPASS_FRAMES - 1, clockwise from straight up); the bar and the bags draw their compasses with it. */
   compassFrame: number;
+  /** Where the compass in the hotbar or the off hand says you are: block coordinates and the way you face. Null when no compass is at hand. */
+  compassReading: { x: number; y: number; z: number; face: string } | null;
   /** The map item is held up (right-click while holding it) at this zoom (pixels per block). */
   mapUp: boolean;
   mapZoom: number;
@@ -447,6 +449,7 @@ export const useUi = create<UiState>()(() => ({
   map: null,
   hasMap: true,
   compassFrame: 0,
+  compassReading: null,
   mapUp: false,
   mapZoom: 2,
   codexOpen: false,

@@ -14,6 +14,7 @@ import { DuelUI } from './DuelUI';
 import { PlayerUI } from './PlayerUI';
 import { PickupFeed } from './PickupFeed';
 import { RecipeToast } from './RecipeToast';
+import { CompassReadout } from './CompassReadout';
 import { PlayerFrame } from './PlayerFrame';
 import { BossBanner, BossFrame } from './BossFrame';
 import { AirBubbles } from './Vitals';
@@ -109,6 +110,7 @@ export function GameUI() {
       <HudScale />
       <TokenSync />
       <PlayerFrame />
+      <CompassReadout />
       <BossFrame />
       <BossBanner />
       <MenuScreen />
