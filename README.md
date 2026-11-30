@@ -3,16 +3,23 @@
 A browser voxel sandbox adventure that grows through MMO-style expansions (new bosses, instances and dungeons), with Solana-powered payments and ownership (planned, devnet first).
 See [`docs/PLAN.md`](docs/PLAN.md) for the full roadmap and [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) for a complete, agent-oriented description of what is built and how it fits together.
 
+## Repositories
+
+SolRift lives in two repositories:
+
+- **srift-backend** (this one): the game server, `apps/server`, plus the shared rules it runs, `packages/shared`.
+- **srift-frontend**: the Next.js page, `apps/web`, plus its own copy of `packages/shared` (the page runs the same rules for single player).
+
+`packages/shared` is the same code in both: a change to it is made in both repositories.
+
 ## Quick start
 
 ```bash
 npm install
-npm run dev          # game server (:8787) + Next.js client (http://localhost:3000)
+npm run dev          # the game server on :8787
 npm test             # unit + integration tests (vitest)
 npm run typecheck
-npm run build        # production build of the Next.js app
 npm run loadtest      # 100 simulated players against a local server (--clients N --seconds S)
-npm run test:e2e     # headless browser smoke + visual scenarios (needs: npx playwright install chromium)
 ```
 
 The client works without the server (single-player; edits persist in IndexedDB). When the server is up, the HUD shows the connection and ping.

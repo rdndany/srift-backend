@@ -21,14 +21,9 @@ browser ── wss://api.solrift.io ─────► Caddy (TLS) ──► gam
 
 ## 1. The code on GitHub (done)
 
-The whole project is pushed to two repositories, [srift-backend](https://github.com/rdndany/srift-backend) (the droplet takes the server from it) and
-[srift-frontend](https://github.com/rdndany/srift-frontend) (Vercel builds the page from it). Both hold the same code, because the page and the server share
-`packages/shared`. After a change, push both:
-
-```powershell
-git push backend main
-git push frontend main
-```
+The project is in two repositories: [srift-backend](https://github.com/rdndany/srift-backend) (the game server, `apps/server`; the droplet takes it from there) and
+[srift-frontend](https://github.com/rdndany/srift-frontend) (the page, `apps/web`; Vercel builds it from there). Both carry `packages/shared`, because the page and
+the server run the same rules; a change to it is made in both.
 
 `.gitignore` leaves out `node_modules`, `.next`, `data/` and `.env*`.
 
