@@ -250,6 +250,8 @@ export const I = {
   FRESH_BOTTLE: 625,
   /** The fruit of the island's palms: a little food and a good drink. */
   COCONUT: 626,
+  /** An egg cooked on a fire: the chickens of the island are a steady meal. */
+  FRIED_EGG: 627,
 } as const;
 
 /** Seconds of air one oxygen item gives the diving helmet. */
@@ -841,6 +843,7 @@ add({ id: I.DIVER_HELM, name: 'diving_helmet', tile: tileIndex('diver_helm'), ma
 add({ id: I.OXYGEN, name: 'oxygen', tile: tileIndex('oxygen'), maxStack: 64, kind: 'Item' });
 add({ id: I.EMPTY_BOTTLE, name: 'empty_bottle', tile: tileIndex('empty_bottle'), maxStack: 16, kind: 'Item' });
 add({ id: I.SALT_BOTTLE, name: 'salt_water_bottle', tile: tileIndex('salt_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: 1, sickness: { chance: 0.8, seconds: 20 }, leaves: I.EMPTY_BOTTLE } });
+add({ id: I.FRIED_EGG, name: 'fried_egg', tile: tileIndex('fried_egg'), food: { hunger: 4, saturation: 4.8 } });
 add({ id: I.COCONUT, name: 'coconut', tile: tileIndex('coconut'), food: { hunger: 2, saturation: 1.2, thirst: COCONUT_THIRST } });
 add({ id: I.FRESH_BOTTLE, name: 'fresh_water_bottle', tile: tileIndex('fresh_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: FRESH_BOTTLE_THIRST, leaves: I.EMPTY_BOTTLE } });
 add({ id: I.JEWEL_DAWN, name: 'jewel_of_dawn', tile: tileIndex('jewel_dawn'), maxStack: 64, kind: 'Jewel' });

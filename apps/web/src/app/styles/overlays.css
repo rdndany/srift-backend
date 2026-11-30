@@ -135,3 +135,10 @@
   font-style: normal;
   color: #f4e4b2;
 }
+
+#compass-readout .compass-mark {
+  font-style: normal;
+  color: #b9a77c;
+  padding-left: 12px;
+  border-left: 1px solid rgba(184, 137, 58, 0.5);
+}

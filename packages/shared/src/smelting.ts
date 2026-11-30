@@ -20,6 +20,7 @@ export const SMELTING = new Map<number, number>([
   [I.RAW_COD, I.COOKED_COD],
   [I.RAW_SALMON, I.COOKED_SALMON],
   [I.POTATO, I.BAKED_POTATO],
+  [I.EGG, I.FRIED_EGG],
   // Boiling: sea water in a bottle over a fire (or in a furnace) is clean.
   [I.SALT_BOTTLE, I.FRESH_BOTTLE],
   // Cactus cooks into green dye.
@@ -41,6 +42,7 @@ export const SMELT_XP = new Map<number, number>([
   [I.RAW_COD, 0.35],
   [I.RAW_SALMON, 0.35],
   [I.POTATO, 0.35],
+  [I.EGG, 0.35],
   [B.CACTUS, 0.2],
 ]);
 

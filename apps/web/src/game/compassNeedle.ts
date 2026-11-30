@@ -1,4 +1,4 @@
-import { COMPASS_FRAMES, HOTBAR_SLOTS, I, type WorldKind } from '@solrift/shared';
+import { COMPASS_FRAMES, HOTBAR_SLOTS, I, ISLE_FAR, ISLE_FAR_HINT_DAY, compass, type WorldKind } from '@solrift/shared';
 import { useUi } from '../ui/store';
 import type { ClientSession } from './clientSession';
 import type { HeldItem } from './heldItem';
@@ -58,7 +58,17 @@ export class CompassNeedle {
     const z = Math.floor(b.z);
     // Yaw grows to the left, so the heading clockwise from north is its negative.
     const face = HEADINGS[((Math.round(-this.input.yaw / (Math.PI / 4)) % 8) + 8) % 8]!;
+    // On the island the compass also points home, and to the far shore once the sea has shown it.
+    const marks: { name: string; dist: number; dir: string }[] = [];
+    if (this.kind === 'isle') {
+      const to = (name: string, tx: number, tz: number): void => {
+        marks.push({ name, dist: Math.round(Math.hypot(tx - b.x, tz - b.z)), dir: compass(tx - b.x, tz - b.z) });
+      };
+      to('Home', 0.5, 0.5);
+      if (ui.isleDay >= ISLE_FAR_HINT_DAY) to('Far island', ISLE_FAR.x + 0.5, ISLE_FAR.z + 0.5);
+    }
     const was = ui.compassReading;
-    if (!was || was.x !== x || was.y !== y || was.z !== z || was.face !== face) useUi.setState({ compassReading: { x, y, z, face } });
+    const same = was && was.x === x && was.y === y && was.z === z && was.face === face && was.marks.length === marks.length && was.marks.every((m, i) => m.dist === marks[i]!.dist && m.dir === marks[i]!.dir);
+    if (!same) useUi.setState({ compassReading: { x, y, z, face, marks } });
   }
 }

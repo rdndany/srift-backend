@@ -481,6 +481,7 @@ export const ITEM_TILES = [
   'salt_water_bottle',
   'fresh_water_bottle',
   'coconut',
+  'fried_egg',
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */

@@ -1341,6 +1341,28 @@ function sugarGrid(): Cell[] {
   return outline(g);
 }
 
+/** A fried egg in the pan of the hand: a white with a bright yolk and a browned edge. */
+function friedEggGrid(): Cell[] {
+  const g = blank();
+  fillShape(
+    g,
+    (x, y) => {
+      const dx = (x - 7.5) / 6.4 + Math.sin(y * 0.9) * 0.06;
+      const dy = (y - 8.5) / 5;
+      return dx * dx + dy * dy <= 1;
+    },
+    (x, y) => {
+      const dx = x - 6.5;
+      const dy = y - 8;
+      if (dx * dx + dy * dy < 5.5) return shade([252, 190, 36], hashPx(x, y) * 14 - (dx + dy > 1 ? 18 : 0));
+      const edge = Math.hypot((x - 7.5) / 6.4, (y - 8.5) / 5);
+      if (edge > 0.82) return shade([226, 196, 120], hashPx(x, y) * 16 - 8);
+      return shade([252, 248, 236], hashPx(x, y) * 10 - 5);
+    },
+  );
+  return outline(g);
+}
+
 function eggGrid(): Cell[] {
   const g = blank();
   fillShape(
@@ -3784,6 +3806,7 @@ const BUILDERS: Record<string, () => Cell[]> = {
   melon_slice: melonSliceGrid,
   sugar: sugarGrid,
   egg: eggGrid,
+  fried_egg: friedEggGrid,
   pumpkin_pie: pumpkinPieGrid,
   carrot: carrotGrid,
   melon_seeds: () => cropSeedGrid([214, 206, 150]),

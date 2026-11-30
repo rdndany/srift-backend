@@ -6,6 +6,7 @@ import { FLUID_KIND, FLUID_WATER } from './fluids';
 import { ISLE_HERD, nearLight, type MobKind } from './mobs';
 import { hash2, mulberry32 } from './noise';
 import { sunHeight } from './daylight';
+import { compass } from './rift';
 import { treeBlocks } from './trees';
 
 /**
@@ -195,6 +196,9 @@ export interface IsleSim {
   note?(what: 'crate' | 'map' | 'ship' | 'moon' | 'tide'): void;
 }
 
+/** The morning the sea shows a far shore. From this day the compass also points to it. */
+export const ISLE_FAR_HINT_DAY = 3;
+
 /** Days, the black moon, and the morning roll. The realm calls it only for an isle world. */
 export class IsleDirector {
   day = 1;
@@ -210,6 +214,8 @@ export class IsleDirector {
   private placed = true;
   private ensured = false;
   private tideDay = 0;
+  /** The night the ordinary landing was made (kept for this visit only). */
+  private landed = 0;
   private crew = false;
   private ghost: GhostCell[] = [];
   /** Set once the saved sea has been thinned, so a kelp farm is left alone after that. */
@@ -293,6 +299,7 @@ export class IsleDirector {
       this.finishNight();
       this.day += 1;
       this.roll();
+      if (this.day === ISLE_FAR_HINT_DAY) this.tell(`Green on the horizon, ${compass(ISLE_FAR.x, ISLE_FAR.z)} of here: land, a boat ride away. A compass will point the way.`);
     }
     this.tryToday(time);
     this.night(time);
@@ -311,6 +318,13 @@ export class IsleDirector {
       this.sim.spawn('cod', -11.5, SEA_LEVEL - 0.4, -5.5);
       this.sim.spawn('salmon', 4.5, SEA_LEVEL - 0.4, -12.5);
     }
+    // The life of the shore: a pair of parrots in the palms, a turtle on the sand, a dolphin out at sea.
+    if (this.sim.count('parrot', 0, 0, 30) < 2) {
+      this.sim.spawn('parrot', 6.5, SEA_LEVEL + 5, 2.5);
+      this.sim.spawn('parrot', -4.5, SEA_LEVEL + 5, -4.5);
+    }
+    if (this.sim.count('turtle', 0, 0, 30) < 1) this.sim.spawn('turtle', 7.5, SEA_LEVEL + 1, -1.5);
+    if (this.sim.count('dolphin', 0, 0, 70) < 1) this.sim.spawn('dolphin', -18.5, SEA_LEVEL - 1.5, 14.5);
     this.crewShip();
   }
 
@@ -377,8 +391,21 @@ export class IsleDirector {
     }
   }
 
+  /** The drowned that crawl ashore on an ordinary night: none at first, then one more every four days, up to three. */
+  landingSize(): number {
+    return Math.min(3, Math.floor(this.day / 4));
+  }
+
   private night(time: number): void {
     const night = moonNight(this.day, time);
+    if (!(night >= 4 && night % 4 === 0) && time >= NIGHT_START + 0.02 && time <= NIGHT_END && this.landed !== night && this.landingSize() > 0) {
+      this.landed = night;
+      // A visit that starts in the middle of such a night does not call the same ones twice.
+      if (this.sim.count('drowned', 0, 0, 48) === 0 && this.spawnBand(this.landingSize()) > 0) {
+        this.tell('Something splashes ashore in the dark. A fire or a torch keeps it off the sand.');
+      }
+      return;
+    }
     if (!isleBlackMoon(this.day, time) || this.tideDay === night) return;
     this.tideDay = night;
     this.tell('The moon is black. The drowned walk onto the sand.');
@@ -459,17 +486,18 @@ export class IsleDirector {
   }
 
   /** Three drowned, on empty dark sand. A chest, a log, a leaf or a torch is not a place to stand. */
-  private spawnBand(): void {
+  private spawnBand(most = 3): number {
     let n = 0;
     const world = { getBlock: (x: number, y: number, z: number) => this.sim.getBlock(x, y, z) };
     for (const [x, z] of ISLE_BEACH) {
-      if (n >= 3) return;
+      if (n >= most) return n;
       const y = SEA_LEVEL + 1;
       if (this.sim.getBlock(x, y, z) !== B.AIR || this.sim.getBlock(x, y + 1, z) !== B.AIR) continue;
       if (nearLight(world, x, y, z, 4)) continue;
       this.sim.spawn('drowned', x + 0.5, y, z + 0.5);
       n++;
     }
+    return n;
   }
 }
 

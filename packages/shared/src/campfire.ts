@@ -16,12 +16,12 @@ export interface CampfireFoodView {
 export const CAMPFIRE_COOK_SECONDS = 30;
 
 /**
- * What a campfire turns this item into, or null. Only food that a furnace can cook: meat, potato and the like.
- * Ore, sand and cactus stay in the furnace.
+ * What a campfire turns this item into, or null. Only what a furnace cooks into food or drink: meat, an egg, a potato, a
+ * bottle of sea water. Ore, sand and cactus stay in the furnace.
  */
 export function campfireFood(id: number): number | null {
   const out = SMELTING.get(id);
-  if (out === undefined || !getItem(id).food) return null;
+  if (out === undefined || !getItem(out).food) return null;
   return out;
 }
 

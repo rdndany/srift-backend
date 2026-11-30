@@ -14,6 +14,11 @@ export function CompassReadout() {
       <span>X <i>{r.x}</i></span>
       <span>Y <i>{r.y}</i></span>
       <span>Z <i>{r.z}</i></span>
+      {r.marks.map((m) => (
+        <em key={m.name} className="compass-mark">
+          {m.name} <i>{m.dist < 4 ? 'here' : `${m.dist} ${m.dir}`}</i>
+        </em>
+      ))}
     </div>
   );
 }

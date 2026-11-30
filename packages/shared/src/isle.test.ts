@@ -5,7 +5,7 @@ import { MobManager } from './mobs';
 import { I, blockDrop, getItem } from './items';
 import { LOOT_TABLES, rollChest } from './loot';
 import { rollCatch } from './fishing';
-import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
+import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_HINT_DAY, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
 
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
 
@@ -355,6 +355,46 @@ describe('isle days and events', () => {
     director.onClock(0.05);
     expect(director.day).toBe(2);
     expect(director.line).toBeNull();
+  });
+
+  it('shows the shore life of the island: parrots, a turtle and a dolphin', () => {
+    const { mobs, director } = harness();
+    director.onClock(0.2);
+    expect(mobs.filter((m) => m.kind === 'parrot').length).toBeGreaterThanOrEqual(2);
+    expect(mobs.filter((m) => m.kind === 'turtle')).toHaveLength(1);
+    expect(mobs.filter((m) => m.kind === 'dolphin')).toHaveLength(1);
+  });
+
+  it('shows a far shore on the morning of the third day, and points to it', () => {
+    const { said, director } = harness();
+    director.restore({ day: 2, last: null, today: null, ready: false, map: false, prev: 0.9, ghost: [] }, 0.9);
+    director.onClock(0.9);
+    director.onClock(0.02);
+    expect(director.day).toBe(ISLE_FAR_HINT_DAY);
+    expect(said.some((t) => t.includes('Green on the horizon') && t.includes('SE'))).toBe(true);
+  });
+
+  it('lets a few drowned crawl ashore on ordinary nights, more as the days pass, and none where there is light', () => {
+    expect(harness().director.landingSize()).toBe(0);
+    const night = (day: number): { n: number; said: string[] } => {
+      const { mobs, said, director } = harness();
+      director.restore({ day, last: null, today: null, ready: true, map: false, prev: 0.5, ghost: [] }, 0.5);
+      director.onClock(0.6);
+      return { n: mobs.filter((m) => m.kind === 'drowned').length, said };
+    };
+    expect(night(3).n).toBe(0);
+    expect(night(5).n).toBe(1);
+    expect(night(5).said.some((t) => t.includes('torch'))).toBe(true);
+    expect(night(10).n).toBe(2);
+    expect(night(13).n).toBe(3);
+    // The black moon has its own band, and the ordinary landing does not add to it.
+    expect(night(8).n).toBeLessThanOrEqual(3);
+    // A torch on every beach keeps them off.
+    const { world, mobs, director } = harness();
+    for (const [x, z] of ISLE_BEACH) world.setBlock(x, SEA_LEVEL + 2, z, B.TORCH);
+    director.restore({ day: 13, last: null, today: null, ready: true, map: false, prev: 0.5, ghost: [] }, 0.5);
+    director.onClock(0.6);
+    expect(mobs.filter((m) => m.kind === 'drowned')).toHaveLength(0);
   });
 
   it('sends drowned onto the sand on the black moon', () => {

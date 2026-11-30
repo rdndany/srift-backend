@@ -1685,6 +1685,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     sky.rain = weather.rain;
     const isle = KIND === 'isle' && local ? local.realm.isleInfo() : null;
     sky.blackMoon = isle?.blackMoon ?? false;
+    if ((isle?.day ?? 0) !== useUi.getState().isleDay) useUi.setState({ isleDay: isle?.day ?? 0 });
     if (isleDay) {
       isleDay.classList.toggle('on', !!isle);
       if (isle) isleDay.textContent = isle.note ? `Day ${isle.day} · ${isle.note}` : `Day ${isle.day}`;

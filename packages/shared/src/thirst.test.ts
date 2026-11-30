@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { B, FRESH_BOTTLE_THIRST, GameSession, HeadlessWorld, I, SMELTING, findRecipe, getItem, makeGenerator, makeStack, mulberry32, type InputFrame } from './index';
 import { MAX_THIRST, THIRST_HURT_FLOOR, Vitals } from './survival';
+import { campfireFood } from './campfire';
 
 const dry = { eyeInWater: false, invulnerable: false, thirst: true } as const;
 
@@ -189,5 +190,16 @@ describe('bottles', () => {
     const g = makeStack(B.GLASS, 1);
     const made = findRecipe([g, null, g, null, g, null, null, null, null], 3, 3);
     expect(made?.result).toEqual({ id: I.EMPTY_BOTTLE, count: 3 });
+  });
+});
+
+describe('the island food chain', () => {
+  it('fries an egg on a campfire or in a furnace', () => {
+    expect(campfireFood(I.EGG)).toBe(I.FRIED_EGG);
+    expect(SMELTING.get(I.EGG)).toBe(I.FRIED_EGG);
+    expect(getItem(I.FRIED_EGG).food?.hunger).toBeGreaterThan(getItem(I.EGG).food?.hunger ?? 0);
+    // Things a furnace makes that are not food stay out of a campfire.
+    expect(campfireFood(B.COBBLE)).toBeNull();
+    expect(campfireFood(I.RAW_IRON)).toBeNull();
   });
 });

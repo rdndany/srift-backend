@@ -360,7 +360,9 @@ export interface UiState {
   /** Which picture of the compass the needle is at now (0..COMPASS_FRAMES - 1, clockwise from straight up); the bar and the bags draw their compasses with it. */
   compassFrame: number;
   /** Where the compass in the hotbar or the off hand says you are: block coordinates and the way you face. Null when no compass is at hand. */
-  compassReading: { x: number; y: number; z: number; face: string } | null;
+  compassReading: { x: number; y: number; z: number; face: string; marks: { name: string; dist: number; dir: string }[] } | null;
+  /** The day on the island (0 in every other world), so the compass knows what the sea has shown. */
+  isleDay: number;
   /** The map item is held up (right-click while holding it) at this zoom (pixels per block). */
   mapUp: boolean;
   mapZoom: number;
@@ -450,6 +452,7 @@ export const useUi = create<UiState>()(() => ({
   hasMap: true,
   compassFrame: 0,
   compassReading: null,
+  isleDay: 0,
   mapUp: false,
   mapZoom: 2,
   codexOpen: false,
