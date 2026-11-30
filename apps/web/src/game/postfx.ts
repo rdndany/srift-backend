@@ -650,8 +650,8 @@ export class PostFx {
 
     let shaftAmt = 0;
     if (f.rays) {
-      // By day the shafts come from the sun. At night the same pass uses the moon, but the
-      // light dies close to the disc: the moon does not throw rays the way the sun does.
+      // The shafts come from the sun alone. The moon throws none (they looked artificial at night): its light is in the sky, the
+      // fog and the lighting of the world, not in streaks. (The pass still follows the moon at night, with no strength.)
       const night = 1 - frame.day;
       const useMoon = night > frame.day;
       const source = useMoon ? this.moon : this.sun;
@@ -662,9 +662,7 @@ export class PostFx {
       const facing = sstep(0.15, 0.7, this.tmpA.dot(this.tmpB));
       const through = frame.underwater ? (frame.overhead ?? 1) : 1;
       const strength = useMoon
-        ? frame.blackMoon
-          ? 0
-          : facing * open * (1 - frame.rain) * night * 0.18 * through
+        ? 0
         : frame.underwater
           ? facing * (1 - frame.rain) * (0.3 + 0.7 * frame.dusk) * frame.day * through * 0.6
           : facing * open * (1 - frame.rain) * (0.3 + 0.7 * frame.dusk) * frame.day;
@@ -740,7 +738,7 @@ export class PostFx {
     composer.render(frame.dt);
   }
 
-  /** The fan of light from the sun or the moon, wherever it is in the sky (see `SkyRays`). Off under water, under rock, and in a black moon's night. */
+  /** The fan of light from the sun, wherever it is in the sky (see `SkyRays`). None at night, under water or under rock. */
   private setSkyRays(frame: FxFrame, open: number): void {
     const fx = this.skyRays;
     if (!fx) return;
@@ -752,7 +750,8 @@ export class PostFx {
     const toward = sstep(-0.05, 0.4, facing);
     let amount = 0;
     if (this.flags.rays && !frame.underwater && (frame.warp ?? 0) < 0.02 && toward > 0 && !(moon && frame.blackMoon)) {
-      const base = moon ? 0.16 * night : (0.34 + 0.3 * frame.dusk) * frame.day;
+      // (the moon throws no fan: only the sun does)
+      const base = moon ? 0 : (0.34 + 0.3 * frame.dusk) * frame.day;
       amount = base * toward * open * (1 - 0.8 * frame.rain);
     }
     if (frame.warm === true) amount = Math.max(amount, 0.001);
