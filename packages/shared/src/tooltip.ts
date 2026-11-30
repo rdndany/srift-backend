@@ -13,6 +13,8 @@ import { HK_LORE, HK_NAMES, isHollowKingItem } from './hollowKingData';
 import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, PEARL_TRIP_DAMAGE, bagSlotsOf, getItem, isUndroppable, companionOfItem, wingOfItem, accessoryOfItem, mountOfItem, outfitSetOfItem, skillBookAbility, type ItemKind } from './items';
 import { MOUNT_CAST, mountDef, mountSpeedText } from './mounts';
 import { itemAbout } from './itemAbout';
+import { CAMPFIRE_COOK_SECONDS } from './campfire';
+import { RAIN_BOTTLE_SECONDS } from './survival';
 import { abilityCost, castCost, scaled } from './tuning';
 
 /**
@@ -336,7 +338,23 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     lines.push({ text: 'Each bite restores 2 hunger', color: 'good' });
     lines.push({ text: 'Place it, then eat it one bite at a time', color: 'dim' });
   }
+  // The three bottles say plainly what they do and how they are used (thirst belongs to the island).
+  if (stack.id === I.EMPTY_BOTTLE) {
+    lines.push({ text: 'Carries water', color: 'good' });
+    lines.push({ text: 'Right-click the sea to fill it with salt water', color: 'dim' });
+    lines.push({ text: `Hold it out in the rain for ${RAIN_BOTTLE_SECONDS} seconds to catch fresh water`, color: 'dim' });
+    lines.push({ text: 'Made from glass: three panes in a V make three bottles', color: 'dim' });
+  }
+  if (stack.id === I.SALT_BOTTLE) {
+    lines.push({ text: 'Sea water: it barely quenches and turns the stomach', color: 'warn' });
+    lines.push({ text: `Boil it over a campfire (${CAMPFIRE_COOK_SECONDS} seconds) or in a furnace to make it fresh`, color: 'dim' });
+  }
+  if (stack.id === I.FRESH_BOTTLE) {
+    lines.push({ text: 'Clean water: rain, or sea water that has been boiled', color: 'dim' });
+    lines.push({ text: 'Hold the use button to drink. You cannot drink while the water bar is nearly full', color: 'dim' });
+  }
   if (item.food) {
+    if (item.food.thirst) lines.push({ text: `Quenches ${item.food.thirst} Thirst on the island (the water bar, 20 in all)`, color: 'good' });
     if (item.food.clears) lines.push({ text: 'Clears status effects', color: 'good' });
     if (item.food.hunger > 0) {
       lines.push({ text: `Restores ${item.food.hunger} Hunger`, color: 'good' });

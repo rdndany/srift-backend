@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { B, GameSession, HeadlessWorld, I, getItem, makeGenerator, mulberry32, type InputFrame } from './index';
+import { B, FRESH_BOTTLE_THIRST, GameSession, HeadlessWorld, I, SMELTING, findRecipe, getItem, makeGenerator, makeStack, mulberry32, type InputFrame } from './index';
 import { MAX_THIRST, THIRST_HURT_FLOOR, Vitals } from './survival';
 
 const dry = { eyeInWater: false, invulnerable: false, thirst: true } as const;
@@ -91,42 +91,72 @@ describe('thirst on the island', () => {
     expect(start('overworld').hasThirst).toBe(false);
   });
 
-  it('drinks the rain with an empty hand turned up to the sky, and only then', () => {
-    const s = start();
+  const hold = (s: GameSession, id: number, n = 1) => {
+    s.inventory.set(0, makeStack(id, n));
+    s.selected = 0;
+  };
+  const clearSky = (s: GameSession) => {
     // (The start is under a tree: clear the way to the sky.)
     for (let y = Math.floor(s.eye().y) + 1; y < Math.floor(s.eye().y) + 70; y++) s.world.setBlock(Math.floor(s.eye().x), y, Math.floor(s.eye().z), B.AIR);
+  };
+
+  it('catches fresh water in an empty bottle held out in the rain, and only in the rain', () => {
+    const s = start();
+    clearSky(s);
+    hold(s, I.EMPTY_BOTTLE, 2);
+    for (let i = 0; i < 60; i++) s.tick(frame({ pitch: 1.55, right: true }));
+    expect(s.inventory.countOf(I.FRESH_BOTTLE)).toBe(0);
     s.weather.set('rain', 100000);
     for (let i = 0; i < 400; i++) s.tick(frame());
     expect(s.weather.rain).toBeGreaterThan(0.3);
-    s.vitals.thirst = 8;
-    for (let i = 0; i < 30; i++) s.tick(frame({ pitch: 1.55, right: true }));
-    expect(s.vitals.thirst).toBeGreaterThan(9);
-    // Not looking up: nothing to drink.
-    s.vitals.thirst = 8;
-    for (let i = 0; i < 40; i++) s.tick(frame({ pitch: 0, right: true }));
-    expect(s.vitals.thirst).toBeLessThan(8);
-    // No rain: nothing to drink.
-    s.weather.set('clear', 100000);
+    for (let i = 0; i < 60; i++) s.tick(frame({ pitch: 1.55, right: true }));
+    expect(s.inventory.countOf(I.FRESH_BOTTLE)).toBeGreaterThanOrEqual(1);
+    expect(s.inventory.countOf(I.EMPTY_BOTTLE)).toBeLessThanOrEqual(1);
+  });
+
+  it('fills an empty bottle with salt water at the sea', () => {
+    const s = start();
+    const d = s.look();
+    const eye = s.eye();
+    s.world.setBlock(Math.floor(eye.x + d.x * 2.5), Math.floor(eye.y + d.y * 2.5), Math.floor(eye.z + d.z * 2.5), B.WATER);
+    hold(s, I.EMPTY_BOTTLE, 1);
+    for (let i = 0; i < 10; i++) s.tick(frame({ right: true }));
+    expect(s.inventory.countOf(I.SALT_BOTTLE)).toBe(1);
+    expect(s.inventory.countOf(I.EMPTY_BOTTLE)).toBe(0);
+  });
+
+  it('does nothing with the bare hand at the sea or in the rain', () => {
+    const s = start();
+    clearSky(s);
+    s.weather.set('rain', 100000);
     for (let i = 0; i < 400; i++) s.tick(frame());
     s.vitals.thirst = 8;
-    for (let i = 0; i < 40; i++) s.tick(frame({ pitch: 1.55, right: true }));
+    s.inventory.set(0, null);
+    for (let i = 0; i < 60; i++) s.tick(frame({ pitch: 1.55, right: true }));
     expect(s.vitals.thirst).toBeLessThan(8);
   });
 
-  it('drinks from the sea, a little, and it sickens', () => {
+  it('drinks a bottle of fresh water and keeps the empty bottle; salt water sickens', () => {
     const s = start();
-    s.vitals.thirst = 8;
-    const d = s.look();
-    const eye = s.eye();
-    const x = Math.floor(eye.x + d.x * 2.5);
-    const y = Math.floor(eye.y + d.y * 2.5);
-    const z = Math.floor(eye.z + d.z * 2.5);
-    s.world.setBlock(x, y, z, B.WATER);
-    for (let i = 0; i < 70; i++) s.tick(frame({ right: true }));
-    // Three cupped drinks of one point each, less what the body spends in the time.
-    expect(s.vitals.thirst).toBeGreaterThan(9.5);
-    expect(s.vitals.thirst).toBeLessThan(12);
+    s.vitals.thirst = 6;
+    hold(s, I.FRESH_BOTTLE, 1);
+    for (let i = 0; i < 45; i++) s.tick(frame({ right: true }));
+    expect(s.vitals.thirst).toBeGreaterThan(6 + FRESH_BOTTLE_THIRST - 1);
+    expect(s.inventory.countOf(I.FRESH_BOTTLE)).toBe(0);
+    expect(s.inventory.countOf(I.EMPTY_BOTTLE)).toBe(1);
+    s.vitals.thirst = 6;
+    hold(s, I.SALT_BOTTLE, 3);
+    for (let i = 0; i < 150; i++) s.tick(frame({ right: true }));
+    expect(s.inventory.countOf(I.EMPTY_BOTTLE)).toBeGreaterThan(1);
     expect(s.foodSick).toBeGreaterThan(0);
+  });
+
+  it('cannot drink on a full bar', () => {
+    const s = start();
+    s.vitals.thirst = MAX_THIRST;
+    hold(s, I.FRESH_BOTTLE, 1);
+    for (let i = 0; i < 60; i++) s.tick(frame({ right: true }));
+    expect(s.inventory.countOf(I.FRESH_BOTTLE)).toBe(1);
   });
 
   it('cannot sprint on a dry mouth', () => {
@@ -147,5 +177,17 @@ describe('thirst on the island', () => {
     s.setMode('creative');
     for (let i = 0; i < 400; i++) s.tick(frame());
     expect(s.vitals.thirst).toBe(MAX_THIRST);
+  });
+});
+
+describe('bottles', () => {
+  it('boil salt water into fresh water over a fire, and are made from glass', () => {
+    expect(SMELTING.get(I.SALT_BOTTLE)).toBe(I.FRESH_BOTTLE);
+    expect(getItem(I.SALT_BOTTLE).food?.leaves).toBe(I.EMPTY_BOTTLE);
+    expect(getItem(I.FRESH_BOTTLE).food?.thirst).toBe(FRESH_BOTTLE_THIRST);
+    expect(getItem(I.EMPTY_BOTTLE).food).toBeFalsy();
+    const g = makeStack(B.GLASS, 1);
+    const made = findRecipe([g, null, g, null, g, null, null, null, null], 3, 3);
+    expect(made?.result).toEqual({ id: I.EMPTY_BOTTLE, count: 3 });
   });
 });

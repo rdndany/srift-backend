@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { B, BB, BUBBLE_BLOOM, CHUNK_SIZE, CHUNK_VOLUME, CORAL_FAN_RED, CORAL_FAN_YELLOW, GameSession, HeadlessWorld, IS_SOLID, Realm, SEA_LEVEL, WorldGenerator, blockIndex, isChest, isWorldKind, makeGenerator, mulberry32, waterColor, type InputFrame } from './index';
 import { IS_LIQUID } from './blocks';
 import { MobManager } from './mobs';
+import { I } from './items';
+import { LOOT_TABLES, rollChest } from './loot';
 import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_WRECK, floodIsleGaps, isleBlackMoon, isleCaveChest, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
 
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
@@ -188,8 +190,8 @@ describe('the isle world', () => {
     const marks = isleMarks(3);
     expect(isChest(at(gen, marks.wreck.x, marks.wreck.y, marks.wreck.z))).toBe(true);
     expect(isChest(at(gen, marks.hoard.x, marks.hoard.y, marks.hoard.z))).toBe(true);
-    expect(gen.lootAt(marks.wreck.x, marks.wreck.y, marks.wreck.z)).toBe('ruin');
-    expect(gen.lootAt(marks.hoard.x, marks.hoard.y, marks.hoard.z)).toBe('ruin');
+    expect(gen.lootAt(marks.wreck.x, marks.wreck.y, marks.wreck.z)).toBe('isle');
+    expect(gen.lootAt(marks.hoard.x, marks.hoard.y, marks.hoard.z)).toBe('isle');
     const other = isleMarks(11);
     expect(other.wreck.x !== marks.wreck.x || other.wreck.z !== marks.wreck.z).toBe(true);
     const underHome = at(gen, 0, 30, 0);
@@ -217,7 +219,7 @@ describe('the isle world', () => {
       expect(at(gen, cave.spawner.x, cave.spawner.y, cave.spawner.z)).toBe(B.SPAWNER);
       expect(at(gen, cave.spawner.x, cave.spawner.y + 1, cave.spawner.z)).toBe(B.AIR);
       expect(isChest(at(gen, cave.chest.x, cave.chest.y, cave.chest.z))).toBe(true);
-      expect(gen.lootAt(cave.chest.x, cave.chest.y, cave.chest.z)).toBe('ruin');
+      expect(gen.lootAt(cave.chest.x, cave.chest.y, cave.chest.z)).toBe('isle');
       expect(isleCaveChest(3, cave.chest.x, cave.chest.y, cave.chest.z)).toBe(true);
       expect(ores.has(at(gen, cave.ores[0]!.x, cave.ores[0]!.y, cave.ores[0]!.z))).toBe(true);
       const chunks = new Map<string, Uint16Array>();
@@ -647,5 +649,23 @@ describe('isle days and events', () => {
     director.onClock(0.05);
     expect(director.day).toBe(6);
     expect(said.some((s) => s.includes(`${marks.hoard.x}, ${marks.hoard.z}`) && s.includes('sand'))).toBe(true);
+  });
+});
+
+describe('the isle chests', () => {
+  it('hold plenty, and what a castaway can use', () => {
+    const useful = new Set<number>([I.FRESH_BOTTLE, I.EMPTY_BOTTLE, I.BREAD, I.COOKED_COD, I.FISHING_ROD, I.FLINT_AND_STEEL, I.OXYGEN, B.PLANKS, B.TORCH, I.COAL, I.WHEAT_SEEDS]);
+    let stacks = 0;
+    const seen = new Set<number>();
+    const chests = 300;
+    for (let n = 0; n < chests; n++) {
+      for (const s of rollChest(LOOT_TABLES.isle, mulberry32(n * 17 + 3), false)) {
+        if (!s) continue;
+        stacks++;
+        seen.add(s.id);
+      }
+    }
+    expect(stacks / chests).toBeGreaterThanOrEqual(6);
+    for (const id of useful) expect(seen.has(id), String(id)).toBe(true);
   });
 });

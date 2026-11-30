@@ -242,10 +242,18 @@ export const I = {
   DIVER_HELM: 621,
   /** One bottle of air for the diving helmet. Stacks like an apple. */
   OXYGEN: 622,
+  /** A glass bottle. Fill it at the sea (salt water) or in the rain (fresh water). */
+  EMPTY_BOTTLE: 623,
+  /** Sea water in a bottle. It quenches a little and turns the stomach: boil it over a fire first. */
+  SALT_BOTTLE: 624,
+  /** Clean water in a bottle: rain, or sea water that has been boiled. */
+  FRESH_BOTTLE: 625,
 } as const;
 
 /** Seconds of air one oxygen item gives the diving helmet. */
 export const OXYGEN_SECONDS = 20;
+/** What a bottle of fresh water quenches, out of the 20 of the thirst bar. */
+export const FRESH_BOTTLE_THIRST = 8;
 
 /** The classes a skill book can be for (the same ids as `ClassId`, written out so that this file need not import classes). */
 type BookClass = 'warrior' | 'mage' | 'ranger';
@@ -827,6 +835,9 @@ add({ id: I.BEAR_CLAW, name: 'bear_claw', tile: tileIndex('bear_claw'), maxStack
 add({ id: I.GILDED_SCALE, name: 'gilded_scale', tile: tileIndex('gilded_scale'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.DIVER_HELM, name: 'diving_helmet', tile: tileIndex('diver_helm'), maxStack: 1, kind: 'Equipment', armor: armorDef(0, 'iron') });
 add({ id: I.OXYGEN, name: 'oxygen', tile: tileIndex('oxygen'), maxStack: 64, kind: 'Item' });
+add({ id: I.EMPTY_BOTTLE, name: 'empty_bottle', tile: tileIndex('empty_bottle'), maxStack: 16, kind: 'Item' });
+add({ id: I.SALT_BOTTLE, name: 'salt_water_bottle', tile: tileIndex('salt_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: 1, sickness: { chance: 0.8, seconds: 20 }, leaves: I.EMPTY_BOTTLE } });
+add({ id: I.FRESH_BOTTLE, name: 'fresh_water_bottle', tile: tileIndex('fresh_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: FRESH_BOTTLE_THIRST, leaves: I.EMPTY_BOTTLE } });
 add({ id: I.JEWEL_DAWN, name: 'jewel_of_dawn', tile: tileIndex('jewel_dawn'), maxStack: 64, kind: 'Jewel' });
 add({ id: I.JEWEL_RIFT, name: 'jewel_of_the_rift', tile: tileIndex('jewel_rift'), maxStack: 64, kind: 'Jewel' });
 add({ id: I.JEWEL_BLOOM, name: 'jewel_of_bloom', tile: tileIndex('jewel_bloom'), maxStack: 64, kind: 'Jewel' });

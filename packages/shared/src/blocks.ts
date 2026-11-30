@@ -477,6 +477,9 @@ export const ITEM_TILES = [
   'bubble_bloom',
   'diver_helm',
   'oxygen',
+  'empty_bottle',
+  'salt_water_bottle',
+  'fresh_water_bottle',
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */

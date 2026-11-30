@@ -83,7 +83,7 @@ import type { Weather, WeatherKind } from './weather';
 import type { WorldGenerator } from './worldgen';
 import { campfireFood } from './campfire';
 import { COOK_SECONDS } from './smelting';
-import { EXHAUSTION, MAX_THIRST, THIRST_NO_SPRINT, Vitals } from './survival';
+import { EXHAUSTION, MAX_THIRST, RAIN_BOTTLE_SECONDS, THIRST_NO_SPRINT, Vitals } from './survival';
 import { WORLD_HEIGHT } from './chunk';
 import type { BossView } from './boss';
 import type { RiftView } from './rift';
@@ -135,12 +135,8 @@ export const ANVIL_WEAR_CHANCE = 0.12;
 /** Points of damage an ender pearl's trip costs. */
 export const PEARL_DAMAGE = PEARL_TRIP_DAMAGE;
 const EAT_TIME = 1.4;
-/** Holding the empty hand to water or rain: a drink takes this long, and gives this much (the sea gives little, and sickens). */
-const DRINK_TIME = 1.0;
-const RAIN_DRINK = 2.5;
-const SEA_DRINK = 1;
-const SEA_SICK_CHANCE = 0.8;
-const SEA_SICK_SECONDS = 20;
+/** Holding an empty bottle out in the rain: this many seconds fill it with fresh water. */
+const RAIN_CATCH_TIME = RAIN_BOTTLE_SECONDS;
 const BOW_FULL_DRAW = 1.0;
 /** A crossbow is drawn fully or not at all, and takes this long to. */
 const CROSSBOW_DRAW = 0.8;
@@ -1852,38 +1848,48 @@ export class Player implements EffectOwner {
   }
 
   /**
-   * With an empty hand and the use button held: look at water to cup a drink of it (salt, so it makes you sick), or look up
-   * into the rain with open sky over you. A drink takes about a second. Only on a world with thirst, and not in creative.
+   * An empty bottle in the hand and the use button: dip it in water to fill it (salt: it is the sea), or hold it out in the rain
+   * for a couple of seconds to catch fresh water. Returns true while it is doing either.
    */
-  private updateDrinking(dt: number, pressed: boolean): boolean {
-    if (!pressed || !this.hasThirst || this.mode !== 'survival' || this.vitals.thirst >= MAX_THIRST || this.body.eyeInWater) {
+  private updateBottle(dt: number, pressed: boolean, held: ItemStack | null): boolean {
+    if (!pressed || !held || held.id !== I.EMPTY_BOTTLE || this.body.eyeInWater) {
       this.drinkTimer = 0;
       return false;
     }
     const d = this.look();
     const eye = this.eye();
-    let source: 'sea' | 'rain' | null = null;
     const hit = raycast(this.world, eye.x, eye.y, eye.z, d.x, d.y, d.z, REACH, true);
-    if (hit && IS_LIQUID[hit.id] === 1 && FLUID_KIND[hit.id] === FLUID_WATER) source = 'sea';
-    else if (!hit && d.y > 0.6 && this.weather.rain > 0.3 && this.openSkyOver(eye.x, eye.y, eye.z)) source = 'rain';
-    if (!source) {
+    if (hit && IS_LIQUID[hit.id] === 1 && FLUID_KIND[hit.id] === FLUID_WATER) {
       this.drinkTimer = 0;
-      return false;
+      this.placeCooldown = 0.3;
+      this.fillBottle(I.SALT_BOTTLE, eye);
+      this.emit({ t: 'toast', text: 'Salt water. Boil it over a campfire before you drink it.' });
+      return true;
     }
-    this.drinkTimer += dt;
-    if (this.drinkTimer < DRINK_TIME) return true;
+    // Rain: nothing in the way overhead, and no block in the hand's reach either.
+    if (!hit && this.weather.rain > 0.3 && this.openSkyOver(eye.x, eye.y, eye.z)) {
+      this.drinkTimer += dt;
+      if (this.drinkTimer >= RAIN_CATCH_TIME) {
+        this.drinkTimer = 0;
+        this.placeCooldown = 0.3;
+        this.fillBottle(I.FRESH_BOTTLE, eye);
+      }
+      return true;
+    }
     this.drinkTimer = 0;
-    if (source === 'rain') {
-      this.vitals.drink(RAIN_DRINK);
-    } else {
-      this.vitals.drink(SEA_DRINK);
-      // Salt water: a little relief, then sickness (the food bar drains while it lasts).
-      if (this.rand() < SEA_SICK_CHANCE) this.foodSick = Math.max(this.foodSick, SEA_SICK_SECONDS);
-      this.emit({ t: 'toast', text: 'Salt water. It does not quench you, and it turns the stomach. Rain is fresh.' });
-    }
-    this.realm.emitNear(eye.x, eye.y, eye.z, { t: 'splash', vol: 0.3 });
+    return false;
+  }
+
+  /** One empty bottle in the hand becomes `filled`. */
+  private fillBottle(filled: number, eye: { x: number; y: number; z: number }): void {
+    if (this.mode === 'survival') {
+      this.held!.count -= 1;
+      if (this.held!.count <= 0) this.inventory.set(this.selected, makeStack(filled, 1));
+      else this.giveOrDrop(makeStack(filled, 1));
+    } else this.giveOrDrop(makeStack(filled, 1));
+    this.realm.emitNear(eye.x, eye.y, eye.z, { t: 'splash', vol: 0.4 });
     this.emit({ t: 'swing' });
-    return true;
+    this.emit({ t: 'inv' });
   }
 
   /** Is the sky open over this point (no block of any kind above it)? */
@@ -2482,8 +2488,8 @@ export class Player implements EffectOwner {
     }
     this.eatTimer = 0;
 
-    // ---- drinking: an empty hand to the sea, or to the rain ----
-    if (this.updateDrinking(dt, f.right && this.placeCooldown <= 0 && !held)) return;
+    // ---- an empty bottle: dip it in the sea, or hold it out in the rain ----
+    if (this.updateBottle(dt, f.right && this.placeCooldown <= 0, held)) return;
 
     // ---- emberstone: hold the button and stand still, and it takes you home ----
     if (item?.use === 'emberstone' && f.right && !this.emberHeld && this.updateEmberstone(dt)) return;
@@ -4195,6 +4201,7 @@ export class Player implements EffectOwner {
   private mainHandBusy(item: ItemDef | null): boolean {
     if (!item) return false;
     if (item.food && this.mode === 'survival' && this.vitals.canEat(item.food, this.hasThirst)) return true;
+    if (item.id === I.EMPTY_BOTTLE) return true;
     if (item.armor || (item.use !== null && TAKES_THE_BUTTON.has(item.use))) return true;
     if (item.use === 'bow' && (this.mode === 'creative' || this.inventory.countOf(I.ARROW) > 0)) return true;
     return !!this.target && usedOnBlock(item);
@@ -5121,7 +5128,7 @@ export class Player implements EffectOwner {
 
   /** Was the body sprinting on the last step (it dries the mouth faster). */
   private sprintNow = false;
-  /** How long the empty hand has been held to a drink (seconds). */
+  /** How long an empty bottle has been held out in the rain (seconds). */
   private drinkTimer = 0;
 
   /** A diving helmet burns one oxygen item every 20 seconds. A bubble column refills air and burns nothing. */

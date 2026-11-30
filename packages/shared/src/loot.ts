@@ -176,6 +176,73 @@ export const LOOT_TABLES = {
       e(I.DIAMOND, 1),
     ],
   },
+  /**
+   * The Isle's chests (the wreck, the buried hoard, the washed-up crate, the night ship, the dry cave): what a castaway needs
+   * to live. Water and food, tools, building and crafting stock, seeds to farm, and a little to dive with. Treasure is rare.
+   */
+  isle: {
+    rolls: [7, 11],
+    gear: { chance: 0.15, level: [2, 8], rarity: [72, 24, 4] },
+    entries: [
+      // Water and food: the bars drain, and the island gives little at first.
+      e(I.FRESH_BOTTLE, 9, 1, 3),
+      e(I.EMPTY_BOTTLE, 6, 1, 3),
+      e(I.BREAD, 9, 1, 4),
+      e(I.COOKED_COD, 8, 1, 4),
+      e(I.COOKED_SALMON, 6, 1, 3),
+      e(I.COOKED_CHICKEN, 5, 1, 3),
+      e(I.COOKED_MEAT, 5, 1, 3),
+      e(I.APPLE, 6, 1, 3),
+      e(I.SWEET_BERRIES, 5, 2, 5),
+      e(I.MELON_SLICE, 5, 2, 5),
+      // Tools and what makes them work.
+      e(toolId('axe', 'stone'), 4),
+      e(toolId('pickaxe', 'stone'), 4),
+      e(toolId('shovel', 'stone'), 3),
+      e(toolId('sword', 'stone'), 3),
+      e(toolId('pickaxe', 'iron'), 1),
+      e(toolId('axe', 'iron'), 1),
+      e(I.FISHING_ROD, 5),
+      e(I.FLINT_AND_STEEL, 5),
+      e(I.BUCKET, 3),
+      e(I.SHEARS, 2),
+      e(I.BOW, 3),
+      e(I.ARROW, 6, 4, 12),
+      e(armorId(0, 'iron'), 1),
+      // Stock to build and craft with.
+      e(B.PLANKS, 9, 6, 16),
+      e(B.LOG, 6, 3, 8),
+      e(I.STICK, 7, 4, 10),
+      e(B.COBBLE, 6, 8, 20),
+      e(B.GLASS, 6, 3, 8),
+      e(I.COAL, 10, 3, 8),
+      e(B.TORCH, 9, 4, 12),
+      e(I.IRON_INGOT, 7, 1, 4),
+      e(I.GOLD_INGOT, 2, 1, 2),
+      e(I.STRING, 5, 1, 4),
+      e(I.LEATHER, 4, 1, 3),
+      e(I.FEATHER, 4, 2, 6),
+      e(I.FLINT, 4, 2, 5),
+      e(B.WOOL, 4, 3, 6),
+      e(I.BED, 1),
+      e(I.BOAT, 1),
+      e(I.COMPASS, 1),
+      // Seeds and saplings, to farm and to plant.
+      e(I.WHEAT_SEEDS, 6, 2, 6),
+      e(I.CARROT, 4, 1, 3),
+      e(I.POTATO, 4, 1, 3),
+      e(I.MELON_SEEDS, 3, 1, 3),
+      e(I.PUMPKIN_SEEDS, 3, 1, 3),
+      e(B.SAPLING, 5, 1, 3),
+      // The sea: air to breathe under it.
+      e(I.OXYGEN, 5, 1, 3),
+      e(I.DIVER_HELM, 1),
+      // A little treasure.
+      e(I.EXPERIENCE_BOTTLE, 3, 1, 2),
+      e(I.ENCHANTED_BOOK, 2),
+      e(I.DIAMOND, 1),
+    ],
+  },
   /** Relics of the rarer places (temples, sanctuaries, fortresses, libraries): gems, enchanted books, jewels and good gear. */
   relic: {
     rolls: [4, 7],

@@ -7,6 +7,8 @@ export const MAX_THIRST = 20;
 /** Thirst lost a second walking, and a second more while sprinting (a full bar lasts about 22 minutes, or 11 sprinting). */
 export const THIRST_DRAIN = 0.015;
 export const THIRST_DRAIN_SPRINT = 0.015;
+/** How long an empty bottle is held out in the rain to fill with fresh water. */
+export const RAIN_BOTTLE_SECONDS = 2;
 /** Below this one cannot sprint. */
 export const THIRST_NO_SPRINT = 6;
 /** Dry mouth costs a heart every this many seconds, and never takes the last three hearts and a half. */
@@ -97,7 +99,8 @@ export class Vitals {
 
   /** A meal can be taken on an empty stomach or a dry mouth: on the island, fruit is eaten for the drink in it too. */
   canEat(food?: FoodDef, thirsty = false): boolean {
-    return this.hunger < MAX_HUNGER || (thirsty && !!food?.thirst && this.thirst < MAX_THIRST);
+    // (Two points short of full, so a sip is not wasted on a bar that has barely moved.)
+    return this.hunger < MAX_HUNGER || (thirsty && !!food?.thirst && this.thirst <= MAX_THIRST - 2);
   }
 
   /** Drink: `amount` points of thirst. */

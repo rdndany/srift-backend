@@ -392,9 +392,9 @@ export function PlayerFrame() {
                 <Bar kind="food" value={hunger} max={20} label={`${Math.ceil(hunger)} / 20`} title={`Food ${Math.ceil(hunger)} / 20`} />
               </div>
               {hasThirst && (
-                <div className="pf-stat" title={`Water ${Math.ceil(thirst)} / 20. Rain is fresh; the sea is salt.`}>
+                <div className="pf-stat" title={`Water ${Math.ceil(thirst)} / 20. Fill a bottle in the rain, or boil sea water over a fire.`}>
                   <StatMark kind="water" />
-                  <Bar kind="thirst" value={thirst} max={20} label={`${Math.ceil(thirst)} / 20`} title={`Water ${Math.ceil(thirst)} / 20. Rain is fresh; the sea is salt.`} />
+                  <Bar kind="thirst" value={thirst} max={20} label={`${Math.ceil(thirst)} / 20`} title={`Water ${Math.ceil(thirst)} / 20. Fill a bottle in the rain, or boil sea water over a fire.`} />
                 </div>
               )}
             </div>

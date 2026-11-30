@@ -729,7 +729,7 @@ export function isleDryAir(seed: number, x: number, y: number, z: number): boole
   return false;
 }
 
-/** True when the dry-cave chest is this block. Its loot is the same plain ruin table as the wreck. */
+/** True when the dry-cave chest is this block. Its loot is the same castaway table as the wreck. */
 export function isleCaveChest(seed: number, x: number, y: number, z: number): boolean {
   for (const cave of cavesNear(seed, x, z)) {
     if (cave.chest.x === x && cave.chest.y === y && cave.chest.z === z) return true;
@@ -783,7 +783,7 @@ export class IsleWorldGenerator extends WorldGenerator {
   override lootAt(x: number, y: number, z: number): LootTableName | null {
     const m = isleMarks(this.seed);
     const marked = (p: IsleMark) => x === p.x && y === p.y && z === p.z;
-    if ((x === ISLE_WRECK.x && y === ISLE_WRECK.y && z === ISLE_WRECK.z) || marked(m.wreck) || marked(m.hoard) || this.chests.has(`${x},${y},${z}`) || isleCaveChest(this.seed, x, y, z)) return 'ruin';
+    if ((x === ISLE_WRECK.x && y === ISLE_WRECK.y && z === ISLE_WRECK.z) || marked(m.wreck) || marked(m.hoard) || this.chests.has(`${x},${y},${z}`) || isleCaveChest(this.seed, x, y, z)) return 'isle';
     return null;
   }
 

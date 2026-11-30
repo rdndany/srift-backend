@@ -300,6 +300,8 @@ for (const material of ARMOR_MATERIALS) {
 // A diving helmet and the air it burns. Both are made from what an island gives you: iron, sand smelted to glass, and kelp.
 shaped(I.DIVER_HELM, 1, ['I I', 'IGI'], { I: I.IRON_INGOT, G: B.GLASS });
 shaped(I.OXYGEN, 4, ['K', 'G'], { K: BB.kelp, G: B.GLASS });
+// An empty bottle, to carry water in: three panes of glass in a V.
+shaped(I.EMPTY_BOTTLE, 3, ['G G', ' G '], { G: B.GLASS });
 // Rings and necklaces, of the same materials as the armor. A ring is four pieces of the material around a thread; a necklace is a loop of four strings with one piece of
 // the material hanging from it. Both are made at the crafting table.
 for (const material of ACCESSORY_MATERIALS) {

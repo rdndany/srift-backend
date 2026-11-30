@@ -1964,6 +1964,36 @@ function oxygenGrid(): Cell[] {
   return g;
 }
 
+/** A glass bottle with a cork, filled to `fill` (0 to 1) with water of the given colour: empty, salt (murky green-blue) or fresh (clear blue). */
+function waterBottleGrid(fill: number, water: RGB | null): Cell[] {
+  const g = blank();
+  const glass: RGB = [196, 226, 232];
+  // The round body, a short neck and a cork.
+  const body = (x: number, y: number): boolean => {
+    const dx = (x - 7.5) / 4.6;
+    const dy = (y - 10.2) / 4.8;
+    return dx * dx + dy * dy <= 1 || (x >= 6 && x <= 9 && y >= 4 && y <= 6);
+  };
+  const top = 10.2 - 4.8 * 0.9 + (1 - fill) * 9.2;
+  fillShape(
+    g,
+    body,
+    (x, y) => {
+      if (y <= 6) return shade(glass, 6);
+      const dx = x - 7.5;
+      const dy = y - 10.2;
+      if (dx + dy < -4.2) return [240, 252, 255];
+      if (water && y >= top) return shade(water, hashPx(x, y) * 18 - 9 - (dy > 2 ? 22 : 0));
+      return dx * dx + dy * dy > 16 ? shade(glass, -22) : shade(glass, 10);
+    },
+  );
+  for (let x = 6; x <= 9; x++) {
+    dot(g, x, 2, [150, 104, 54]);
+    dot(g, x, 3, [122, 82, 42]);
+  }
+  return outline(g);
+}
+
 /** A round pad seen from above, with a notch cut out of it. */
 function lilyPadGrid(): Cell[] {
   const g = blank();
@@ -3595,6 +3625,9 @@ const BUILDERS: Record<string, () => Cell[]> = {
   bubble_bloom: bubbleBloomGrid,
   diver_helm: divingHelmGrid,
   oxygen: oxygenGrid,
+  empty_bottle: () => waterBottleGrid(0, null),
+  salt_water_bottle: () => waterBottleGrid(0.8, [92, 150, 130]),
+  fresh_water_bottle: () => waterBottleGrid(0.8, [64, 150, 240]),
   pink_petals: petalsGrid,
   cave_vines: () => caveVinesGrid(false),
   cave_vines_berries: () => caveVinesGrid(true),
