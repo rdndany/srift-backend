@@ -310,7 +310,7 @@ describe('farming', () => {
 
   it('sweet berries plant on grass or dirt, and a ripe bush drops a handful', () => {
     expect(getItem(I.SWEET_BERRIES).block).toBe(B.SWEET_BERRY_0);
-    expect(getItem(I.SWEET_BERRIES).food).toEqual({ hunger: 2, saturation: 0.4 });
+    expect(getItem(I.SWEET_BERRIES).food).toEqual({ hunger: 2, saturation: 0.4, thirst: 1 });
     expect(canStayAt(B.SWEET_BERRY_0, reader({ '1,0,1': B.GRASS }), 1, 1, 1)).toBe(true);
     expect(canStayAt(B.SWEET_BERRY_0, reader({ '1,0,1': B.DIRT }), 1, 1, 1)).toBe(true);
     expect(canStayAt(B.SWEET_BERRY_0, reader({ '1,0,1': B.STONE }), 1, 1, 1)).toBe(false);
@@ -321,7 +321,7 @@ describe('farming', () => {
 
   it('glow berries hang from a ceiling, and a vine with berries drops them', () => {
     expect(getItem(I.GLOW_BERRIES).block).toBe(B.CAVE_VINES);
-    expect(getItem(I.GLOW_BERRIES).food).toEqual({ hunger: 2, saturation: 0.4 });
+    expect(getItem(I.GLOW_BERRIES).food).toEqual({ hunger: 2, saturation: 0.4, thirst: 1 });
     expect(canStayAt(B.CAVE_VINES, reader({ '1,2,1': B.STONE }), 1, 1, 1)).toBe(true);
     expect(canStayAt(B.CAVE_VINES, reader({ '1,2,1': B.CAVE_VINES_BERRIES }), 1, 1, 1)).toBe(true);
     expect(canStayAt(B.CAVE_VINES, reader(), 1, 1, 1)).toBe(false);
@@ -335,7 +335,7 @@ describe('farming', () => {
     expect(blockDrops(BLOCKS[B.MELON], null, () => 0)).toEqual([{ id: I.MELON_SLICE, count: 3 }]);
     expect(blockDrops(BLOCKS[B.MELON], null, () => 0.99)).toEqual([{ id: I.MELON_SLICE, count: 7 }]);
     expect(blockDrop(BLOCKS[B.MELON], null, () => 0, { silk: true })).toEqual({ id: B.MELON, count: 1 });
-    expect(getItem(I.MELON_SLICE).food).toEqual({ hunger: 2, saturation: 1.2 });
+    expect(getItem(I.MELON_SLICE).food).toEqual({ hunger: 2, saturation: 1.2, thirst: 3 });
     const sugar = findRecipe([makeStack(B.SUGAR_CANE)], 1, 1);
     expect(sugar?.result).toEqual({ id: I.SUGAR, count: 1 });
     const pie = findRecipe([makeStack(B.PUMPKIN), makeStack(I.SUGAR), makeStack(I.EGG)], 3, 1);

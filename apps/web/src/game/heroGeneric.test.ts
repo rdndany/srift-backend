@@ -16,23 +16,19 @@ function ramp16(): Uint8ClampedArray {
 }
 
 describe('the generic hero tiles', () => {
-  it('are real tiles, each once, none of them hand-painted already', () => {
+  it('are real tiles, each once (the strip is all hand-painted now, so the generic list is a fallback)', () => {
     expect(new Set(HERO_GENERIC).size).toBe(HERO_GENERIC.length);
-    const painted = new Set(HERO_STRIP.map((e) => e.tile));
-    for (const name of HERO_GENERIC) {
-      expect(TILE_NAMES).toContain(name);
-      expect(painted.has(name)).toBe(false);
-    }
+    for (const name of HERO_GENERIC) expect(TILE_NAMES).toContain(name);
   });
 
   it('all fit the grid of pictures, and the map of tile numbers fits a texture row', () => {
-    expect(HERO_COUNT).toBe(HERO_STRIP.length + HERO_GENERIC.length);
+    expect(HERO_COUNT).toBe(HERO_STRIP.length);
     expect(HERO_COLS * HERO_ROWS).toBeGreaterThanOrEqual(HERO_COUNT);
     expect(HERO_COLS * GENERIC_PX).toBeLessThanOrEqual(4096);
     expect(HERO_ROWS * GENERIC_PX).toBeLessThanOrEqual(4096);
     expect(ATLAS_COLS * ATLAS_ROWS).toBeLessThanOrEqual(4096);
-    expect(heroSlot('stone').first).toBeGreaterThanOrEqual(HERO_STRIP.length);
-    expect(heroSlot('stone').count).toBe(1);
+    expect(heroSlot('stone').first).toBeGreaterThanOrEqual(0);
+    expect(heroSlot('stone').count).toBeGreaterThanOrEqual(1);
   });
 
   it('upscale to 64 x 64 and keep the colours roughly', () => {

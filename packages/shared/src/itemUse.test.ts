@@ -25,6 +25,8 @@ interface Scene {
   /** A shield in the off hand. */
   shield?: boolean;
   classId?: 'warrior' | 'mage' | 'ranger';
+  /** The experience level of the player (a horn asks for one). */
+  level?: number;
   /** The room is a protected place (a village, a castle), where nothing may be changed. */
   locked?: boolean;
   /** How long the button is held, in twentieths of a second (a second and a half when not said). */
@@ -60,6 +62,7 @@ function press(id: number, scene: Scene): Outcome {
   each(R, (x, y, z) => before.push(world.getBlock(x, y, z)));
   const s = new GameSession({ seed: SEED, world, generator, naturalSpawning: false, rand: mulberry32(5), classId: scene.classId ?? null });
   s.finishLoading();
+  if (scene.level) s.xp.level = scene.level;
   if (scene.locked) s.realm.isProtected = () => true;
   s.clearInventory();
   s.offhand.set(0, scene.shield ? { id: I.SHIELD, count: 1, damage: 0 } : null);
@@ -163,11 +166,14 @@ describe('the use button, by what the item table says the item does', () => {
     expect(warrior.count(book)).toBe(1);
   });
 
-  it('a horn goes in the mount slot', () => {
+  it('a horn goes in the mount slot, once the player has the level it asks for', () => {
     const horn = first('horn');
-    const o = press(horn, UP);
+    const o = press(horn, { ...UP, level: 30 });
     expect(o.count(horn)).toBe(0);
     expect(o.s.mountSlot.get(0)?.id).toBe(horn);
+    const low = press(horn, UP);
+    expect(low.count(horn)).toBe(1);
+    expect(low.s.mountSlot.get(0)).toBeNull();
   });
 
   it('flint and steel lights a fire, bone meal grows a sapling, and a bed and a door are put down', () => {

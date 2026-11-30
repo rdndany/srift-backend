@@ -2360,6 +2360,9 @@ export class GameRoom {
     // A hit this player landed on a mob (not damage they took): they are fighting. Noted for everyone, paid or not, so it is true when it matters.
     const engaged = (): boolean => this.tickCount - m.fightTick <= CLEAR_ENGAGED_SECONDS * this.tickHz;
     const honest = !!m.wallet && !m.adminOn && !this.opts.cheats && m.player.mode !== 'creative';
+    // What the wallet had won before this batch. Taken once: keeping this player's deeds on the wallet below must not hide the
+    // other deeds won in the same tick (a boss and a dungeon clear arrive together) from the payment.
+    let prior: AchievementBook | null = null;
     for (const e of events) {
       if (e.t === 'dmg' && !e.taken) {
         m.fightTick = this.tickCount;
@@ -2381,8 +2384,10 @@ export class GameRoom {
       if (e.t === 'clear' && !engaged()) continue;
       // The wallet already won this deed (this character, or one that was deleted). It is not paid again.
       if (e.t === 'achievement' && m.wallet) {
-        const prior = new AchievementBook();
-        prior.adopt(this.walletDeeds(m.wallet));
+        if (!prior) {
+          prior = new AchievementBook();
+          prior.adopt(this.walletDeeds(m.wallet));
+        }
         this.keepWalletAch(m.player, m.wallet);
         if (prior.has(e.id)) continue;
       }

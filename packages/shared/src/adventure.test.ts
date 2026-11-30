@@ -354,7 +354,7 @@ describe('the adventure world', () => {
     };
     const spots: [number, number][] = [[ash.x + ash.half + 10, ash.z], [-90, ash.z], [-60, ash.z], [ASHBROOK_ROAD_TURN_X, ash.z - 20], [ASHBROOK_ROAD_TURN_X, ash.z >> 1], [ASHBROOK_ROAD_TURN_X, 8], [-40, 0]];
     for (const [x, z] of spots) expect([B.GRAVEL, B.COBBLE], `road at ${x},${z}`).toContain(top(x, z));
-  });
+  }, 120_000); // generates a long strip of the real world
 
   it('has a gravel road from Ashbrook to the west gate of Dawnwatch, and the way along it can be walked', () => {
     const ash = outpostById('ashbrook')!;

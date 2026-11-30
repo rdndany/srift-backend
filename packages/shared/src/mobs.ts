@@ -2721,7 +2721,10 @@ export class MobManager {
     if (IS_LIQUID[under] === 1 || !IS_SOLID[under]) return false;
     const ax = b.x - Math.sin(yaw) * (m.width / 2 + 0.6);
     const az = b.z - Math.cos(yaw) * (m.width / 2 + 0.6);
-    return IS_LIQUID[env.world.getBlock(Math.floor(ax), Math.floor(b.y + 0.1), Math.floor(az))] === 1;
+    const fx = Math.floor(ax);
+    const fz = Math.floor(az);
+    // Water at the mob's feet, or flush with the ground it stands on (a beach, where the sea meets the sand at one level).
+    return IS_LIQUID[env.world.getBlock(fx, Math.floor(b.y + 0.1), fz)] === 1 || IS_LIQUID[env.world.getBlock(fx, Math.floor(b.y - 0.2), fz)] === 1;
   }
 
   /** True when there is no ground (within 2 blocks) in front of the mob. */

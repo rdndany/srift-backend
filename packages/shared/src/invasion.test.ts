@@ -47,7 +47,7 @@ describe('the monsters of the Gilded Tide', () => {
     for (const k of GILDED_KINDS) {
       expect(MOBS[k].hostile).toBe(false);
       expect(MOBS[k].detect).toBe(0);
-      expect(MOBS[k].melee).toBeNull();
+      expect(MOBS[k].melee).not.toBeNull(); // shy until hit, then they fight back
       expect(MOBS[k].kind).toBe(k);
       expect(isGildedKind(k)).toBe(true);
       expect(mobLevel(k)).toBeGreaterThan(5);
