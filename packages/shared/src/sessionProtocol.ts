@@ -205,7 +205,8 @@ export type SessionEvent =
   | { t: 'fish'; what: 'cast' | 'splash' | 'lure' | 'bite' | 'escape' | 'reel' | 'catch'; x: number; y: number; z: number }
   /** Fire sounds: lighting one (flint and steel), the crackle of burning, the hiss of rain or water putting it out. */
   | { t: 'fire'; kind: 'ignite' | 'crackle' | 'hiss'; vol: number }
-  | { t: 'eat' }
+  /** A meal is done. `drink` when it was a bottle of water: a swallow, not a crunch. */
+  | { t: 'eat'; drink?: true }
   | { t: 'pop' }
   /** Something was picked up off the ground: how many (`count`), how many of it the bag holds now (`total`), its name if it has one and its enchantments if it has any. */
   | { t: 'pickup'; id: number; count: number; total: number; name?: string; ench?: [number, number][]; gear?: GearRoll }

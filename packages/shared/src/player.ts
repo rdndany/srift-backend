@@ -92,6 +92,7 @@ import type { ClassView, Command, InputFrame, SessionEvent, SessionScreen } from
 import { MAX_COINS, stackSellPrice, shopOf } from './economy';
 import { AUCTIONEER, DEFAULT_AUCTION_QUERY, cleanQuery, depositFor, sellBlocker, type AuctionQuery, type TokenDesk } from './auction';
 import { isStashkeeper, stashBlocker } from './stash';
+import { ISLE_FAR } from './isle';
 import { AchievementBook, ACH_TIERS, type AchStat, type AchievementDef } from './achievements';
 import { BountyBook, dayOf, type BountyDef } from './bounties';
 import { rollQuestDrops } from './questDrops';
@@ -1862,8 +1863,14 @@ export class Player implements EffectOwner {
     if (hit && IS_LIQUID[hit.id] === 1 && FLUID_KIND[hit.id] === FLUID_WATER) {
       this.drinkTimer = 0;
       this.placeCooldown = 0.3;
-      this.fillBottle(I.SALT_BOTTLE, eye);
-      this.emit({ t: 'toast', text: 'Salt water. Boil it over a campfire before you drink it.' });
+      if (this.realm.generator.freshWaterAt(hit.x, hit.y, hit.z)) {
+        this.fillBottle(I.FRESH_BOTTLE, eye);
+        if (this.ach.board === 'isle') this.achAdd('springs');
+        this.emit({ t: 'toast', text: 'Fresh spring water.' });
+      } else {
+        this.fillBottle(I.SALT_BOTTLE, eye);
+        this.emit({ t: 'toast', text: 'Salt water. Boil it over a campfire before you drink it.' });
+      }
       return true;
     }
     // Rain: nothing in the way overhead, and no block in the hand's reach either.
@@ -1873,11 +1880,22 @@ export class Player implements EffectOwner {
         this.drinkTimer = 0;
         this.placeCooldown = 0.3;
         this.fillBottle(I.FRESH_BOTTLE, eye);
+        if (this.ach.board === 'isle') this.achAdd('rain');
       }
       return true;
     }
     this.drinkTimer = 0;
     return false;
+  }
+
+  private voyaged = false;
+
+  /** Standing on the far island, on the Isle, is a voyage worth counting once. */
+  private checkVoyage(): void {
+    if (this.voyaged || this.ach.board !== 'isle') return;
+    if (Math.hypot(this.body.x - ISLE_FAR.x, this.body.z - ISLE_FAR.z) > 14) return;
+    this.voyaged = true;
+    this.achWon(this.ach.reach('voyages', 1));
   }
 
   /** One empty bottle in the hand becomes `filled`. */
@@ -2481,7 +2499,12 @@ export class Player implements EffectOwner {
         const leaves = item.food.leaves;
         if (held!.count <= 0) this.inventory.set(this.selected, leaves != null ? makeStack(leaves) : null);
         else if (leaves != null) this.giveOrDrop(makeStack(leaves));
-        this.emit({ t: 'eat' });
+        if (this.ach.board === 'isle') {
+          if (item.id === I.FRESH_BOTTLE) this.achAdd('drinks');
+          else if (item.id === I.COCONUT) this.achAdd('coconuts');
+        }
+        if (item.food.hunger === 0 && item.food.thirst) this.emit({ t: 'eat', drink: true });
+        else this.emit({ t: 'eat' });
         this.emit({ t: 'inv' });
       }
       return;
@@ -2688,7 +2711,7 @@ export class Player implements EffectOwner {
     this.emit({ t: 'swing' });
     let wear = 0;
     if (b.state === 'floating' && b.phase === 'bite') {
-      const c = rollCatch(this.rand, b.luck, fishing.openWater(b));
+      const c = rollCatch(this.rand, b.luck, fishing.openWater(b), this.realm.generator.kind === 'isle');
       // It leaves the water in an arc that ends at your feet.
       const tx = body.x;
       const ty = body.y + 0.6;
@@ -5407,6 +5430,7 @@ export class Player implements EffectOwner {
       input.fx = -Math.sin(f.yaw);
       input.fz = -Math.cos(f.yaw);
       this.environmentalDamage();
+      this.checkVoyage();
       this.vitals.tick(STEP, this.vitalsCtx());
       if (f.sneak || v.gone) this.dismount();
       return;
@@ -5494,6 +5518,7 @@ export class Player implements EffectOwner {
         if (f.sneak || this.wingGroundT > 0.4) this.flying = false;
       } else this.wingGroundT = 0;
     }
+    this.checkVoyage();
     this.vitals.tick(STEP, this.vitalsCtx());
 
     // (A mount's paws make their own sound, in time with its stride: the client plays them.)

@@ -226,6 +226,14 @@ export class WorldGenerator {
     return null;
   }
 
+  /** Is the water at this block fresh (a spring, not the sea)? Bottles filled there hold clean water. */
+  freshWaterAt(x: number, y: number, z: number): boolean {
+    void x;
+    void y;
+    void z;
+    return false;
+  }
+
   lootAt(x: number, y: number, z: number): LootTableName | null {
     return this.structures.lootAt(x, y, z) ?? (this.villages.hasChestAt(x, y, z) ? 'village' : this.carver.cacheAt(x, y, z) ? 'cache' : null);
   }

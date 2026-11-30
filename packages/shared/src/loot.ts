@@ -195,6 +195,7 @@ export const LOOT_TABLES = {
       e(I.APPLE, 6, 1, 3),
       e(I.SWEET_BERRIES, 5, 2, 5),
       e(I.MELON_SLICE, 5, 2, 5),
+      e(I.COCONUT, 4, 1, 3),
       // Tools and what makes them work.
       e(toolId('axe', 'stone'), 4),
       e(toolId('pickaxe', 'stone'), 4),

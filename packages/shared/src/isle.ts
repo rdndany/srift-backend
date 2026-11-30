@@ -500,6 +500,44 @@ function trunkAt(x: number, z: number): boolean {
   return (x === 1 && z === 1) || (x === -4 && z === 3) || (x === 3 && z === -4);
 }
 
+/** Where a coconut palm stands: a pinned cell of sand at the water's edge, so the tide never takes the ground from under it. */
+export const ISLE_PALMS: readonly (readonly [number, number])[] = [[7, 3], [-5, -5]];
+
+function palmAt(x: number, z: number): boolean {
+  for (const [px, pz] of ISLE_PALMS) if (x === px && z === pz) return true;
+  return false;
+}
+
+/** A palm: a slim jungle trunk that leans a little, and a crown of fronds that droop. Its leaves drop coconuts. */
+export function palmBlocks(x: number, y: number, z: number, height: number, lean: readonly [number, number]): { x: number; y: number; z: number; id: number; leaf: boolean }[] {
+  const out: { x: number; y: number; z: number; id: number; leaf: boolean }[] = [];
+  let tx = x;
+  let tz = z;
+  for (let i = 0; i < height; i++) {
+    if (i === Math.floor(height / 2)) {
+      tx += lean[0];
+      tz += lean[1];
+    }
+    out.push({ x: tx, y: y + i, z: tz, id: B.JUNGLE_LOG, leaf: false });
+  }
+  const top = y + height - 1;
+  const leaf = (dx: number, dy: number, dz: number): void => {
+    out.push({ x: tx + dx, y: top + dy, z: tz + dz, id: B.JUNGLE_LEAVES, leaf: true });
+  };
+  leaf(0, 1, 0);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    leaf(dx, 1, dz);
+    leaf(dx * 2, 1, dz * 2);
+    leaf(dx * 3, 0, dz * 3);
+    leaf(dx * 2, 0, dz * 2);
+  }
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    leaf(dx, 1, dz);
+    leaf(dx * 2, 0, dz * 2);
+  }
+  return out;
+}
+
 function beachPin(x: number, z: number): boolean {
   for (const [bx, bz] of ISLE_BEACH) if (x === bx && z === bz) return true;
   return false;
@@ -510,8 +548,46 @@ function beachPin(x: number, z: number): boolean {
  * Past the sand the floor slopes down into a deep rolling seabed, sand then gravel and clay.
  */
 function surfaceAt(seed: number, x: number, z: number): Surface {
+  const base = homeSurface(seed, x, z);
+  if (Math.abs(x - ISLE_FAR.x) > FAR_REACH || Math.abs(z - ISLE_FAR.z) > FAR_REACH) return base;
+  return farSurface(seed, x, z, base);
+}
+
+/** The second island, a boat ride from the first: bigger, with a hill, palms, trees and chests. */
+export const ISLE_FAR = { x: 92, z: 54 };
+const FAR_LAND = 11;
+const FAR_BEACH = 3;
+const FAR_SLOPE = 26;
+const FAR_REACH = FAR_LAND + FAR_BEACH + FAR_SLOPE + 4;
+/** The top of its hill, where the first chest stands. */
+export const ISLE_FAR_TOP = SEA_LEVEL + 3;
+/** Where the far island's two chests stand: one on the hill, one near the shore. */
+export const ISLE_FAR_CHESTS: readonly { x: number; z: number }[] = [
+  { x: ISLE_FAR.x, z: ISLE_FAR.z },
+  { x: ISLE_FAR.x - 5, z: ISLE_FAR.z + 4 },
+];
+
+function farSurface(seed: number, x: number, z: number, base: Surface): Surface {
+  const d = Math.hypot(x - ISLE_FAR.x, z - ISLE_FAR.z);
+  if (d > FAR_LAND + FAR_BEACH + FAR_SLOPE + 3) return base;
+  for (const c of ISLE_FAR_CHESTS) if (x === c.x && z === c.z) return { y: c.x === ISLE_FAR.x ? ISLE_FAR_TOP : SEA_LEVEL + 1, id: B.GRASS, biome: Biome.PLAINS };
+  const coast = FAR_LAND + (wave(seed + 61, x / 7, z / 7) - 0.5) * 4;
+  if (d <= coast) {
+    const hill = 3 * (1 - Math.max(0, d - 2) / (coast - 2)) + (wave(seed + 62, x / 5, z / 5) - 0.5) * 1.4;
+    return { y: SEA_LEVEL + Math.max(0, Math.min(ISLE_FAR_TOP - SEA_LEVEL, Math.round(hill))), id: B.GRASS, biome: Biome.PLAINS };
+  }
+  const beach = coast + FAR_BEACH;
+  if (d <= beach) return { y: d > coast + FAR_BEACH * 0.6 ? SEA_LEVEL - 1 : SEA_LEVEL, id: B.SAND, biome: Biome.BEACH };
+  const t = Math.min(1, (d - beach) / FAR_SLOPE);
+  const smooth = t * t * (3 - 2 * t);
+  const y = Math.round(SEA_LEVEL - 1 + (base.y - (SEA_LEVEL - 1)) * smooth);
+  if (y >= base.y && t >= 1) return base;
+  return { y: Math.min(SEA_LEVEL - 1, y), id: y >= SEA_LEVEL - 5 ? B.SAND : base.id, biome: Biome.OCEAN };
+}
+
+function homeSurface(seed: number, x: number, z: number): Surface {
   if ((x === 0 && z === 0) || trunkAt(x, z)) return { y: SEA_LEVEL, id: B.GRASS, biome: Biome.PLAINS };
-  if (beachPin(x, z)) return { y: SEA_LEVEL, id: B.SAND, biome: Biome.BEACH };
+  if (beachPin(x, z) || palmAt(x, z)) return { y: SEA_LEVEL, id: B.SAND, biome: Biome.BEACH };
   const dist = Math.hypot(x, z);
   const coast = LAND + (wave(seed, x / 8, z / 8) - 0.5) * 3;
   if (dist <= coast) {
@@ -562,6 +638,8 @@ interface CaveLobe {
 export interface IsleDryCave {
   lobes: readonly CaveLobe[];
   chest: { x: number; y: number; z: number };
+  /** A one-block pool of fresh water sunk in the floor, or null when the room has no good place for it. */
+  spring: { x: number; y: number; z: number } | null;
   spawner: { x: number; y: number; z: number };
   ores: readonly { x: number; y: number; z: number; id: number }[];
 }
@@ -601,7 +679,7 @@ function caveOre(y: number, i: number): number {
 }
 
 /** The room, its chest, its cage and four ore blocks in the wall. Null when it would touch the sea. */
-function studyCave(seed: number, lobes: readonly CaveLobe[]): Pick<IsleDryCave, 'chest' | 'spawner' | 'ores'> | null {
+function studyCave(seed: number, lobes: readonly CaveLobe[]): Pick<IsleDryCave, 'chest' | 'spring' | 'spawner' | 'ores'> | null {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -657,9 +735,23 @@ function studyCave(seed: number, lobes: readonly CaveLobe[]): Pick<IsleDryCave, 
     }
   }
   if (!chest) return null;
+  // The spring: a floor cell of the room, with solid ground under it and on all four sides of the pit, so the water stays put.
+  let spring: { x: number; y: number; z: number } | null = null;
+  for (const [dx, dz] of [[-1, -1], [1, 1], [-1, 1], [1, -1], [2, 1], [-2, -1], [1, -2], [-1, 2], [2, -1], [-2, 1]] as const) {
+    const tx = cx + dx;
+    const tz = cz + dz;
+    if (!inLobes(lobes, tx, y, tz) || !inLobes(lobes, tx, y + 1, tz)) continue;
+    if (tx === chest.x && tz === chest.z) continue;
+    const pit = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+    if (pit.every(([px, pz]) => !inLobes(lobes, tx + px, y - 1, tz + pz) && solidSeal(seed, tx + px, y - 1, tz + pz) && solidSeal(seed, tx + px, y - 2, tz + pz))) {
+      spring = { x: tx, y: y - 1, z: tz };
+      break;
+    }
+  }
   return {
     spawner: { x: cx, y, z: cz },
     chest,
+    spring,
     ores: shell.slice(0, 4).map((p, i) => ({ ...p, id: caveOre(p.y, i) })),
   };
 }
@@ -729,6 +821,17 @@ export function isleDryAir(seed: number, x: number, y: number, z: number): boole
   return false;
 }
 
+/** True when this is one of the two chests on the far island. */
+export function isleFarChest(x: number, y: number, z: number): boolean {
+  return ISLE_FAR_CHESTS.some((c, i) => c.x === x && c.z === z && y === (i === 0 ? ISLE_FAR_TOP : SEA_LEVEL + 1) + 1);
+}
+
+/** True when this block is the spring sunk in the floor of a dry cave. */
+export function isleSpringAt(seed: number, x: number, y: number, z: number): boolean {
+  for (const cave of cavesNear(seed, x, z)) if (cave.spring && cave.spring.x === x && cave.spring.y === y && cave.spring.z === z) return true;
+  return false;
+}
+
 /** True when the dry-cave chest is this block. Its loot is the same castaway table as the wreck. */
 export function isleCaveChest(seed: number, x: number, y: number, z: number): boolean {
   for (const cave of cavesNear(seed, x, z)) {
@@ -756,6 +859,10 @@ export function isleMarks(seed: number): { wreck: IsleMark; hoard: IsleMark } {
       x = kind === 'wreck' ? 42 : 24;
       z = kind === 'wreck' ? -8 : 6;
     }
+    if (Math.hypot(x - ISLE_FAR.x, z - ISLE_FAR.z) < 40) {
+      x = kind === 'wreck' ? 42 : 24;
+      z = kind === 'wreck' ? -8 : 6;
+    }
     const s = surfaceAt(seed, x, z);
     const y = kind === 'wreck' ? Math.min(WORLD_HEIGHT - 2, s.y + 1) : Math.max(2, s.y - 1);
     return { x, y, z };
@@ -780,10 +887,15 @@ export class IsleWorldGenerator extends WorldGenerator {
     this.chests.delete(`${x},${y},${z}`);
   }
 
+  /** Water that is not the sea: the spring in a dry cave. */
+  override freshWaterAt(x: number, y: number, z: number): boolean {
+    return isleSpringAt(this.seed, x, y, z);
+  }
+
   override lootAt(x: number, y: number, z: number): LootTableName | null {
     const m = isleMarks(this.seed);
     const marked = (p: IsleMark) => x === p.x && y === p.y && z === p.z;
-    if ((x === ISLE_WRECK.x && y === ISLE_WRECK.y && z === ISLE_WRECK.z) || marked(m.wreck) || marked(m.hoard) || this.chests.has(`${x},${y},${z}`) || isleCaveChest(this.seed, x, y, z)) return 'isle';
+    if ((x === ISLE_WRECK.x && y === ISLE_WRECK.y && z === ISLE_WRECK.z) || marked(m.wreck) || marked(m.hoard) || this.chests.has(`${x},${y},${z}`) || isleCaveChest(this.seed, x, y, z) || isleFarChest(x, y, z)) return 'isle';
     return null;
   }
 
@@ -834,12 +946,43 @@ export class IsleWorldGenerator extends WorldGenerator {
     for (const b of treeBlocks(1, SEA_LEVEL + 1, 1, 5, mulberry32(this.seed ^ 0x715e), 'oak')) stamp(b.x, b.y, b.z, b.id, b.leaf);
     for (const b of treeBlocks(-4, SEA_LEVEL + 1, 3, 5, mulberry32(this.seed ^ 0x91c0), 'birch')) stamp(b.x, b.y, b.z, b.id, b.leaf);
     for (const b of treeBlocks(3, SEA_LEVEL + 1, -4, 3, mulberry32(this.seed ^ 0xa2a1), 'azalea')) stamp(b.x, b.y, b.z, b.id, b.leaf);
+    // Coconut palms at the water's edge, leaning out over it.
+    ISLE_PALMS.forEach(([px, pz], i) => {
+      const lean: readonly [number, number] = [Math.sign(px) * 1, Math.sign(pz) * (i === 0 ? 0 : 1)];
+      for (const b of palmBlocks(px, SEA_LEVEL + 1, pz, 6, lean)) stamp(b.x, b.y, b.z, b.id, b.leaf);
+    });
     for (let i = 0; i < 4; i++) {
       stamp(13 + i, SEA_LEVEL, -3, B.PLANKS, false);
       stamp(13 + i, SEA_LEVEL, -4, B.PLANKS, false);
     }
+    this.stampFar(stamp);
     stamp(ISLE_WRECK.x, ISLE_WRECK.y, ISLE_WRECK.z, chestId(0, 0), false);
     return blocks;
+  }
+
+  /** The far island: its two chests, a ring of palms along the shore and a few oaks on the hill. */
+  private stampFar(stamp: (x: number, y: number, z: number, id: number, leaves: boolean) => void): void {
+    ISLE_FAR_CHESTS.forEach((c, i) => stamp(c.x, (i === 0 ? ISLE_FAR_TOP : SEA_LEVEL + 1) + 1, c.z, chestId(0, 0), false));
+    const rand = mulberry32(this.seed ^ 0x2f1a);
+    for (let k = 0; k < 9; k++) {
+      const ang = (k / 9) * Math.PI * 2 + rand() * 0.4;
+      const r = FAR_LAND - 2 + rand() * 2;
+      const x = ISLE_FAR.x + Math.round(Math.cos(ang) * r);
+      const z = ISLE_FAR.z + Math.round(Math.sin(ang) * r);
+      const s = surfaceAt(this.seed, x, z);
+      if (s.y < SEA_LEVEL || s.biome === Biome.OCEAN) continue;
+      const lean: readonly [number, number] = [Math.sign(x - ISLE_FAR.x), Math.sign(z - ISLE_FAR.z)];
+      for (const b of palmBlocks(x, s.y + 1, z, 5 + Math.floor(rand() * 3), lean)) stamp(b.x, b.y, b.z, b.id, b.leaf);
+    }
+    for (let k = 0; k < 5; k++) {
+      const ang = rand() * Math.PI * 2;
+      const r = 3 + rand() * 4;
+      const x = ISLE_FAR.x + Math.round(Math.cos(ang) * r);
+      const z = ISLE_FAR.z + Math.round(Math.sin(ang) * r);
+      const s = surfaceAt(this.seed, x, z);
+      if (s.id !== B.GRASS || ISLE_FAR_CHESTS.some((c) => Math.hypot(c.x - x, c.z - z) < 3)) continue;
+      for (const b of treeBlocks(x, s.y + 1, z, 5, mulberry32(this.seed ^ (0x77 + k * 131)), k % 2 === 0 ? 'oak' : 'birch')) stamp(b.x, b.y, b.z, b.id, b.leaf);
+    }
   }
 
   /** Grass, flowers and shore reeds. Nothing is written into the water, so the sea stays swimmable. */
@@ -981,6 +1124,7 @@ export class IsleWorldGenerator extends WorldGenerator {
     };
     put(cave.spawner.x, cave.spawner.y, cave.spawner.z, B.SPAWNER, true);
     put(cave.chest.x, cave.chest.y, cave.chest.z, chestId(0, 0), true);
+    if (cave.spring) put(cave.spring.x, cave.spring.y, cave.spring.z, B.WATER, false);
     for (const ore of cave.ores) put(ore.x, ore.y, ore.z, ore.id, false);
   }
 
@@ -1146,7 +1290,9 @@ const seaWater = (id: number): boolean => id > 0 && FLUID_KIND[id] === FLUID_WAT
  * stay empty until the island is loaded again; a dry room that does not touch the sea is left alone.
  * Returns the chunk keys that changed.
  */
-export function floodIsleGaps(chunks: Map<string, Uint16Array>): string[] {
+export function floodIsleGaps(chunks: Map<string, Uint16Array>, seed?: number): string[] {
+  // A cave's spring is water that stays in its pool: it does not flood the dry room around it.
+  const isSea = (x: number, y: number, z: number, id: number): boolean => seaWater(id) && !(seed !== undefined && isleSpringAt(seed, x, y, z));
   const at = (x: number, y: number, z: number): number => {
     if (y < 1 || y > SEA_LEVEL) return B.STONE;
     const data = chunks.get(`${x >> 4},${z >> 4}`);
@@ -1175,12 +1321,12 @@ export function floodIsleGaps(chunks: Map<string, Uint16Array>): string[] {
         for (let y = 1; y <= SEA_LEVEL; y++) {
           if (data[blockIndex(lx, y, lz)] !== B.AIR) continue;
           if (
-            seaWater(at(x + 1, y, z)) ||
-            seaWater(at(x - 1, y, z)) ||
-            seaWater(at(x, y + 1, z)) ||
-            seaWater(at(x, y - 1, z)) ||
-            seaWater(at(x, y, z + 1)) ||
-            seaWater(at(x, y, z - 1))
+            isSea(x + 1, y, z, at(x + 1, y, z)) ||
+            isSea(x - 1, y, z, at(x - 1, y, z)) ||
+            isSea(x, y + 1, z, at(x, y + 1, z)) ||
+            isSea(x, y - 1, z, at(x, y - 1, z)) ||
+            isSea(x, y, z + 1, at(x, y, z + 1)) ||
+            isSea(x, y, z - 1, at(x, y, z - 1))
           ) {
             push(x, y, z);
           }

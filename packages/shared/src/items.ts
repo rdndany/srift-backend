@@ -248,12 +248,16 @@ export const I = {
   SALT_BOTTLE: 624,
   /** Clean water in a bottle: rain, or sea water that has been boiled. */
   FRESH_BOTTLE: 625,
+  /** The fruit of the island's palms: a little food and a good drink. */
+  COCONUT: 626,
 } as const;
 
 /** Seconds of air one oxygen item gives the diving helmet. */
 export const OXYGEN_SECONDS = 20;
 /** What a bottle of fresh water quenches, out of the 20 of the thirst bar. */
 export const FRESH_BOTTLE_THIRST = 8;
+/** What a coconut quenches. */
+export const COCONUT_THIRST = 4;
 
 /** The classes a skill book can be for (the same ids as `ClassId`, written out so that this file need not import classes). */
 type BookClass = 'warrior' | 'mage' | 'ranger';
@@ -837,6 +841,7 @@ add({ id: I.DIVER_HELM, name: 'diving_helmet', tile: tileIndex('diver_helm'), ma
 add({ id: I.OXYGEN, name: 'oxygen', tile: tileIndex('oxygen'), maxStack: 64, kind: 'Item' });
 add({ id: I.EMPTY_BOTTLE, name: 'empty_bottle', tile: tileIndex('empty_bottle'), maxStack: 16, kind: 'Item' });
 add({ id: I.SALT_BOTTLE, name: 'salt_water_bottle', tile: tileIndex('salt_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: 1, sickness: { chance: 0.8, seconds: 20 }, leaves: I.EMPTY_BOTTLE } });
+add({ id: I.COCONUT, name: 'coconut', tile: tileIndex('coconut'), food: { hunger: 2, saturation: 1.2, thirst: COCONUT_THIRST } });
 add({ id: I.FRESH_BOTTLE, name: 'fresh_water_bottle', tile: tileIndex('fresh_water_bottle'), maxStack: 16, food: { hunger: 0, saturation: 0, thirst: FRESH_BOTTLE_THIRST, leaves: I.EMPTY_BOTTLE } });
 add({ id: I.JEWEL_DAWN, name: 'jewel_of_dawn', tile: tileIndex('jewel_dawn'), maxStack: 64, kind: 'Jewel' });
 add({ id: I.JEWEL_RIFT, name: 'jewel_of_the_rift', tile: tileIndex('jewel_rift'), maxStack: 64, kind: 'Jewel' });
@@ -1091,8 +1096,11 @@ function baseDrop(block: BlockDef, rand: () => number): Drop | null {
       return rand() < 0.05 ? { id: B.SPRUCE_SAPLING, count: 1 } : null;
     case B.ACACIA_LEAVES:
       return rand() < 0.05 ? { id: B.ACACIA_SAPLING, count: 1 } : null;
-    case B.JUNGLE_LEAVES:
-      return rand() < 0.035 ? { id: B.JUNGLE_SAPLING, count: 1 } : null;
+    case B.JUNGLE_LEAVES: {
+      const r = rand();
+      if (r < 0.1) return { id: I.COCONUT, count: 1 };
+      return r < 0.135 ? { id: B.JUNGLE_SAPLING, count: 1 } : null;
+    }
     case B.CHERRY_LEAVES:
       return rand() < 0.05 ? { id: B.CHERRY_SAPLING, count: 1 } : null;
     case B.DARK_OAK_LEAVES: {

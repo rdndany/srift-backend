@@ -12,11 +12,11 @@ export type AchBoard = 'realm' | 'isle';
 /** The things that are counted. The isle stats are only used by the island board. */
 export type AchStat =
   | 'level' | 'kills' | 'elites' | 'bosses' | 'dungeons' | 'quests' | 'coins' | 'minutes'
-  | 'days' | 'moons' | 'crates' | 'maps' | 'ships' | 'tides' | 'drowned' | 'fish';
+  | 'days' | 'moons' | 'crates' | 'maps' | 'ships' | 'tides' | 'drowned' | 'fish' | 'drinks' | 'rain' | 'springs' | 'coconuts' | 'voyages';
 
 export type AchCategory =
   | 'level' | 'slayer' | 'boss' | 'dungeon' | 'quest' | 'wealth' | 'time'
-  | 'survive' | 'omen' | 'sea' | 'hunt' | 'living';
+  | 'survive' | 'omen' | 'sea' | 'hunt' | 'living' | 'castaway';
 
 /** How big the reward is meant to be, from a first step to a feat that few will do. */
 export type AchTier = 'bronze' | 'silver' | 'gold' | 'mythic';
@@ -66,6 +66,7 @@ export const ACH_CATEGORIES: Record<AchCategory, { name: string; blurb: string }
   sea: { name: 'The Sea', blurb: 'What the water brings to the sand.' },
   hunt: { name: 'The Drowned', blurb: 'What walks out of the water.' },
   living: { name: 'The Catch', blurb: 'Food from the sea around the island.' },
+  castaway: { name: 'Castaway', blurb: 'Learn to live on the island: water, rain, springs and palms.' },
 };
 
 const A = (id: string, name: string, category: AchCategory, stat: AchStat, goal: number, tier: AchTier, text: string, board: AchBoard = 'realm'): AchievementDef => ({ id, name, text, board, category, stat, goal, tier });
@@ -145,6 +146,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   A('isle-fish-1', 'A Bite', 'living', 'fish', 1, 'bronze', 'Catch a fish.', 'isle'),
   A('isle-fish-10', 'Fed by the Sea', 'living', 'fish', 10, 'silver', 'Catch 10 fish.', 'isle'),
   A('isle-fish-40', 'Old Salt', 'living', 'fish', 40, 'gold', 'Catch 40 fish.', 'isle'),
+
+  A('isle-drink-1', 'First Sip', 'castaway', 'drinks', 1, 'bronze', 'Drink a bottle of fresh water.', 'isle'),
+  A('isle-drink-20', 'Well Watered', 'castaway', 'drinks', 20, 'silver', 'Drink 20 bottles of fresh water.', 'isle'),
+  A('isle-rain-1', 'Rain Catcher', 'castaway', 'rain', 1, 'bronze', 'Fill a bottle in the rain.', 'isle'),
+  A('isle-rain-10', 'Storm Cellar', 'castaway', 'rain', 10, 'silver', 'Catch the rain in 10 bottles.', 'isle'),
+  A('isle-spring-1', 'The Hidden Spring', 'castaway', 'springs', 1, 'silver', 'Fill a bottle at the spring in a dry cave.', 'isle'),
+  A('isle-far-1', 'Land Ho', 'castaway', 'voyages', 1, 'silver', 'Sail to the second island.', 'isle'),
+  A('isle-coconut-1', 'Palm Fruit', 'castaway', 'coconuts', 1, 'bronze', 'Eat a coconut.', 'isle'),
+  A('isle-coconut-12', 'Coconut Diet', 'castaway', 'coconuts', 12, 'silver', 'Eat 12 coconuts.', 'isle'),
 ];
 
 /** The deeds of one board. The website and the token page use the realm list. The island log uses the isle list. */
@@ -157,7 +167,7 @@ export const ACHIEVEMENT_BY_ID: ReadonlyMap<string, AchievementDef> = new Map(AC
 /** The stats as a record (every one, from zero). */
 const ZERO = (): Record<AchStat, number> => ({
   level: 0, kills: 0, elites: 0, bosses: 0, dungeons: 0, quests: 0, coins: 0, minutes: 0,
-  days: 0, moons: 0, crates: 0, maps: 0, ships: 0, tides: 0, drowned: 0, fish: 0,
+  days: 0, moons: 0, crates: 0, maps: 0, ships: 0, tides: 0, drowned: 0, fish: 0, drinks: 0, rain: 0, springs: 0, coconuts: 0, voyages: 0,
 });
 const STATS = Object.keys(ZERO()) as AchStat[];
 
@@ -178,7 +188,7 @@ export interface AchievementView {
 /** Counts that cannot be believed from a save (a hostile one cannot hand itself every achievement by a huge number). */
 const STAT_CAP: Record<AchStat, number> = {
   level: 100, kills: 10_000_000, elites: 1_000_000, bosses: 1_000_000, dungeons: 1_000_000, quests: 10_000, coins: 2_000_000_000, minutes: 6_000_000,
-  days: 100_000, moons: 100_000, crates: 100_000, maps: 100_000, ships: 100_000, tides: 100_000, drowned: 10_000_000, fish: 10_000_000,
+  days: 100_000, moons: 100_000, crates: 100_000, maps: 100_000, ships: 100_000, tides: 100_000, drowned: 10_000_000, fish: 10_000_000, drinks: 10_000_000, rain: 10_000_000, springs: 10_000_000, coconuts: 10_000_000, voyages: 10,
 };
 
 /**

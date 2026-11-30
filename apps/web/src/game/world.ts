@@ -93,7 +93,7 @@ export class World implements WorldAccess {
     try {
       const saved = await this.store.loadChunks();
       if (this.kind === 'isle') {
-        const changed = [...new Set([...unstackIsleBlooms(saved), ...floodIsleGaps(saved), ...(thinSea ? thinIsleSea(this.seed, saved) : []), ...(raiseKelp ? raiseIsleKelp(this.seed, saved) : [])])];
+        const changed = [...new Set([...unstackIsleBlooms(saved), ...floodIsleGaps(saved, this.seed), ...(thinSea ? thinIsleSea(this.seed, saved) : []), ...(raiseKelp ? raiseIsleKelp(this.seed, saved) : [])])];
         if (changed.length > 0) {
           const batch: [number, number, Uint16Array][] = [];
           for (const key of changed) {

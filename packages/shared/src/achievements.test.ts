@@ -71,6 +71,9 @@ describe('achievements', () => {
     expect(isle.reach('days', 8).map((a) => a.id)).toEqual(['isle-day-2', 'isle-day-5', 'isle-day-8']);
     expect(realm.reach('days', 32)).toEqual([]);
     expect(isle.add('drowned').map((a) => a.id)).toEqual(['isle-drown-1']);
+    expect(isle.add('drinks').map((a) => a.id)).toEqual(['isle-drink-1']);
+    expect(isle.add('springs').map((a) => a.id)).toEqual(['isle-spring-1']);
+    expect(realm.add('coconuts')).toEqual([]);
     expect(isle.rewardTotal).toBe(0);
 
     const kept = new AchievementBook();

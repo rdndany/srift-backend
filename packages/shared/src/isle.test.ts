@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { B, BB, BUBBLE_BLOOM, CHUNK_SIZE, CHUNK_VOLUME, CORAL_FAN_RED, CORAL_FAN_YELLOW, GameSession, HeadlessWorld, IS_SOLID, Realm, SEA_LEVEL, WorldGenerator, blockIndex, isChest, isWorldKind, makeGenerator, mulberry32, waterColor, type InputFrame } from './index';
-import { IS_LIQUID } from './blocks';
+import { BLOCKS, IS_LIQUID } from './blocks';
 import { MobManager } from './mobs';
-import { I } from './items';
+import { I, blockDrop, getItem } from './items';
 import { LOOT_TABLES, rollChest } from './loot';
-import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_WRECK, floodIsleGaps, isleBlackMoon, isleCaveChest, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
+import { rollCatch } from './fishing';
+import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
 
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
 
@@ -249,6 +250,8 @@ describe('the isle world', () => {
               if (touch(x, y, z) !== B.AIR) continue;
               air++;
               for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
+                // The spring is the one water in a dry cave: a pool sunk in the floor, held by stone.
+                if (cave.spring && cave.spring.x === x + dx && cave.spring.y === y + dy && cave.spring.z === z + dz) continue;
                 expect(IS_LIQUID[touch(x + dx, y + dy, z + dz)] ?? 0).not.toBe(1);
               }
             }
@@ -256,7 +259,7 @@ describe('the isle world', () => {
         }
       }
       expect(air).toBeGreaterThan(10);
-      floodIsleGaps(chunks);
+      floodIsleGaps(chunks, 3);
       let still = 0;
       for (const l of cave.lobes) {
         const x0 = Math.floor(l.x - l.rx);
@@ -667,5 +670,97 @@ describe('the isle chests', () => {
     }
     expect(stacks / chests).toBeGreaterThanOrEqual(6);
     for (const id of useful) expect(seen.has(id), String(id)).toBe(true);
+  });
+});
+
+describe('the isle water and palms', () => {
+  it('stands coconut palms at the shore, whose leaves can drop coconuts', () => {
+    const gen = makeGenerator(3, 'isle') as IsleWorldGenerator;
+    for (const [x, z] of ISLE_PALMS) {
+      expect(at(gen, x, SEA_LEVEL, z)).toBe(B.SAND);
+      expect(at(gen, x, SEA_LEVEL + 1, z)).toBe(B.JUNGLE_LOG);
+    }
+    const blocks = palmBlocks(0, 10, 0, 6, [1, 0]);
+    expect(blocks.some((b) => b.id === B.JUNGLE_LEAVES)).toBe(true);
+    let coconuts = 0;
+    const rand = mulberry32(5);
+    for (let i = 0; i < 400; i++) if (blockDrop(BLOCKS[B.JUNGLE_LEAVES]!, null, rand)?.id === I.COCONUT) coconuts++;
+    expect(coconuts).toBeGreaterThan(10);
+    expect(getItem(I.COCONUT).food?.thirst).toBeGreaterThan(0);
+  });
+
+  it('sinks a spring of fresh water in the floor of some dry caves', () => {
+    const gen = makeGenerator(3, 'isle') as IsleWorldGenerator;
+    let springs = 0;
+    for (let gz = -8; gz <= 8; gz++) {
+      for (let gx = -8; gx <= 8; gx++) {
+        const cave = isleDryCave(3, gx, gz);
+        if (!cave?.spring) continue;
+        springs++;
+        if (springs > 3) continue;
+        expect(at(gen, cave.spring.x, cave.spring.y, cave.spring.z)).toBe(B.WATER);
+        expect(at(gen, cave.spring.x, cave.spring.y + 1, cave.spring.z)).toBe(B.AIR);
+        expect(gen.freshWaterAt(cave.spring.x, cave.spring.y, cave.spring.z)).toBe(true);
+        expect(gen.freshWaterAt(cave.spring.x + 40, cave.spring.y, cave.spring.z)).toBe(false);
+      }
+    }
+    expect(springs).toBeGreaterThan(3);
+  });
+});
+
+describe('fishing off the isle', () => {
+  it('brings up bottles and castaway supplies the open sea does not', () => {
+    const seen = new Set<number>();
+    const rand = mulberry32(9);
+    for (let i = 0; i < 4000; i++) seen.add(rollCatch(rand, 2, true, true).stack.id);
+    expect(seen.has(I.EMPTY_BOTTLE)).toBe(true);
+    expect(seen.has(I.FRESH_BOTTLE)).toBe(true);
+    expect(seen.has(I.OXYGEN)).toBe(true);
+    const plain = new Set<number>();
+    const r2 = mulberry32(9);
+    for (let i = 0; i < 4000; i++) plain.add(rollCatch(r2, 2, true).stack.id);
+    expect(plain.has(I.EMPTY_BOTTLE)).toBe(false);
+    expect(plain.has(I.FRESH_BOTTLE)).toBe(false);
+  });
+});
+
+describe('the far island', () => {
+  it('rises out of the sea a boat ride away, with two chests of castaway loot and palms on its shore', () => {
+    const gen = makeGenerator(3, 'isle') as IsleWorldGenerator;
+    expect(Math.hypot(ISLE_FAR.x, ISLE_FAR.z)).toBeGreaterThan(80);
+    // Deep sea between, then a hill of grass above the water.
+    expect(at(gen, 40, SEA_LEVEL, 25)).toBe(B.WATER);
+    expect(at(gen, ISLE_FAR.x, ISLE_FAR_TOP, ISLE_FAR.z)).toBe(B.GRASS);
+    for (const c of ISLE_FAR_CHESTS) {
+      const y = c.x === ISLE_FAR.x ? ISLE_FAR_TOP + 1 : SEA_LEVEL + 2;
+      expect(isChest(at(gen, c.x, y, c.z))).toBe(true);
+      expect(gen.lootAt(c.x, y, c.z)).toBe('isle');
+    }
+    // The land is above the water out to the shore, and logs of palms stand somewhere on it.
+    let land = 0;
+    let logs = 0;
+    const cache = new Map<string, Uint16Array>();
+    const near = (x: number, y: number, z: number): number => {
+      const key = `${x >> 4},${z >> 4}`;
+      let data = cache.get(key);
+      if (!data) cache.set(key, (data = gen.generateChunk(x >> 4, z >> 4)));
+      return data[blockIndex(x & 15, y, z & 15)]!;
+    };
+    for (let z = ISLE_FAR.z - 16; z <= ISLE_FAR.z + 16; z++) {
+      for (let x = ISLE_FAR.x - 16; x <= ISLE_FAR.x + 16; x++) {
+        if (near(x, SEA_LEVEL, z) !== B.WATER && near(x, SEA_LEVEL, z) !== B.AIR) land++;
+        if (near(x, SEA_LEVEL + 2, z) === B.JUNGLE_LOG) logs++;
+      }
+    }
+    expect(land).toBeGreaterThan(200);
+    expect(logs).toBeGreaterThan(3);
+  });
+
+  it('keeps the wreck and the buried chest off it', () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const m = isleMarks(seed);
+      expect(Math.hypot(m.wreck.x - ISLE_FAR.x, m.wreck.z - ISLE_FAR.z)).toBeGreaterThanOrEqual(40);
+      expect(Math.hypot(m.hoard.x - ISLE_FAR.x, m.hoard.z - ISLE_FAR.z)).toBeGreaterThanOrEqual(40);
+    }
   });
 });

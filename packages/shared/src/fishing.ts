@@ -431,6 +431,19 @@ const TREASURE: readonly Junk[] = [
   (r) => makeStack(I.EMERALD, 2 + Math.floor(r() * 3)),
 ];
 
+/** What the sea of the Isle gives besides: a washed-up bottle among the junk, and what a castaway can use among the treasure. */
+const ISLE_JUNK: readonly [Junk, number][] = [
+  [() => makeStack(I.EMPTY_BOTTLE, 1), 14],
+  [() => makeStack(B.GLASS, 2), 4],
+];
+const ISLE_TREASURE: readonly Junk[] = [
+  (r) => makeStack(I.FRESH_BOTTLE, 2 + Math.floor(r() * 2)),
+  (r) => makeStack(I.OXYGEN, 2 + Math.floor(r() * 3)),
+  (r) => makeStack(I.COCONUT, 2 + Math.floor(r() * 3)),
+  () => makeStack(I.DIVER_HELM, 1),
+  (r) => makeStack(I.GOLD_INGOT, 1 + Math.floor(r() * 3)),
+];
+
 function pick<T>(list: readonly [T, number][], rand: () => number): T {
   let total = 0;
   for (const [, w] of list) total += w;
@@ -450,11 +463,14 @@ export function catchChances(luck: number, open: boolean): { fish: number; junk:
 }
 
 /** What a bite brings up. */
-export function rollCatch(rand: () => number, luck = 0, open = false): Catch {
+export function rollCatch(rand: () => number, luck = 0, open = false, isle = false): Catch {
   const c = catchChances(luck, open);
   const r = rand();
-  if (r < c.treasure) return { kind: 'treasure', stack: TREASURE[Math.floor(rand() * TREASURE.length)](rand) };
-  if (r < c.treasure + c.junk) return { kind: 'junk', stack: pick(JUNK, rand)(rand) };
+  if (r < c.treasure) {
+    const list = isle ? [...TREASURE, ...ISLE_TREASURE, ...ISLE_TREASURE] : TREASURE;
+    return { kind: 'treasure', stack: list[Math.floor(rand() * list.length)](rand) };
+  }
+  if (r < c.treasure + c.junk) return { kind: 'junk', stack: pick(isle ? [...JUNK, ...ISLE_JUNK] : JUNK, rand)(rand) };
   return { kind: 'fish', stack: makeStack(pick(FISH, rand), 1) };
 }
 

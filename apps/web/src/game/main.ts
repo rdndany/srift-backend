@@ -2160,7 +2160,10 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
       const bites = Math.floor(eatClock * CHEWS_PER_SECOND);
       if (bites > eatBites) {
         eatBites = bites;
-        audio.munch();
+        // A bottle of water is swallowed, not chewed: a gulp every other beat, with drops of water, not crumbs.
+        const drinking = heldNow.id === I.FRESH_BOTTLE || heldNow.id === I.SALT_BOTTLE;
+        if (!drinking) audio.munch();
+        else if (bites % 2 === 0) audio.gulp();
         let mx: number;
         let my: number;
         let mz: number;
@@ -2176,7 +2179,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
           my = selfView.group.position.y + 1.45;
           mz = selfView.group.position.z + eatDir.z * 0.28;
         }
-        eatFx.burst(mx, my, mz, eatDir.x * 0.4, eatDir.z * 0.4, hand.crumbColors(heldNow.id), 4);
+        eatFx.burst(mx, my, mz, eatDir.x * 0.4, eatDir.z * 0.4, drinking ? (heldNow.id === I.SALT_BOTTLE ? [0x3f7fb8, 0x5aa0d6, 0xbfe0f4] : [0x6fb4ee, 0x9fd0f5, 0xe8f6ff]) : hand.crumbColors(heldNow.id), drinking ? 2 : 4);
       }
     } else {
       eatClock = 0;

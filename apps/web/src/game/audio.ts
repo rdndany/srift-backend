@@ -387,6 +387,18 @@ export class GameAudio {
     for (let i = 0; i < 3; i++) setTimeout(() => this.blip(900 + Math.random() * 500, 1.2, 0.07, 0.5, 'bandpass'), i * 110);
   }
 
+  /** The last swallow of a bottle: a low gulp, then a small breath out. */
+  drink(): void {
+    this.gulp();
+    setTimeout(() => this.blip(1800 + Math.random() * 300, 0.7, 0.16, 0.12, 'bandpass', 0.5), 160);
+  }
+
+  /** One mouthful from a bottle: water pushed down a throat, a soft low blip with a little wet hiss. */
+  gulp(): void {
+    this.blip(140 + Math.random() * 40, 0.55, 0.11, 0.5, 'lowpass');
+    setTimeout(() => this.blip(520 + Math.random() * 120, 1.5, 0.05, 0.22, 'bandpass', 0.8), 45);
+  }
+
   /** One bite of a meal: a short dry crunch. */
   munch(): void {
     this.blip(260 + Math.random() * 140, 1.4, 0.05, 0.45, 'bandpass');

@@ -1994,6 +1994,29 @@ function waterBottleGrid(fill: number, water: RGB | null): Cell[] {
   return outline(g);
 }
 
+/** A brown hairy nut with the three dark eyes of a coconut. */
+function coconutGrid(): Cell[] {
+  const g = blank();
+  fillShape(
+    g,
+    (x, y) => {
+      const dx = (x - 7.5) / 5.6;
+      const dy = (y - 8.5) / 5.6;
+      return dx * dx + dy * dy <= 1;
+    },
+    (x, y) => {
+      const dx = x - 7.5;
+      const dy = y - 8.5;
+      // The eyes, near the top.
+      if ((x === 6 && y === 6) || (x === 9 && y === 6) || ((x === 7 || x === 8) && y === 8)) return [40, 24, 14];
+      const hair = hashPx(x, y) * 26 - 13;
+      if (dx + dy < -3.6) return shade([150, 104, 62], hair + 14);
+      return shade([104, 66, 36], hair - (dx + dy > 3 ? 18 : 0));
+    },
+  );
+  return outline(g);
+}
+
 /** A round pad seen from above, with a notch cut out of it. */
 function lilyPadGrid(): Cell[] {
   const g = blank();
@@ -3628,6 +3651,7 @@ const BUILDERS: Record<string, () => Cell[]> = {
   empty_bottle: () => waterBottleGrid(0, null),
   salt_water_bottle: () => waterBottleGrid(0.8, [92, 150, 130]),
   fresh_water_bottle: () => waterBottleGrid(0.8, [64, 150, 240]),
+  coconut: coconutGrid,
   pink_petals: petalsGrid,
   cave_vines: () => caveVinesGrid(false),
   cave_vines_berries: () => caveVinesGrid(true),

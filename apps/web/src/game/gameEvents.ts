@@ -113,7 +113,8 @@ export function makeEventHandler(parts: EventParts): (events: SessionEvent[]) =>
           audio.fire(e.kind, e.vol);
           break;
         case 'eat':
-          audio.eat();
+          if (e.drink) audio.drink();
+          else audio.eat();
           break;
         case 'pop':
           audio.pop();
