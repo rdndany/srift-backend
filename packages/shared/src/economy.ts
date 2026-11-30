@@ -249,6 +249,45 @@ export const SHOPS: readonly ShopDef[] = [
       ...skillBookStock('mage'),
     ],
   },
+  // The boat trader of the Isle: water, food, seeds, tools and a way to the far shore, for the few coins the island pays.
+  {
+    npc: 'marlo',
+    line: 'Fresh water in a bottle, bread, seeds for a patch of ground, and a rod if you have none. I take fish, coconuts, glass and whatever the sea gives up. I am gone by dusk, and back in a few days.',
+    stock: [
+      ware(I.FRESH_BOTTLE, 1, 30),
+      ware(I.EMPTY_BOTTLE, 2, 12),
+      ware(I.BREAD, 4, 24),
+      ware(I.COOKED_MEAT, 4, 40),
+      ware(I.APPLE, 4, 20),
+      ware(I.COCONUT, 2, 16),
+      ware(I.CARROT, 4, 16),
+      ware(I.POTATO, 4, 14),
+      ware(I.WHEAT_SEEDS, 8, 12),
+      ware(I.MELON_SEEDS, 4, 16),
+      ware(I.PUMPKIN_SEEDS, 4, 16),
+      ware(B.SAPLING, 2, 16),
+      ware(B.JUNGLE_SAPLING, 2, 20),
+      ware(B.TORCH, 8, 16),
+      ware(B.GLASS, 4, 16),
+      ware(I.BUCKET, 1, 40),
+      ware(I.FISHING_ROD, 1, 44),
+      ware(I.SHEARS, 1, 36),
+      ware(I.FLINT_AND_STEEL, 1, 50),
+      ware(I.BED, 1, 70),
+      ware(I.BOAT, 1, 90),
+      ware(I.COMPASS, 1, 80),
+      ware(I.MAP, 1, 60),
+      ware(I.OXYGEN, 4, 40),
+      ware(I.DIVER_HELM, 1, 200),
+      ware(I.BOW, 1, 90),
+      ware(I.ARROW, 16, 32),
+      tool('pickaxe', 'stone', 40),
+      tool('axe', 'stone', 36),
+      tool('sword', 'stone', 45),
+      tool('pickaxe', 'iron', 190),
+      tool('axe', 'iron', 170),
+    ],
+  },
 ];
 export const shopOf = (npc: string): ShopDef | null => SHOPS.find((s) => s.npc === npc) ?? null;
 
@@ -313,6 +352,15 @@ const SELL: Record<number, number> = {
   [I.JEWEL_BLOOM]: 225,
   [B.LOG]: 2,
   [B.PLANKS]: 1,
+  // What a castaway has to sell the boat trader (see `SHOPS`: marlo).
+  [I.COCONUT]: 3,
+  [I.EGG]: 1,
+  [I.FRIED_EGG]: 4,
+  [I.EMPTY_BOTTLE]: 4,
+  [I.FRESH_BOTTLE]: 6,
+  [I.SALT_BOTTLE]: 2,
+  [I.OXYGEN]: 8,
+  [B.GLASS]: 2,
 };
 
 /** The coins a stack sells for each: found gear by its rarity and level; renamed or enchanted things are not bought. */

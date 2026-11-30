@@ -302,7 +302,7 @@ function RealmAbout() {
       <summary>Embers of the Hollow King &middot; preview</summary>
       <div id="adventure-about">
         <p>
-          You wake with nothing in a cave under the small village of Ashbrook. Climb out, meet {NPCS.filter((n) => !n.dungeon).length} villagers, take up {QUESTS.length} quests that teach you the whole game, walk the road to the city of Dawnwatch, follow it on through five outposts and a castle in the World Beyond, and clear the Hollow Cellar together.
+          You wake with nothing in a cave under the small village of Ashbrook. Climb out, meet {NPCS.filter((n) => !n.dungeon && !n.isle).length} villagers, take up {QUESTS.length} quests that teach you the whole game, walk the road to the city of Dawnwatch, follow it on through five outposts and a castle in the World Beyond, and clear the Hollow Cellar together.
         </p>
         <ul>
           <li>Quest givers, a quest log (L) and a tracker</li>

@@ -756,9 +756,11 @@ export class Realm {
       const have = this.npcMobs.get(key);
       let nearest = Infinity;
       for (const p of players) nearest = Math.min(nearest, Math.hypot(p.x - st.x, p.z - st.z));
+      // The boat trader of an isle is only ashore on some days, and not at night.
+      const away = !!st.npc.isle && !this.isle?.traderHere(this.time);
       if (have) {
         const gone = have.dead || !this.mobs.mobs.includes(have);
-        if (gone || nearest > FOLK_LEAVE) {
+        if (gone || away || nearest > FOLK_LEAVE) {
           this.npcMobs.delete(key);
           const i = this.mobs.mobs.indexOf(have);
           if (i >= 0) this.mobs.mobs.splice(i, 1);
@@ -767,7 +769,7 @@ export class Realm {
         }
         continue;
       }
-      if (nearest > FOLK_NEAR) continue;
+      if (away || nearest > FOLK_NEAR) continue;
       // Wait for the ground: a chunk that has not arrived yet reads as air.
       const x = Math.floor(st.x);
       const y = Math.floor(st.y);

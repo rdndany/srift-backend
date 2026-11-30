@@ -5,7 +5,8 @@ import { MobManager } from './mobs';
 import { I, blockDrop, getItem } from './items';
 import { LOOT_TABLES, rollChest } from './loot';
 import { rollCatch } from './fishing';
-import { IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_HINT_DAY, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
+import { NPCS, shopOf, sellPrice } from './index';
+import { ISLE_TRADER, isleTraderHere, IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_HINT_DAY, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
 
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
 
@@ -341,7 +342,8 @@ describe('isle days and events', () => {
     expect(flock.every((k) => mobs.some((m) => m.kind === k))).toBe(true);
     expect(mobs.filter((m) => flock.includes(m.kind as (typeof flock)[number]))).toHaveLength(2);
     expect(mobs.some((m) => m.kind === 'cod')).toBe(true);
-    expect(isChest(world.getBlock(ISLE_BEACH[1]![0], SEA_LEVEL + 1, ISLE_BEACH[1]![1]))).toBe(true);
+    // (The crate goes on the first beach cell from the day's turn, skipping the one the boat trader stands on.)
+    expect(isChest(world.getBlock(ISLE_BEACH[2]![0], SEA_LEVEL + 1, ISLE_BEACH[2]![1]))).toBe(true);
     expect(said[0]).toContain('crate');
     director.onClock(0.01);
     expect(director.day).toBe(1);
@@ -802,5 +804,118 @@ describe('the far island', () => {
       expect(Math.hypot(m.wreck.x - ISLE_FAR.x, m.wreck.z - ISLE_FAR.z)).toBeGreaterThanOrEqual(40);
       expect(Math.hypot(m.hoard.x - ISLE_FAR.x, m.hoard.z - ISLE_FAR.z)).toBeGreaterThanOrEqual(40);
     }
+  });
+});
+
+describe('the boat trader', () => {
+  const marlo = NPCS.findIndex((n) => n.id === 'marlo');
+  const session = () => {
+    const gen = makeGenerator(4, 'isle');
+    const world = new HeadlessWorld(gen);
+    const s = new GameSession({ seed: 4, world, generator: gen, naturalSpawning: false, rand: mulberry32(1) });
+    s.finishLoading();
+    return s;
+  };
+  const ashore = (s: GameSession) => s.mobs.mobs.find((m) => m.kind === 'npc' && m.variant === marlo);
+  const wait = (s: GameSession, ticks = 45) => {
+    for (let i = 0; i < ticks; i++) s.tick(idle());
+  };
+
+  it('is a person of the isle, who keeps a shop and no quests, standing on the pinned west beach', () => {
+    expect(marlo).toBeGreaterThanOrEqual(0);
+    const npc = NPCS[marlo];
+    expect(npc.isle).toBe(true);
+    expect(Math.floor(npc.x)).toBe(ISLE_TRADER.x);
+    expect(Math.floor(npc.z)).toBe(ISLE_TRADER.z);
+    expect(ISLE_BEACH.some(([x, z]) => x === ISLE_TRADER.x && z === ISLE_TRADER.z)).toBe(true);
+    expect(shopOf('marlo')!.stock.some((w) => w.id === I.FRESH_BOTTLE)).toBe(true);
+    expect(shopOf('marlo')!.stock.some((w) => w.id === I.BOAT)).toBe(true);
+  });
+
+  it('beaches a boat on day 2, 5, 8 in the daytime, and on no other day', () => {
+    expect(isleTraderHere(2, 0.3)).toBe(true);
+    expect(isleTraderHere(5, 0.4)).toBe(true);
+    expect(isleTraderHere(8, 0.25)).toBe(true);
+    for (const day of [1, 3, 4, 6, 7]) expect(isleTraderHere(day, 0.3)).toBe(false);
+    expect(isleTraderHere(2, 0.1)).toBe(false);
+    expect(isleTraderHere(2, 0.6)).toBe(false);
+    expect(isleTraderHere(2, 0.95)).toBe(false);
+  });
+
+  it('tells the player when he arrives, once, and not on a quiet day', () => {
+    const said: string[] = [];
+    const sim = { seed: 1, rand: () => 0.5, getBlock: () => B.AIR, setBlock: () => true, spawn: () => undefined, count: () => 1, clearDrowned: () => undefined, trim: () => undefined, say: (t: string) => void said.push(t), noteChest: () => undefined, forgetChest: () => undefined, chestRolled: () => false, discardChest: () => undefined, hasFish: () => false } satisfies IsleSim;
+    const d = new IsleDirector(sim);
+    d.adopt(2);
+    d.onClock(0.1);
+    said.length = 0;
+    d.onClock(0.3);
+    d.onClock(0.31);
+    expect(said.filter((t) => t.includes('trader')).length).toBe(1);
+    expect(d.traderHere(0.31)).toBe(true);
+    d.onClock(0.6);
+    expect(d.traderHere(0.6)).toBe(false);
+    const q = new IsleDirector(sim);
+    q.adopt(3);
+    q.onClock(0.1);
+    said.length = 0;
+    q.onClock(0.3);
+    expect(said.some((t) => t.includes('A trader'))).toBe(false);
+  });
+
+  it('stands on the sand on his days, and is gone at night and on the others', () => {
+    const s = session();
+    s.realm.isle!.adopt(2);
+    s.realm.time = 0.3;
+    wait(s);
+    const m = ashore(s);
+    expect(m).toBeTruthy();
+    expect(Math.floor(m!.body.x)).toBe(ISLE_TRADER.x);
+    expect(m!.body.y).toBeGreaterThanOrEqual(SEA_LEVEL + 1 - 0.01);
+    s.realm.time = 0.6;
+    wait(s);
+    expect(ashore(s)).toBeUndefined();
+    s.realm.isle!.adopt(3);
+    s.realm.time = 0.3;
+    wait(s);
+    expect(ashore(s)).toBeUndefined();
+  });
+
+  it('sells to a castaway for Auren, and buys fish and bottles back', () => {
+    const s = session();
+    s.realm.isle!.adopt(2);
+    s.realm.time = 0.3;
+    wait(s);
+    const m = ashore(s)!;
+    s.teleport(-5.5, SEA_LEVEL + 1, 0.5, 0, 0);
+    wait(s, 5);
+    expect(s.talkNpc(m)).toBe(true);
+    s.addCoins(100);
+    const stock = shopOf('marlo')!.stock;
+    const i = stock.findIndex((w) => w.id === I.FRESH_BOTTLE);
+    s.apply({ t: 'shop', a: 'buy', i, n: 2 });
+    expect(s.inventory.countOf(I.FRESH_BOTTLE)).toBe(2);
+    expect(s.coins).toBe(100 - 2 * stock[i].price);
+    s.giveItem(I.COOKED_COD, 3);
+    const slot = [...Array(36).keys()].find((k) => s.inventory.get(k)?.id === I.COOKED_COD)!;
+    const before = s.coins;
+    s.apply({ t: 'shop', a: 'sell', i: slot, n: 3 });
+    expect(s.coins).toBe(before + 3 * sellPrice(I.COOKED_COD));
+    expect(sellPrice(I.COCONUT)).toBeGreaterThan(0);
+    expect(sellPrice(I.EMPTY_BOTTLE)).toBeGreaterThan(0);
+  });
+
+  it('ends the talk when the player walks away', () => {
+    const s = session();
+    s.realm.isle!.adopt(2);
+    s.realm.time = 0.3;
+    wait(s);
+    s.teleport(-5.5, SEA_LEVEL + 1, 0.5, 0, 0);
+    wait(s, 5);
+    expect(s.talkNpc(ashore(s)!)).toBe(true);
+    expect(s.screen).toBe('dialog');
+    s.teleport(10.5, SEA_LEVEL + 1, 0.5, 0, 0);
+    wait(s, 5);
+    expect(s.screen).toBe('none');
   });
 });

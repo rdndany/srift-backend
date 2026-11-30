@@ -103,9 +103,10 @@ describe('the shops', () => {
   });
 
   it('are specialised, as in World of Warcraft: one keeper per trade, and no ware is sold by two of them', () => {
-    expect(SHOPS.map((s) => s.npc).sort()).toEqual(['fenna', 'garrick', 'hilda', 'lysa', 'tobin']);
+    // (The boat trader of the Isle is not one of the village's: he sells a little of everything.)
+    expect(SHOPS.filter((s) => !npcById(s.npc)!.isle).map((s) => s.npc).sort()).toEqual(['fenna', 'garrick', 'hilda', 'lysa', 'tobin']);
     const seen = new Map<number, string>();
-    for (const shop of SHOPS) {
+    for (const shop of SHOPS.filter((s) => !npcById(s.npc)!.isle)) {
       for (const w of shop.stock) {
         expect(seen.get(w.id) ?? shop.npc, `item ${w.id} sold by ${seen.get(w.id)} and ${shop.npc}`).toBe(shop.npc);
         seen.set(w.id, shop.npc);

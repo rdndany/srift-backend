@@ -121,7 +121,7 @@ describe('an Adventure room', () => {
     p.quests!.done.add(FIRST_QUEST);
     ticks(room, 30);
     const npcs = c.snap.mobs.filter((m) => m.kind === 'npc');
-    expect(npcs.map((m) => m.variant).sort((a, b) => a - b)).toEqual(NPCS.flatMap((n, i) => (n.dungeon || n.place ? [] : [i])));
+    expect(npcs.map((m) => m.variant).sort((a, b) => a - b)).toEqual(NPCS.flatMap((n, i) => (n.dungeon || n.place || n.isle ? [] : [i])));
 
     const edda = NPCS.find((n) => n.id === 'edda')!;
     p.teleport(edda.x, generator.startY + 1, edda.z + 2, 0, 0);

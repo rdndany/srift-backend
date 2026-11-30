@@ -97,6 +97,8 @@ export interface NpcDef {
   dungeon?: boolean;
   /** Stands in an outpost of the story (see `OUTPOSTS`) and not in Dawnwatch: x and z are then measured from the outpost's middle. */
   place?: string;
+  /** Lives on the Isle (island survival) and nowhere else: the Adventure world does not put them anywhere. They keep no quests; they only trade. */
+  isle?: boolean;
   /** Keeps a stash: talking to them opens the wallet's Stash (see stash.ts). Every village and town has one such person. */
   stash?: boolean;
   /** What they say when you have no quest business with them. */
@@ -525,6 +527,18 @@ const BASE_NPCS: readonly NpcDef[] = [
     yaw: 0,
     greeting: 'The keep has stores for a three-year siege. There is room in them for a spare blade.',
     look: { robe: [86, 88, 98], trim: [196, 196, 208], hair: [150, 150, 150], hat: 'helm', beard: true },
+  },
+  // The trader who beaches a boat on the Isle some days (see `isleTraderHere` and `SHOPS`). He stands on the west beach, facing the island.
+  {
+    id: 'marlo',
+    isle: true,
+    name: 'Marlo',
+    title: 'Boat Trader',
+    x: -7.5,
+    z: 0.5,
+    yaw: -Math.PI / 2,
+    greeting: 'Salt, sun and a long way from anywhere. I sail round the islands with whatever a castaway is short of. Coin for goods, goods for coin.',
+    look: { robe: [38, 96, 120], trim: [226, 190, 96], hair: [120, 84, 52], hat: 'wide', beard: true },
   },
 ];
 

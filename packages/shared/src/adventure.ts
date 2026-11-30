@@ -339,7 +339,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
 
   override npcStations(): readonly NpcStation[] {
     const made = NPCS.flatMap((npc, index): NpcStation[] => {
-      if (npc.dungeon) return [];
+      if (npc.dungeon || npc.isle) return [];
       // The people of the outposts stand on the ground of their own place (their x and z are already the world's).
       if (npc.place) return [{ npc, index, x: npc.x, y: (npc.cellar ? this.undercroftY : (this.outpostY.get(npc.place) ?? this.hubY)) + 1, z: npc.z }];
       return [{ npc, index, x: npc.x, y: (npc.cellar ? this.undercroftY : this.hubY) + 1, z: npc.z }];
@@ -913,7 +913,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     const reserve = (x: number, z: number, r: number): void => {
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) taken.add(key(Math.round(x) + dx, Math.round(z) + dz));
     };
-    for (const npc of NPCS) if (!npc.cellar && !npc.place && !npc.dungeon) reserve(Math.floor(npc.x), Math.floor(npc.z), 2);
+    for (const npc of NPCS) if (!npc.cellar && !npc.place && !npc.dungeon && !npc.isle) reserve(Math.floor(npc.x), Math.floor(npc.z), 2);
     for (const d of DUMMY_SPOTS) reserve(Math.floor(d.x), Math.floor(d.z), 2);
     // The Landing is the spawn: keep its surroundings plain.
     for (let z = SPAWN_Z0 - 2; z < SPAWN_Z0 + SPAWN_SIZE + 2; z++) for (let x = SPAWN_X0 - 2; x < SPAWN_X0 + SPAWN_SIZE + 2; x++) taken.add(key(x, z));

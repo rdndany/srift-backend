@@ -278,7 +278,7 @@ describe('the adventure world', () => {
   it('stands each quest giver on open ground, with room for their head', () => {
     const stations = gen.npcStations();
     // The village's people stand once; a dungeon's person stands in every copy of it, each in its own place.
-    expect(stations.length).toBe(NPCS.filter((n) => !n.dungeon).length + NPCS.filter((n) => n.dungeon).length * INSTANCE_SLOTS);
+    expect(stations.length).toBe(NPCS.filter((n) => !n.dungeon && !n.isle).length + NPCS.filter((n) => n.dungeon).length * INSTANCE_SLOTS);
     const keys = stations.map((st) => st.key ?? st.index);
     expect(new Set(keys).size).toBe(keys.length);
     for (const st of stations.filter((s) => s.npc.dungeon)) expect(gen.instanceAt(st.x, st.z)).toBe(Math.round((st.z - NPCS[st.index].z) / INSTANCE_STRIDE));    for (const st of stations) {

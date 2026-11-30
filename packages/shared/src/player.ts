@@ -5597,6 +5597,7 @@ export class Player implements EffectOwner {
     const v = this.tradingWith;
     if (v && (v.dead || Math.hypot(v.body.x - this.body.x, v.body.z - this.body.z) > 6 || Math.abs(v.body.y - this.body.y) > 4)) this.closeMenu();
     if (this.quests) this.updateQuests(dt);
+    else if (this.dialogNpc) this.walkAwayFromNpc();
     this.updateAch(dt);
     this.updatePins(dt);
   }
@@ -5665,6 +5666,12 @@ export class Player implements EffectOwner {
     else if (kind === 'furnace') this.questEvent({ t: 'smelt', item: stack.id, count: stack.count });
   }
 
+  /** A world with no quests still has people to talk to (the boat trader of the Isle): walking off ends the talk. */
+  private walkAwayFromNpc(): void {
+    const npc = this.dialogNpc ? npcById(this.dialogNpc) : null;
+    if (!npc || Math.hypot(npc.x - this.body.x, npc.z - this.body.z) > DIALOG_RANGE) this.closeDialog();
+  }
+
   /** The things that are not a single action: where the player stands, what they carry, and who they are talking to. */
   private updateQuests(dt: number): void {
     const log = this.quests!;
@@ -5699,7 +5706,7 @@ export class Player implements EffectOwner {
   /** Right-click on a quest giver: the dialog opens (the client draws it from the log and the NPC's lines). */
   talkNpc(mob: Mob): boolean {
     const npc = NPCS[mob.variant];
-    if (!this.quests || !npc || mob.dead || this.screen !== 'none' || this.spectating) return false;
+    if (!npc || (!this.quests && !npc.isle) || mob.dead || this.screen !== 'none' || this.spectating) return false;
     this.dialogNpc = npc.id;
     this.screen = 'dialog';
     this.lowerShield();

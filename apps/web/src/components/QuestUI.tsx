@@ -513,7 +513,7 @@ function QuestLogPanel() {
   );
 }
 
-/** Adventure adds the quests. The island adds its own achievement log. A rift is told of in any world. */
+/** Adventure adds the quests. The island adds its own achievement log and the boat trader's window. A rift is told of in any world. */
 export function QuestUI() {
   const adventure = useUi((s) => s.adventure);
   const isle = useUi((s) => s.achBoard === 'isle');
@@ -523,6 +523,8 @@ export function QuestUI() {
       <>
         {rift ? <QuestTracker /> : null}
         {isle ? <QuestLogPanel /> : null}
+        {/* The boat trader of the island: he has no quests, only a counter. */}
+        {isle ? <DialogPanel /> : null}
       </>
     );
   }

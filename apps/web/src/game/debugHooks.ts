@@ -570,6 +570,11 @@ export function installDebugHooks(parts: DebugParts): void {
     setThirst(n: number) {
       L().vitals.thirst = n;
     },
+    /** Isle only: jump ahead to a day (the day never goes back). The boat trader comes on days 2, 5, 8... */
+    setIsleDay(n: number) {
+      L().realm.keepIsleDay(n);
+      return L().realm.isleInfo()?.day ?? null;
+    },
     openMenu: (kind: 'inventory' | 'crafting' | 'furnace' | 'chest' | 'creative') => act(() => L().openScreen(kind)),
     closeMenu: () => act(() => L().closeMenu()),
     screen: () => session.screen,
