@@ -82,20 +82,42 @@
   pointer-events: none;
 }
 
-#isle-day {
+/* The top of the screen between the player frame and the corner: the day and its news, and the compass plate under it. They stack, wrap
+   and keep clear of the frame whatever the width of the screen is (the box is zoomed with the HUD, so its sizes are in the HUD's pixels). */
+#hud-top {
   position: fixed;
   top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: max(348px, calc((var(--hud-w) - 640px) / 2));
+  right: max(12px, calc((var(--hud-w) - 640px) / 2));
   z-index: 5;
-  display: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   pointer-events: none;
+  zoom: var(--hud);
+}
+
+/* A target frame (a creature or player you look at) and a boss's frame take the top of the screen: the day steps down under them. */
+#hud-top {
+  transition: top 0.15s;
+}
+html:has(#target-frame, #boss-frame) #hud-top {
+  top: 100px;
+}
+
+#isle-day {
+  display: none;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 4px 10px;
   background: rgba(0, 0, 0, 0.45);
   color: #f4e4b2;
   font-size: 14px;
+  line-height: 1.3;
   letter-spacing: 0.04em;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 #isle-day.on {
@@ -105,14 +127,13 @@
 
 /* The compass at hand: a small plate under the day banner with where you stand and the way you face. */
 #compass-readout {
-  position: fixed;
-  top: 46px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: baseline;
-  gap: 12px;
+  gap: 2px 12px;
+  max-width: 100%;
+  box-sizing: border-box;
   pointer-events: none;
   padding: 3px 12px;
   background: rgba(0, 0, 0, 0.45);
@@ -120,8 +141,12 @@
   color: #e9dcc0;
   font-size: 13px;
   letter-spacing: 0.04em;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+#compass-readout > span,
+#compass-readout .compass-face {
+  white-space: nowrap;
 }
 
 #compass-readout .compass-face {
@@ -141,4 +166,5 @@
   color: #b9a77c;
   padding-left: 12px;
   border-left: 1px solid rgba(184, 137, 58, 0.5);
+  white-space: nowrap;
 }

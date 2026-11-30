@@ -891,6 +891,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
   scene.add(mobRenderer.group);
   const vehicleRenderer = new VehicleRenderer();
   vehicleRenderer.setEnvironment(entityLight);
+  vehicleRenderer.setWater((x, y, z) => isWaterBlock(world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z))));
   scene.add(vehicleRenderer.group);
   // Everything that walks, rides or rolls casts a shadow on the ground (?noentshadows turns it off).
   if (!params.has('noentshadows')) shadows?.setCasters(players.group, selfView.group, mobRenderer.group, vehicleRenderer.group);
@@ -2023,7 +2024,7 @@ export async function startGame(opts: StartOptions = {}): Promise<() => void> {
     mobRenderer.setFocus(session.screen === 'dead' || session.spectating ? null : view);
     mobRenderer.sync(session.mobs.mobs, session.mobs.arrows, dt, sky.brightness, camera.position.x, camera.position.y, camera.position.z, drawnFar);
     fire.update(dt);
-    vehicleRenderer.sync(session.vehicles, sky.brightness);
+    vehicleRenderer.sync(session.vehicles, sky.brightness, dt);
 
     const far = fogFar * 2 + 100;
     if (far !== lastFar) {

@@ -31,7 +31,7 @@ import { jewelDrop, jewelKind } from './jewels';
 import type { DummyStation, NpcStation } from './quests';
 import { canStayAt, isBubbleBloom, isSeaPlant, isTorch } from './plants';
 import { isRail, railRemoved } from './rails';
-import { VEHICLE_ITEM, VehicleWorld, type Vehicle, type VehicleKind } from './vehicles';
+import { BOAT_DECK, VEHICLE_ITEM, VehicleWorld, type Vehicle, type VehicleKind } from './vehicles';
 import { FluidSim, isFluid } from './fluids';
 import { InvasionDirector, whereIs, type InvasionHost, type InvasionView } from './invasion';
 import { RIFT_GRADE_DEFS, RiftDirector, compass, type RiftGrade, type RiftHost, type RiftPlayer, type RiftView } from './rift';
@@ -261,6 +261,8 @@ export class Realm {
   /** The world's quest givers (Adventure), the mobs standing in for the ones near a player, and a timer. */
   private readonly stations: readonly NpcStation[];
   private readonly npcMobs = new Map<number, Mob>();
+  /** The boat under each NPC who stands in one (by the station's key). */
+  private readonly mooredBoats = new Map<number, Vehicle>();
   private npcTimer = 1;
   /** The training dummies of the world, the mobs standing in for the ones near a player, and a timer. */
   private readonly dummySpots: readonly DummyStation[];
@@ -748,6 +750,18 @@ export class Realm {
    * near and put it away when everybody has gone, like a village's people (but they are never saved).
    */
   private updateNpcs(dt: number, players: readonly MobPlayer[]): void {
+    // Whoever stands in a boat goes where the boat goes, every tick (the water would otherwise sink him and rock him about).
+    for (const [key, boat] of this.mooredBoats) {
+      const m = this.npcMobs.get(key);
+      if (!m) continue;
+      const b = m.body;
+      b.x = boat.x;
+      b.y = boat.y + BOAT_DECK;
+      b.z = boat.z;
+      b.vx = b.vy = b.vz = 0;
+      b.onGround = true;
+      b.inWater = false;
+    }
     this.npcTimer += dt;
     if (this.npcTimer < 1) return;
     this.npcTimer = 0;
@@ -759,9 +773,11 @@ export class Realm {
       // The boat trader of an isle is only ashore on some days, and not at night.
       const away = !!st.npc.isle && !this.isle?.traderHere(this.time);
       if (have) {
-        const gone = have.dead || !this.mobs.mobs.includes(have);
+        // (a trader whose boat has been lost goes with it, and comes back with a new one)
+        const gone = have.dead || !this.mobs.mobs.includes(have) || (!!st.boat && !this.boatHolds(key));
         if (gone || away || nearest > FOLK_LEAVE) {
           this.npcMobs.delete(key);
+          this.unmoor(key);
           const i = this.mobs.mobs.indexOf(have);
           if (i >= 0) this.mobs.mobs.splice(i, 1);
         } else {
@@ -770,11 +786,17 @@ export class Realm {
         continue;
       }
       if (away || nearest > FOLK_NEAR) continue;
-      // Wait for the ground: a chunk that has not arrived yet reads as air.
+      // Wait for the ground (or the water, for a boat): a chunk that has not arrived yet reads as air.
       const x = Math.floor(st.x);
       const y = Math.floor(st.y);
       const z = Math.floor(st.z);
-      if (!BLOCKS[this.world.getBlock(x, y - 1, z)].solid || BLOCKS[this.world.getBlock(x, y, z)].solid) continue;
+      if (st.boat) {
+        if (!isWaterBlock(this.world.getBlock(x, y, z)) || BLOCKS[this.world.getBlock(x, y + 1, z)].solid) continue;
+        const boat = this.vehicles.spawn('boat', st.x, st.y - BOAT_DECK, st.z, st.npc.yaw);
+        if (!boat) continue;
+        boat.moored = true;
+        this.mooredBoats.set(key, boat);
+      } else if (!BLOCKS[this.world.getBlock(x, y - 1, z)].solid || BLOCKS[this.world.getBlock(x, y, z)].solid) continue;
       const m = this.mobs.spawn('npc', st.x, st.y, st.z, { variant: st.index });
       m.homeYaw = st.npc.yaw;
       m.yaw = st.npc.yaw;
@@ -787,7 +809,23 @@ export class Realm {
    * (a blast's push, a mob, a world that was changed by hand): if one has strayed from their station, or is walled in
    * or standing over nothing, put them back, and clear the air and mend the floor around them.
    */
+  /** Is the boat under this station's NPC still afloat in the world? */
+  private boatHolds(key: number): boolean {
+    const boat = this.mooredBoats.get(key);
+    return !!boat && !boat.gone && this.vehicles.list.includes(boat);
+  }
+
+  /** Take away the boat somebody stood in (he has left, or has been put away). */
+  private unmoor(key: number): void {
+    const boat = this.mooredBoats.get(key);
+    if (!boat) return;
+    this.mooredBoats.delete(key);
+    this.vehicles.remove(boat);
+  }
+
   private leashNpc(st: NpcStation, m: Mob): void {
+    // The boat holds him (see `updateNpcs`).
+    if (st.boat) return;
     const b = m.body;
     const x = Math.floor(st.x);
     const y = Math.floor(st.y);
@@ -2220,7 +2258,7 @@ export class Realm {
       }
     }
     const villagers = this.folk.size > 0 ? { villagers: plain(folkToJSON(this.restockEpoch, this.folk)) } : {};
-    const rigs = [...this.vehicles.list.map((v) => ({ kind: v.kind, x: v.x, y: v.y, z: v.z, yaw: v.yaw })), ...this.pendingVehicles.map(({ kind, x, y, z, yaw }) => ({ kind, x, y, z, yaw }))];
+    const rigs = [...this.vehicles.list.filter((v) => !v.moored).map((v) => ({ kind: v.kind, x: v.x, y: v.y, z: v.z, yaw: v.yaw })), ...this.pendingVehicles.map(({ kind, x, y, z, yaw }) => ({ kind, x, y, z, yaw }))];
     const vehicles = rigs.length > 0 ? { vehicles: rigs } : {};
     const rs = this.redstone.toJSON();
     const redstone = rs.buttons.length + rs.plates.length > 0 ? { redstone: rs } : {};

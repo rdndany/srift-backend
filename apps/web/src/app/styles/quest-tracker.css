@@ -30,9 +30,14 @@
 
 #quest-notes {
   position: fixed;
-  top: 18%;
+  /* Under the day banner and the compass plate (see #hud-top), which can be a few lines tall on a narrow screen. */
+  top: max(18%, 150px);
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: min(calc(var(--hud-w) * 0.92), 640px);
+  text-align: center;
+  overflow-wrap: anywhere;
   z-index: 45;
   display: flex;
   flex-direction: column;
@@ -62,16 +67,18 @@
 }
 #zone-banner {
   position: fixed;
-  top: 11%;
+  top: max(11%, 104px);
   left: 0;
   right: 0;
+  padding: 0 12px;
+  overflow-wrap: anywhere;
   z-index: 44;
   text-align: center;
   pointer-events: none;
   animation: zone-banner 4.2s ease-in-out forwards;
 }
 #zone-banner .zone-name {
-  font-size: 40px;
+  font-size: clamp(24px, calc(var(--hud-w) * 0.032), 40px);
   letter-spacing: 3px;
   color: #ffe9a8;
   text-shadow: 0 0 18px rgba(255, 190, 70, 0.7), 3px 3px 0 #000;

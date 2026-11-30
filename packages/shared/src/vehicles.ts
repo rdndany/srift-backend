@@ -36,6 +36,11 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   boat: { width: 1.4, height: 0.5, seat: -0.1, maxSpeed: 8 },
 };
 
+/** How high a boat's deck (the plank floor inside the hull) is above its origin: whoever stands in it has their feet there. */
+export const BOAT_DECK = 0.16;
+/** A boat sits this far under the water's surface (its origin is below the surface by this much). */
+const BOAT_DRAFT = 0.35;
+
 /** How high the rail's metal is above the cell floor. */
 export const RAIL_LIFT = 0.1;
 const CART_NUDGE = 6;
@@ -67,6 +72,10 @@ export class Vehicle {
   hurt = 99;
   /** Set when the vehicle should be removed (the world drops its item). */
   gone = false;
+  /** A boat's turn right now (radians per second), eased so it swings round instead of snapping to the new heading. */
+  yawRate = 0;
+  /** Scenery: it rides the water where it was put, cannot be boarded or hit, and is never saved (a trader's boat). */
+  moored = false;
 
   constructor(id: number, kind: VehicleKind, x: number, y: number, z: number, yaw: number) {
     this.id = id;
@@ -150,7 +159,7 @@ export class VehicleWorld {
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, except?: Vehicle): VehicleHit | null {
     let best: VehicleHit | null = null;
     for (const v of this.list) {
-      if (v === except) continue;
+      if (v === except || v.moored) continue;
       const hw = v.spec.width / 2;
       const t = rayBox(ox, oy, oz, dx, dy, dz, [v.x - hw, v.y, v.z - hw], [v.x + hw, v.y + v.spec.height, v.z + hw], maxDist);
       if (t !== null && (!best || t < best.dist)) best = { vehicle: v, dist: t };
@@ -335,15 +344,27 @@ export class VehicleWorld {
     }
     const afloat = surface !== null;
 
-    // Steering: the boat turns towards where the rider looks (A and D do not turn it separately).
+    if (v.moored) {
+      v.vx = 0;
+      v.vz = 0;
+      v.yawRate = 0;
+    }
+    // Steering: the boat turns towards where the rider looks (A and D do not turn it separately). The turn builds up and eases off
+    // (a boat swings round, it does not snap), and a boat that is moving turns more briskly than one drifting on the spot.
+    const speedNow = Math.hypot(v.vx, v.vz);
     if (r) {
       const want = Math.atan2(-r.input.fx, -r.input.fz);
       let diff = want - v.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const turn = 2.2 * dt;
-      v.yaw += Math.max(-turn, Math.min(turn, diff));
+      const top = 1.1 + 1.1 * Math.min(1, speedNow / 4);
+      const aim = Math.max(-top, Math.min(top, diff * 1.6));
+      v.yawRate += (aim - v.yawRate) * Math.min(1, dt * 6.5);
+    } else {
+      v.yawRate *= Math.exp(-4 * dt);
     }
+    if (Math.abs(v.yawRate) < 0.001) v.yawRate = 0;
+    v.yaw += v.yawRate * dt;
     const hx = -Math.sin(v.yaw);
     const hz = -Math.cos(v.yaw);
     if (r && r.input.forward > 0 && afloat) {
@@ -356,6 +377,15 @@ export class VehicleWorld {
     const drag = Math.exp(-(afloat ? (r && r.input.forward > 0 ? 0.35 : 1.1) : 5) * dt);
     v.vx *= drag;
     v.vz *= drag;
+    // The keel bites: what the boat does sideways dies away quickly, so it follows its bow round a turn instead of skating.
+    if (afloat) {
+      const along = v.vx * hx + v.vz * hz;
+      const sideX = v.vx - along * hx;
+      const sideZ = v.vz - along * hz;
+      const keep = Math.exp(-3.2 * dt);
+      v.vx = along * hx + sideX * keep;
+      v.vz = along * hz + sideZ * keep;
+    }
     const sp = Math.hypot(v.vx, v.vz);
     if (sp > spec.maxSpeed) {
       v.vx *= spec.maxSpeed / sp;
@@ -363,7 +393,7 @@ export class VehicleWorld {
     }
     // Float: ride at the surface (sitting 0.35 down in it), or fall.
     if (afloat) {
-      const target = surface! - 0.35;
+      const target = surface! - BOAT_DRAFT;
       v.vy = Math.max(-3, Math.min(3, (target - v.y) * 8));
     } else {
       v.vy -= 24 * dt;

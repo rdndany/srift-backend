@@ -463,6 +463,45 @@ describe('boats', () => {
     expect(s.body.x).toBeCloseTo(boat.x, 3);
   });
 
+  it('swings round in a turn instead of snapping, and follows its bow rather than skating sideways', () => {
+    const { s, world } = make();
+    pond(world, CX - 40, CX + 40, CZ - 40, CZ + 40);
+    s.teleport(CX + 0.5, FLOOR + 2, CZ + 0.5, 0, 0);
+    const boat = s.realm.vehicles.spawn('boat', CX + 0.5, FLOOR + 1.5, CZ + 0.5, 0)!;
+    expect(s.mount(boat)).toBe(true);
+    run(s, 2, { forward: 1, yaw: 0 });
+    // A quarter turn is asked for at once: the first moments barely turn it, and it is not there yet after half a second.
+    run(s, 0.1, { forward: 1, yaw: Math.PI / 2 });
+    expect(boat.yaw).toBeLessThan(0.2);
+    run(s, 0.4, { forward: 1, yaw: Math.PI / 2 });
+    expect(boat.yaw).toBeGreaterThan(0.2);
+    expect(boat.yaw).toBeLessThan(Math.PI / 2 - 0.05);
+    // Then it settles on the heading without swinging past it.
+    let peak = 0;
+    for (let i = 0; i < 25; i++) {
+      run(s, 0.1, { forward: 1, yaw: Math.PI / 2 });
+      peak = Math.max(peak, boat.yaw);
+    }
+    expect(boat.yaw).toBeCloseTo(Math.PI / 2, 1);
+    expect(peak).toBeLessThan(Math.PI / 2 + 0.05);
+    expect(Math.abs(boat.yawRate)).toBeLessThan(0.05);
+    // Its way is along the bow (west), with next to nothing sideways.
+    expect(boat.vx).toBeLessThan(-3);
+    expect(Math.abs(boat.vz)).toBeLessThan(0.3);
+  });
+
+  it('a moored boat stays where it lies, cannot be boarded or hit, and is not saved', () => {
+    const { s, world } = make();
+    pond(world, CX - 5, CX + 5, CZ - 5, CZ + 5);
+    const boat = s.realm.vehicles.spawn('boat', CX + 0.5, FLOOR + 1.5, CZ + 0.5, 0)!;
+    boat.moored = true;
+    boat.vx = 5;
+    run(s, 3);
+    expect(boat.x).toBeCloseTo(CX + 0.5, 3);
+    expect(s.realm.vehicles.raycast(CX - 3, boat.y + 0.2, CZ + 0.5, 1, 0, 0, 6)).toBeNull();
+    expect(s.realm.saveState().vehicles).toBeUndefined();
+  });
+
   it('stops at the shore', () => {
     const { s, world } = make();
     pond(world, CX - 5, CX + 5, CZ - 5, CZ + 5);

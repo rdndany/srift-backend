@@ -116,6 +116,8 @@ export interface NpcStation {
   x: number;
   y: number;
   z: number;
+  /** Stands in a boat on the water here (the realm moors one under him) instead of on the ground. */
+  boat?: boolean;
 }
 
 /** A training dummy's spot in a world (the generator knows the height of the ground there). */
@@ -528,7 +530,7 @@ const BASE_NPCS: readonly NpcDef[] = [
     greeting: 'The keep has stores for a three-year siege. There is room in them for a spare blade.',
     look: { robe: [86, 88, 98], trim: [196, 196, 208], hair: [150, 150, 150], hat: 'helm', beard: true },
   },
-  // The trader who beaches a boat on the Isle some days (see `isleTraderHere` and `SHOPS`). He stands on the west beach, facing the island.
+  // The trader who rows in off the Isle some days (see `isleTraderHere` and `SHOPS`). He stands in his boat on the water off the west beach, facing the island.
   {
     id: 'marlo',
     isle: true,

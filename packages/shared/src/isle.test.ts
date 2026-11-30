@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { B, BB, BUBBLE_BLOOM, CHUNK_SIZE, CHUNK_VOLUME, CORAL_FAN_RED, CORAL_FAN_YELLOW, GameSession, HeadlessWorld, IS_SOLID, Realm, SEA_LEVEL, WorldGenerator, blockIndex, isChest, isWorldKind, makeGenerator, mulberry32, waterColor, type InputFrame } from './index';
+import { BOAT_DECK } from './vehicles';
 import { BLOCKS, IS_LIQUID } from './blocks';
 import { MobManager } from './mobs';
 import { I, blockDrop, getItem } from './items';
 import { LOOT_TABLES, rollChest } from './loot';
 import { rollCatch } from './fishing';
 import { NPCS, shopOf, sellPrice } from './index';
-import { ISLE_TRADER, isleTraderHere, IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_HINT_DAY, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
+import { ISLE_TRADER, isleTraderBoat, isleTraderHere, IsleDirector, IsleWorldGenerator, ISLE_BEACH, ISLE_FAR, ISLE_FAR_HINT_DAY, ISLE_FAR_CHESTS, ISLE_FAR_TOP, ISLE_WRECK, floodIsleGaps, ISLE_PALMS, isleBlackMoon, isleCaveChest, palmBlocks, isleDryAir, isleDryCave, isleFlock, isleMarks, isleRoll, parseIsleSave, raiseIsleKelp, thinIsleSea, unstackIsleBlooms, type IsleSim } from './isle';
 
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
 
@@ -863,22 +864,52 @@ describe('the boat trader', () => {
     expect(said.some((t) => t.includes('A trader'))).toBe(false);
   });
 
-  it('stands on the sand on his days, and is gone at night and on the others', () => {
+  it('stands in a boat on the water on his days, and boat and man are gone at night and on the others', () => {
     const s = session();
     s.realm.isle!.adopt(2);
     s.realm.time = 0.3;
     wait(s);
     const m = ashore(s);
     expect(m).toBeTruthy();
-    expect(Math.floor(m!.body.x)).toBe(ISLE_TRADER.x);
-    expect(m!.body.y).toBeGreaterThanOrEqual(SEA_LEVEL + 1 - 0.01);
+    const at = isleTraderBoat(4);
+    expect(m!.body.x).toBeCloseTo(at.x, 3);
+    expect(m!.body.z).toBeCloseTo(at.z, 3);
+    // West of the beach cell, over the sea.
+    expect(at.x).toBeLessThan(ISLE_TRADER.x);
+    const boats = s.realm.vehicles.list.filter((v) => v.kind === 'boat');
+    expect(boats).toHaveLength(1);
+    expect(boats[0].moored).toBe(true);
+    expect(boats[0].x).toBeCloseTo(at.x, 3);
+    // He stands on the deck, which is a little under the water's surface.
+    expect(m!.body.y).toBeCloseTo(boats[0].y + BOAT_DECK, 2);
+    expect(m!.body.y).toBeGreaterThan(SEA_LEVEL + 0.5);
+    expect(m!.body.y).toBeLessThan(SEA_LEVEL + 1);
+    // Nobody can board or break it, and it is not written into the save.
+    expect(s.realm.vehicles.raycast(at.x - 3, boats[0].y + 0.3, at.z, 1, 0, 0, 5)).toBeNull();
+    expect(s.realm.saveState().vehicles).toBeUndefined();
+    // It stays put.
+    wait(s, 100);
+    expect(boats[0].x).toBeCloseTo(at.x, 3);
+    expect(m!.body.y).toBeCloseTo(boats[0].y + BOAT_DECK, 2);
     s.realm.time = 0.6;
     wait(s);
     expect(ashore(s)).toBeUndefined();
+    expect(s.realm.vehicles.list).toHaveLength(0);
     s.realm.isle!.adopt(3);
     s.realm.time = 0.3;
     wait(s);
     expect(ashore(s)).toBeUndefined();
+    expect(s.realm.vehicles.list).toHaveLength(0);
+  });
+
+  it('lies off the beach on open water: every cell round the hull is under the sea', () => {
+    for (const seed of [1, 4, 5, 9]) {
+      const at = isleTraderBoat(seed);
+      const gen = makeGenerator(seed, 'isle');
+      expect(Math.floor(at.x)).toBeLessThan(ISLE_TRADER.x);
+      expect(Math.floor(at.x)).toBeGreaterThan(ISLE_TRADER.x - 25);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) expect(gen.columnAt(Math.floor(at.x) + dx, Math.floor(at.z) + dz).height).toBeLessThanOrEqual(SEA_LEVEL - 1);
+    }
   });
 
   it('sells to a castaway for Auren, and buys fish and bottles back', () => {

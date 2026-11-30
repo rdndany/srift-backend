@@ -34,16 +34,29 @@ export const ISLE_BEACH: readonly (readonly [number, number])[] = [
   [8, 0], [-8, 0], [0, 8], [0, -8], [6, 6], [-6, 6], [6, -6], [-6, -6],
 ];
 
-/** Where the boat trader stands when he is ashore: a pinned beach cell on the west side (a crate is never put there). */
+/** The beach the boat trader lies off: a pinned cell on the west side (a crate is never put there). His boat rides the open water beyond it. */
 export const ISLE_TRADER = { x: -8, z: 0 };
-/** He beaches a boat every third day (day 2, 5, 8...), from the morning until the sun is going down. */
+/** He brings his boat in every third day (day 2, 5, 8...), from the morning until the sun is going down. */
 export const ISLE_TRADER_EVERY = 3;
 const TRADER_FROM = 0.22;
 const TRADER_UNTIL = 0.48;
 
-/** Is the boat trader on the beach at this day and time of day? */
+/** Is the boat trader in at this day and time of day? */
 export function isleTraderHere(day: number, time: number): boolean {
   return day >= 2 && day % ISLE_TRADER_EVERY === 2 && time >= TRADER_FROM && time <= TRADER_UNTIL;
+}
+
+/**
+ * Where the trader's boat lies: the nearest water west of his beach where the hull has room (every cell round it is under the sea,
+ * so it does not touch the sand), as the centre of that cell.
+ */
+export function isleTraderBoat(seed: number): { x: number; z: number } {
+  for (let x = ISLE_TRADER.x - 1; x >= ISLE_TRADER.x - 40; x--) {
+    let room = true;
+    for (let dz = -1; dz <= 1 && room; dz++) for (let dx = -1; dx <= 1; dx++) if (surfaceAt(seed, x + dx, ISLE_TRADER.z + dz).y > SEA_LEVEL - 1) room = false;
+    if (room) return { x: x + 0.5, z: ISLE_TRADER.z + 0.5 };
+  }
+  return { x: ISLE_TRADER.x - 8.5, z: ISLE_TRADER.z + 0.5 };
 }
 
 export type IsleEvent = 'crate' | 'sharks' | 'map' | 'ghost';
@@ -322,16 +335,16 @@ export class IsleDirector {
     this.tradeWatch(time);
   }
 
-  /** The boat trader comes and goes: tell the player when his boat is on the beach. */
+  /** The boat trader comes and goes: tell the player when his boat is in. */
   private tradeWatch(time: number): void {
     const here = isleTraderHere(this.day, time);
     if (here === this.trader) return;
     this.trader = here;
-    if (here) this.tell(`A trader has beached a boat on the ${compass(ISLE_TRADER.x, ISLE_TRADER.z)} shore. He sells water, food and tools for Auren.`);
-    else this.sim.say('The trader pushes his boat off the beach.');
+    if (here) this.tell(`A trader has rowed in off the ${compass(ISLE_TRADER.x, ISLE_TRADER.z)} shore. He sells water, food and tools for Auren.`);
+    else this.sim.say('The trader rows away.');
   }
 
-  /** Is the trader ashore now? The realm asks, to put him on the sand or take him away. */
+  /** Is the trader in now? The realm asks, to moor his boat or take it away. */
   traderHere(time: number): boolean {
     return isleTraderHere(this.day, time);
   }
@@ -972,7 +985,9 @@ export class IsleWorldGenerator extends WorldGenerator {
 
   /** The boat trader's spot. The realm puts him there on the days he is ashore (see `isleTraderHere`). */
   override npcStations(): readonly NpcStation[] {
-    return NPCS.flatMap((npc, index): NpcStation[] => (npc.isle ? [{ npc, index, x: npc.x, y: SEA_LEVEL + 1, z: npc.z }] : []));
+    // He stands in his boat on the water, at the height of its deck (see `BOAT_DECK`: the boat sits 0.35 under the surface).
+    const at = isleTraderBoat(this.seed);
+    return NPCS.flatMap((npc, index): NpcStation[] => (npc.isle ? [{ npc, index, x: at.x, y: SEA_LEVEL + 1 - 0.1 - 0.35 + 0.16, z: at.z, boat: true }] : []));
   }
 
   override generateChunk(cx: number, cz: number): Uint16Array {

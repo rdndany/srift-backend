@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AccountPanel } from './AccountPanel';
 import { CloudPanel } from './CloudPanel';
 import { GameUI } from './GameUI';
+import { CompassReadout } from './CompassReadout';
 import { HomeScreen, type PlayChoice } from './HomeScreen';
 import { HANDOFF_KEYS, entryAllowed, gamePath, isPlayPath } from '../game/route';
 import { useProfile } from '../profile/store';
@@ -135,7 +136,10 @@ export default function GameView() {
       <div id="item-name" />
       <GameUI />
       <div id="debug" />
-      <div id="isle-day" />
+      <div id="hud-top">
+        <div id="isle-day" />
+        <CompassReadout />
+      </div>
       <div id="admin-bar" />
       <div id="block-info" />
       {start !== null && start !== 'home' && <LoadingScreen />}
