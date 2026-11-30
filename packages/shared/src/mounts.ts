@@ -11,7 +11,7 @@ import { PLAYER_EYE } from './physics';
  * and the tests agree.
  */
 
-export type MountId = 'fenrir' | 'fenrir_black' | 'fenrir_blue' | 'fenrir_gold';
+export type MountId = 'fenrir' | 'fenrir_black' | 'fenrir_blue' | 'fenrir_gold' | 'wolf';
 
 export interface MountDef {
   id: MountId;
@@ -25,8 +25,10 @@ export interface MountDef {
   power: number;
   /** The level (class level, else the experience level) needed to put the horn in the slot and to summon it. */
   level: number;
-  /** What the stablemaster asks for the horn, in Auren. */
+  /** What the stablemaster asks for the horn, in Auren (the ones that are `shop` only are not sold by him: 0). */
   price: number;
+  /** Where it comes from: the world (the stablemaster, the quests) or the token shop only (the Fenrir: they are sold for $SOLRIFT and nowhere else). */
+  source: 'world' | 'shop';
   /** A line about it for the tooltip and the Mounts window. */
   blurb: string;
 }
@@ -40,7 +42,8 @@ export const MOUNTS: readonly MountDef[] = [
     speed: 1.6,
     power: 1,
     level: 30,
-    price: 600,
+    price: 0,
+    source: 'shop',
     blurb: 'A great wolf in crimson armour. It runs down the road faster than anything on two legs.',
   },
   {
@@ -50,7 +53,8 @@ export const MOUNTS: readonly MountDef[] = [
     speed: 1.8,
     power: 1.25,
     level: 30,
-    price: 1800,
+    price: 0,
+    source: 'shop',
     blurb: 'Fenrir in black plate, the fur of its legs gone dark. Faster than the crimson one, and meaner to look at.',
   },
   {
@@ -60,7 +64,8 @@ export const MOUNTS: readonly MountDef[] = [
     speed: 1.8,
     power: 1.25,
     level: 30,
-    price: 1800,
+    price: 0,
+    source: 'shop',
     blurb: 'Fenrir in cold blue steel. The Rift is said to have forged the plate that never rusts.',
   },
   {
@@ -70,13 +75,30 @@ export const MOUNTS: readonly MountDef[] = [
     speed: 2,
     power: 1.6,
     level: 30,
-    price: 5000,
+    price: 0,
+    source: 'shop',
     blurb: 'Fenrir in gold, with a mane of light. Twice as fast as walking: the best mount there is.',
+  },
+  {
+    id: 'wolf',
+    name: 'Riding Wolf',
+    horn: 'Horn of the Riding Wolf',
+    speed: 1.4,
+    // A plain mount: it only carries you (no skills of its own).
+    power: 0,
+    level: 10,
+    price: 400,
+    source: 'world',
+    blurb: 'A plain grey wolf, saddled and tame. It carries you faster than you can run, and does nothing else.',
   },
 ];
 
 export const mountDef = (id: string | null | undefined): MountDef | null => MOUNTS.find((m) => m.id === id) ?? null;
 export const mountIndex = (id: string | null | undefined): number => MOUNTS.findIndex((m) => m.id === id);
+/** The mounts the world gives (the stablemaster, the quests): the others are for sale in the token shop only. */
+export const worldMounts = (): readonly MountDef[] => MOUNTS.filter((m) => m.source === 'world');
+/** Does the mount fight (the bite and the Thunder Howl on the mouse buttons)? The plain one only carries. */
+export const mountFights = (m: MountDef | null): boolean => !!m && m.power > 0;
 export const isMountId = (id: unknown): id is MountId => typeof id === 'string' && MOUNTS.some((m) => m.id === id);
 
 /**

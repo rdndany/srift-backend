@@ -305,10 +305,10 @@ const JEWEL_DROP_WEIGHT: Record<JewelKind, number> = { dawn: 60, rift: 30, bloom
 
 export const jewelDropChance = (kind: MobKind): number => JEWEL_DROP_CHANCE[kind] ?? 0;
 
-/** What a monster that has just been killed leaves behind: the item id of a jewel, or null. */
-export function jewelDrop(kind: MobKind, rand: () => number): number | null {
+/** What a monster that has just been killed leaves behind: the item id of a jewel, or null. `luck` multiplies the chance (a Jewel Luck potion of the killer). */
+export function jewelDrop(kind: MobKind, rand: () => number, luck = 1): number | null {
   const chance = JEWEL_DROP_CHANCE[kind];
-  if (!chance || rand() >= chance) return null;
+  if (!chance || rand() >= Math.min(1, chance * luck)) return null;
   let pick = rand() * JEWELS.reduce((sum, j) => sum + JEWEL_DROP_WEIGHT[j.kind], 0);
   for (const j of JEWELS) {
     pick -= JEWEL_DROP_WEIGHT[j.kind];

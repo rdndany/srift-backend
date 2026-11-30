@@ -43,6 +43,8 @@ export interface PlayerSave {
   xp?: unknown;
   /** Seconds left in the open oxygen bottle. Absent when none is open. */
   ox?: number;
+  /** The potions still at work: [effect, seconds left, power] for each. Absent when there are none. */
+  pf?: unknown;
   /** Isle survival: the day this character had reached. Absent in every other world. */
   dy?: number;
   /** Coins carried (absent: none). */

@@ -41,7 +41,7 @@ import {
 } from './blocks';
 import { ARMOR_SLOTS, armorWear, reduceDamage } from './armor';
 import { COMPANIONS, companionBonusText } from './companions';
-import { WING_EXHAUSTION_PER_BLOCK, WING_MIN_HUNGER, WING_TAKEOFF, wingBonusText, wingByNumber, WINGS, type WingDef } from './wings';
+import { WING_EXHAUSTION_PER_BLOCK, WING_EXHAUSTION_PER_SECOND, WING_FIGHT_EXHAUSTION_PER_SECOND, WING_FIGHT_SECONDS, WING_MIN_HUNGER, WING_TAKEOFF, wingBonusText, wingByNumber, WINGS, type WingDef } from './wings';
 import { ENCH, MAX_SHELVES, efficiencyBonus, levelOf, protectionFactor, protectionPoints, sharpnessBonus, siphonShare, wearAfterUnbreaking, type ProtectionKind } from './enchant';
 import { BLOCK_XP, Experience } from './experience';
 import type { BlockEntities } from './blockEntities';
@@ -53,12 +53,12 @@ import { BAG_SLOTS, bagInventory, strandedSlots } from './bags';
 import { depositMatching, organizeContainer, organizeInventory } from './organize';
 import { formatEmberTime, EMBER_CAST, EMBER_COOLDOWN, EMBER_MOVE_LIMIT } from './emberstone';import { MOUNTS, MOUNT_BITE, MOUNT_BLOCK_TEXT, MOUNT_HOWL, MOUNT_CAST, MOUNT_MOVE_LIMIT, MOUNT_STEP_HEIGHT, MOUNTED_EYE, RIDE_CHECK, RIDE_GRACE, mountBlocker, mountDef, rideEnclosed, mountSpeedText, type MountId, type MountView } from './mounts';
 import { Container, HOTBAR_SLOTS, canMerge, cloneStack, makeStack, maxStackOf, type ItemStack } from './inventory';
-import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type WeaponDef } from './items';
+import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
 import { AnvilMenu, ChestMenu, CraftingMenu, EnchantMenu, CreativeMenu, FurnaceMenu, GrindstoneMenu, TradeMenu, type Menu } from './menu';
 import { tooltipName } from './tooltip';
 import { ARMOR_STAND_POSES, ARROW_GRAVITY, WOOL_REGROW, arrowSpeed, rayAabb, type Arrow, type Mob, type MobEffect, type MobEffects, type MobKind, type MobManager } from './mobs';
 import { growTree, isSapling } from './trees';
-import { PLAYER_EYE, PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, collides, createBody, stepPlayer, type Body, type MoveInput } from './physics';
+import { JUMP_VELOCITY, PLAYER_EYE, PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, collides, createBody, stepPlayer, type Body, type MoveInput } from './physics';
 
 /** A Ground Slam: seconds the body crouches before it springs, and seconds the figure stays down on its shield after the blow. */
 export const SLAM_WIND = 0.2;
@@ -128,6 +128,8 @@ const MELEE_MARGIN = 0.15;
 const MELEE_LAG = 0.12;
 /** Fixed simulation step. */
 export const STEP = 1 / 60;
+/** Seconds between two Healing potions. */
+const HEAL_COOLDOWN = 12;
 /** How long a status from a monster's blow lasts when it does not say (poison: 7 s, 12 on hardcore), and how much of its damage a weakened player does. */
 const AFFLICT_SECONDS: Record<MobEffect, number> = { poison: 7, root: 1.6, slow: 3, weak: 6, burn: 4 };
 const WEAK_DAMAGE = 0.6;
@@ -157,7 +159,7 @@ export const SLEEP_EYE = 0.2;
 
 /** Starting hotbar for creative mode. */
 /** Uses of the item in the main hand that keep the use button for themselves: a shield in the off hand is not raised by it. */
-const TAKES_THE_BUTTON: ReadonlySet<ItemUse> = new Set<ItemUse>(['xp_bottle', 'pearl', 'emberstone', 'skill_book', 'codex', 'bucket', 'armor_stand', 'fishing_rod']);
+const TAKES_THE_BUTTON: ReadonlySet<ItemUse> = new Set<ItemUse>(['xp_bottle', 'pearl', 'emberstone', 'skill_book', 'codex', 'repair_kit', 'potion', 'bucket', 'armor_stand', 'fishing_rod']);
 
 export const CREATIVE_HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.GLASS, B.SAND, B.GLOWSTONE];
 
@@ -200,12 +202,13 @@ export function rushMove(move: MoveInput, yaw: number, speed: number, hop = fals
  * `wing`: the wings worn (they make the wearer quicker on foot), and `wingFlight`: the wearer flies on them (not the flight of creative mode):
  * the flight is then at the speed of the wings, without sprinting, and it climbs and sinks at their pace.
  */
-export function buildMove(f: InputFrame, flying: boolean, canSprint: boolean, noclip = false, speedMul = 1, wing: WingDef | null = null, wingFlight = false): MoveInput {
+export function buildMove(f: InputFrame, flying: boolean, canSprint: boolean, noclip = false, speedMul = 1, wing: WingDef | null = null, wingFlight = false, jumpMul = 1): MoveInput {
   const quick = wing ? speedMul * wing.walk : speedMul;
   const winged = !!wing && wingFlight && flying;
   return {
     ...(noclip ? { noclip: true } : {}),
     ...(quick !== 1 ? { speedMul: quick } : {}),
+    ...(jumpMul !== 1 ? { jumpVelocity: JUMP_VELOCITY * jumpMul } : {}),
     ...(winged ? { flyBoost: wing!.fly, flyRise: wing!.rise, flyAssist: true } : {}),
     forward: f.forward,
     strafe: f.strafe,
@@ -422,6 +425,8 @@ export class Player implements EffectOwner {
   readonly companionSlot = new Container(1);
   /** How long the feet have been on the ground in a flight on wings (the flight ends after a moment of it). */
   private wingGroundT = 0;
+  /** Seconds left of "fighting from the air": the wings burn hunger much faster while it runs (see `airFight`). */
+  private wingFightT = 0;
   /** The wings the hero wears (one item, see wings.ts). */
   readonly wingSlot = new Container(1);
   /** The jewelry the hero wears: two rings (slots 0 and 1) and a necklace (slot 2), see accessories.ts. */
@@ -669,10 +674,17 @@ export class Player implements EffectOwner {
         return;
       case 'click':
         if (this.menu) {
+          // Choosing the piece for a Repair Kit: the click goes to the piece, nothing is picked up or moved (the kit itself, right-clicked, is put away).
+          if (this.repairPicking) {
+            const at = this.menu.slots[c.slot];
+            if (c.button === 1 && at && at.container === this.inventory && this.inventory.get(at.index)?.id === I.REPAIR_KIT) this.stopRepairPick('Repair cancelled.');
+            else this.repairPick(c.slot);
+            return;
+          }
           // Right-clicking a skill book in the bags reads it (it never goes onto the cursor).
           if (c.button === 1 && !this.menu.cursor) {
             const slot = this.menu.slots[c.slot];
-            if (slot && slot.container === this.inventory && slot.kind === 'normal' && (this.learnFromBook(slot.index) || this.openCodex(slot.index) || this.equipHorn(slot.index) || this.equipOutfit(slot.index) || this.equipCompanion(slot.index) || this.equipWings(slot.index) || this.equipAccessory(slot.index))) return;
+            if (slot && slot.container === this.inventory && slot.kind === 'normal' && (this.learnFromBook(slot.index) || this.openCodex(slot.index) || this.useRepairKit(slot.index) || this.drinkPotion(slot.index) || this.equipHorn(slot.index) || this.equipOutfit(slot.index) || this.equipCompanion(slot.index) || this.equipWings(slot.index) || this.equipAccessory(slot.index))) return;
           }
           // A jewel on the cursor, clicked on a piece of equipment, is used on it (instead of swapping places with it).
           if (c.button === 0 && this.useJewelOnSlot(c.slot)) {
@@ -686,6 +698,10 @@ export class Player implements EffectOwner {
         }
         return;
       case 'shift':
+        if (this.menu && this.repairPicking) {
+          this.repairPick(c.slot);
+          return;
+        }
         if (this.menu) {
           if (this.tellGearRefuse(c.slot, true)) return;
           this.menu.shiftClick(c.slot);
@@ -885,6 +901,7 @@ export class Player implements EffectOwner {
   // ---- menus ---------------------------------------------------------------
 
   openMenu(m: Menu): void {
+    this.stopRepairPick();
     m.attachBags(this.inventory, this.bags);
     this.menu = m;
     this.screen = m.kind;
@@ -897,6 +914,7 @@ export class Player implements EffectOwner {
 
   /** Closes the open menu; returns held / crafting-grid stacks to the player. */
   closeMenu(): void {
+    this.stopRepairPick();
     if (this.screen === 'dialog') {
       this.closeDialog();
       return;
@@ -1019,6 +1037,19 @@ export class Player implements EffectOwner {
     if (left) this.dropFromPlayer(left, 2);
   }
 
+  /**
+   * Take an item the player has paid for (the token shop) into the bags: the bar first, as for anything picked up, and a line says so. The
+   * item is never dropped on the ground: it returns false, and puts nothing in, when it does not fit completely.
+   */
+  receivePurchase(id: number, name: string, count = 1): boolean {
+    const stack = makeStack(id, count);
+    if (!this.inventory.canFit(stack)) return false;
+    this.inventory.collect(stack);
+    this.emit({ t: 'toast', text: `${name} was added to your inventory` });
+    this.emit({ t: 'inv' });
+    return true;
+  }
+
   /** Like giveOrDrop, for what is picked up or won (a quest reward): it goes into the hotbar first, the backpack and the bags only when the bar is full. */
   collectOrDrop(stack: ItemStack): void {
     const left = this.inventory.collect(stack);
@@ -1048,6 +1079,8 @@ export class Player implements EffectOwner {
 
   /** Damage that gets through the enchantments of the worn armor. */
   private protect(amount: number, kind: ProtectionKind): number {
+    // A Fire Resistance potion: no harm from flames and lava, however the armor is.
+    if (kind === 'fire' && this.fxLeft('fire') > 0) return 0;
     return amount * protectionFactor(this.armorProtection(kind));
   }
 
@@ -2014,10 +2047,52 @@ export class Player implements EffectOwner {
    */
   waterSight = 0;
 
-  /** How fast the statuses let the player move now: 1 free, 0 rooted, else the slow's share. */
+  /** The potions at work: each effect with the seconds it has left and how strong it is (see `drinkPotion` and `POTIONS`). */
+  readonly potionFx = new Map<PotionEffect, { left: number; power: number }>();
+  /** Seconds before another Healing potion can be drunk. */
+  private healCool = 0;
+
+  /** Seconds left of each potion at work (an effect that is not working is not there). */
+  get potions(): Partial<Record<PotionEffect, number>> {
+    const out: Partial<Record<PotionEffect, number>> = {};
+    for (const [effect, s] of this.potionFx) out[effect] = s.left;
+    return out;
+  }
+
+  /** Seconds an effect of a potion has left (0 when it is not working). */
+  fxLeft(effect: PotionEffect): number {
+    return this.potionFx.get(effect)?.left ?? 0;
+  }
+
+  /** How strong an effect is: its power while it works, 1 (the same as nothing) when it does not. */
+  fxPower(effect: PotionEffect): number {
+    return this.potionFx.get(effect)?.power ?? 1;
+  }
+
+  /** What a Speed potion makes of the speed now: 1 without one. */
+  private get hasteFactor(): number {
+    return this.fxPower('speed');
+  }
+
+  /** How many times as fast the feet leave the ground under a Leaping potion: 1 without one (the client's own jumps use it, see `jm` of the snapshot). */
+  get jumpMul(): number {
+    return this.fxPower('leaping');
+  }
+
+  /** How many times as fast blocks break under a Mining Haste potion: 1 without one. */
+  private get digMul(): number {
+    return this.fxPower('mining');
+  }
+
+  /** The share of the speed the slow and the speed potion leave (the roots are not counted: see `moveMul`). */
+  private get walkMul(): number {
+    return (this.slowTime > 0 ? this.slowMul : 1) * this.hasteFactor;
+  }
+
+  /** How fast the statuses let the player move now: 1 free, 0 rooted, else the slow's share and the speed potion's. */
   get moveMul(): number {
     if (this.rootTime > 0) return 0;
-    return this.slowTime > 0 ? this.slowMul : 1;
+    return this.walkMul;
   }
 
   /** Night Vision or Conduit Power: the eyes stay clear underwater for this many seconds. */
@@ -2029,6 +2104,7 @@ export class Player implements EffectOwner {
   /** Put a status on the player (not a creative player or a spectator, who are not touched by monsters): seconds of it, a slow to power of the speed. */
   afflict(effect: MobEffect, seconds = AFFLICT_SECONDS[effect], power = 0.5): void {
     if (this.invulnerable || this.vitals.dead || this.spectating || seconds <= 0) return;
+    if (effect === 'poison' && this.fxLeft('antidote') > 0) return;
     if (effect === 'poison') this.poison = Math.max(this.poison, this.hardcore ? Math.round(((seconds * 12) / 7) * 100) / 100 : seconds);
     else if (effect === 'root') this.rootTime = Math.max(this.rootTime, seconds);
     else if (effect === 'slow') {
@@ -2201,6 +2277,7 @@ export class Player implements EffectOwner {
     const base = blade ? (blade.kind === 'melee' ? blade.damage : 1) : tool ? tool.damage : 1;
     const roll = rollDamage(this.cls?.stats ?? null, 'melee', (base + sharpnessBonus(levelOf(hs, ENCH.SHARPNESS))) * (combo ? 1.5 : 1) * (this.weakTime > 0 ? WEAK_DAMAGE : 1) * this.companionMight * this.wingMight, this.rand);
     const dealt = roll.amount;
+    this.airFight();
     this.mobs.damage(mob, dealt, d.x, d.z, this.realm.mobEvents, true, true, true, {
       knock: 1 + levelOf(hs, ENCH.KNOCKBACK),
       fire: 4 * levelOf(hs, ENCH.FIRE_ASPECT),
@@ -2343,6 +2420,18 @@ export class Player implements EffectOwner {
       this.hudProgress = 0;
       return;
     }
+    // ---- repair kit: right-click to make the gear whole again ----
+    if (rightPressed && item?.use === 'repair_kit') {
+      this.useRepairKit(this.selected);
+      this.hudProgress = 0;
+      return;
+    }
+    // ---- potion: right-click to drink it ----
+    if (rightPressed && item?.use === 'potion') {
+      this.drinkPotion(this.selected);
+      this.hudProgress = 0;
+      return;
+    }
     // ---- glowing set: right-click to put it in the outfit slot ----
     if (rightPressed && item?.use === 'outfit') {
       this.equipOutfit(this.selected);
@@ -2393,7 +2482,7 @@ export class Player implements EffectOwner {
         const eyesWet = this.body.eyeInWater && !this.body.eyeInLava;
         const swimming = ((this.body.inWater && !this.body.inLava) || eyesWet) && !this.body.onGround;
         const wet = (eyesWet ? 5 : 1) * (swimming ? 5 : 1);
-        const time = this.mode === 'creative' ? 0 : breakTime(def, item?.tool ?? null, this.toolEnchants().efficiency, !!item?.shears) * wet;
+        const time = this.mode === 'creative' ? 0 : breakTime(def, item?.tool ?? null, this.toolEnchants().efficiency, !!item?.shears) * wet / this.digMul;
         if (this.mode === 'creative') {
           if (this.breakCooldown <= 0) {
             this.breakCooldown = 0.22;
@@ -2488,9 +2577,9 @@ export class Player implements EffectOwner {
         this.eatTimer = 0;
         this.vitals.eat(item.food);
         const poison = item.food.poison;
-        if (poison && this.rand() < poison.chance) this.poison = Math.max(this.poison, poison.seconds);
+        if (poison && this.rand() < poison.chance && this.fxLeft('antidote') <= 0) this.poison = Math.max(this.poison, poison.seconds);
         const sickness = item.food.sickness;
-        if (sickness && this.rand() < sickness.chance) this.foodSick = Math.max(this.foodSick, sickness.seconds);
+        if (sickness && this.rand() < sickness.chance && this.fxLeft('antidote') <= 0) this.foodSick = Math.max(this.foodSick, sickness.seconds);
         if (item.food.clears) {
           this.poison = 0;
           this.poisonTick = 0;
@@ -2822,6 +2911,7 @@ export class Player implements EffectOwner {
         const sz = e.z + look.z * 1 - Math.sin(this.yaw) * 0.28;
         // Arrows fall as they fly, so it is aimed a little above the crosshair: it lands on what the crosshair is on.
         const d = this.ballisticAim(sx, sy, sz, arrowSpeed(power));
+        this.airFight();
         const arrow = this.mobs.shootArrow(sx, sy, sz, d.x, d.y, d.z, power, {
           power: levelOf(hb, ENCH.POWER),
           punch: levelOf(hb, ENCH.PUNCH),
@@ -3207,6 +3297,183 @@ export class Player implements EffectOwner {
     return true;
   }
 
+  /** Whether any piece that wears out (armor, shield, tools, weapons, the bow and the like) in the bags, the hands or on the body has worn. */
+  private hasWornGear(): boolean {
+    for (const c of [this.inventory, this.armor, this.offhand]) {
+      for (let i = 0; i < c.size; i++) {
+        const s = c.get(i);
+        if (s && s.damage > 0 && getItem(s.id).durability > 0) return true;
+      }
+    }
+    return false;
+  }
+
+  /** True while a Repair Kit has been used and the hero is choosing the one piece of gear it is for (the next click on one in the open menu). */
+  repairPicking = false;
+
+  /** Stop choosing a piece for the Repair Kit (it is kept), saying `why` when there is something to say. */
+  private stopRepairPick(why?: string): void {
+    if (!this.repairPicking) return;
+    this.repairPicking = false;
+    this.emit({ t: 'repairPick', on: false });
+    if (why) this.emit({ t: 'toast', text: why });
+  }
+
+  /**
+   * Use a Repair Kit of the bags (`index` is its slot): the inventory opens (when it is not open) and the next click on a piece of gear that has
+   * worn, in the bags, the hands or on the body, makes that one piece whole again and uses up one kit (a creative hero keeps it). A kit repairs
+   * one piece only. Using the kit again, or closing the menu, puts it away. With nothing worn the kit is not used. Returns whether the slot held
+   * a kit (so the click that used it does not pick it up).
+   */
+  useRepairKit(index: number): boolean {
+    const stack = this.inventory.get(index);
+    if (!stack || stack.id !== I.REPAIR_KIT) return false;
+    if (this.vitals.dead || this.spectating || this.sleeping) return true;
+    if (this.repairPicking) {
+      this.stopRepairPick('Repair cancelled.');
+      return true;
+    }
+    if (!this.hasWornGear()) {
+      this.emit({ t: 'toast', text: 'Nothing you carry or wear is worn out.' });
+      return true;
+    }
+    if (!this.menu) this.apply({ t: 'inventory' });
+    if (!this.menu) return true;
+    this.repairPicking = true;
+    this.emit({ t: 'repairPick', on: true });
+    this.emit({ t: 'toast', text: 'Repair Kit: click the piece of gear to repair.' });
+    return true;
+  }
+
+  /** A click on `slotIndex` of the open menu while choosing the piece for the Repair Kit: repairs it when it is a worn piece of gear, otherwise says why not. */
+  private repairPick(slotIndex: number): void {
+    const slot = this.menu?.slots[slotIndex];
+    if (!slot) return;
+    const box = slot.container;
+    if (box !== this.inventory && box !== this.armor && box !== this.offhand) {
+      this.emit({ t: 'toast', text: 'Choose a piece of gear from your bags or the ones you wear.' });
+      return;
+    }
+    const target = box.get(slot.index);
+    if (!target) return;
+    const def = getItem(target.id);
+    const name = target.name ?? def.name;
+    if (def.durability <= 0) {
+      this.emit({ t: 'toast', text: `${name} cannot be repaired.` });
+      return;
+    }
+    if (target.damage <= 0) {
+      this.emit({ t: 'toast', text: `${name} is not worn.` });
+      return;
+    }
+    let kit = -1;
+    for (let i = 0; i < this.inventory.size && kit < 0; i++) if (this.inventory.get(i)?.id === I.REPAIR_KIT) kit = i;
+    if (kit < 0) {
+      this.stopRepairPick('You have no Repair Kit.');
+      return;
+    }
+    target.damage = 0;
+    if (this.mode !== 'creative') {
+      const stack = this.inventory.get(kit)!;
+      stack.count -= 1;
+      if (stack.count <= 0) this.inventory.set(kit, null);
+    }
+    this.repairPicking = false;
+    this.emit({ t: 'repairPick', on: false });
+    this.emit({ t: 'repaired', n: 1 });
+    this.emit({ t: 'toast', text: `The Repair Kit makes ${name} whole again.` });
+    this.emit({ t: 'inv' });
+  }
+
+  /**
+   * Drink a potion of the bags (`index` is its slot); what it does is told by `describePotion`. One potion of the stack is used up (a creative hero
+   * keeps it). A weaker potion than the one of the same effect that is working is refused and kept; a stronger one takes its place, and one as
+   * strong sets the time to the longer of the two (potions do not add up), or is refused when the one at work has the time left already. Healing
+   * is spaced out, a full health bar does not need it, and Stoneskin wants a class (it is the class's shield). Returns whether the slot held a
+   * potion (so the click that used it does not pick it up).
+   */
+  drinkPotion(index: number): boolean {
+    const stack = this.inventory.get(index);
+    const def = stack ? potionOfItem(stack.id) : null;
+    if (!stack || !def) return false;
+    if (this.vitals.dead || this.spectating || this.sleeping) return true;
+    const refuse = (text: string): boolean => {
+      this.emit({ t: 'toast', text });
+      return true;
+    };
+    const label = POTION_LABEL[def.effect];
+    const cur = this.potionFx.get(def.effect);
+    const cures = def.effect === 'antidote' || (def.effect === 'healing' && def.size === 'large');
+    if (def.effect === 'healing') {
+      if (this.healCool > 0) return refuse(`Wait ${Math.ceil(this.healCool)} seconds before the next Healing potion.`);
+      if (this.vitals.health >= this.vitals.maxHealth - 0.01 && !(cures && (this.poison > 0 || this.foodSick > 0))) return refuse('You are already at full health.');
+    } else if (cur) {
+      if (def.power < cur.power) return refuse(`A stronger ${label} potion is still working.`);
+      if (def.power === cur.power && cur.left >= def.seconds) return refuse(`A ${label} potion is already working.`);
+    }
+    if (def.effect === 'stoneskin') {
+      if (!this.cls) return refuse('Stoneskin is for heroes with a class.');
+      if (this.cls.absorbAmount >= def.power) return refuse('You are already shielded by something stronger.');
+      this.cls.guardAbsorb(def.power, def.seconds);
+    }
+    if (cures) {
+      this.poison = 0;
+      this.poisonTick = 0;
+      this.foodSick = 0;
+      this.foodSickTick = 0;
+    }
+    if (def.effect === 'fire') this.onFire = 0;
+    if (def.effect === 'healing') {
+      this.healCool = HEAL_COOLDOWN;
+      // (Its power is what it heals a second: a share of the health bar spread over the time it takes.)
+      this.potionFx.set('healing', { left: def.seconds, power: (def.power * this.vitals.maxHealth) / def.seconds });
+    } else {
+      const left = cur && cur.power === def.power ? Math.max(cur.left, def.seconds) : def.seconds;
+      this.potionFx.set(def.effect, { left, power: def.power });
+    }
+    if (this.mode !== 'creative') {
+      stack.count -= 1;
+      if (stack.count <= 0) this.inventory.set(index, null);
+    }
+    const says = describePotion(def);
+    this.emit({ t: 'eat', drink: true });
+    this.emit({ t: 'toast', text: `${potionName(def)}: ${says.effect} (${says.lasts.toLowerCase()})` });
+    this.emit({ t: 'inv' });
+    return true;
+  }
+
+  /** The potions run down, and the ones that heal heal (on the server's fixed step). */
+  private tickPotions(): void {
+    if (this.healCool > 0) this.healCool = Math.max(0, this.healCool - STEP);
+    for (const [effect, s] of this.potionFx) {
+      if (effect === 'healing' || effect === 'regen') this.vitals.heal(s.power * STEP);
+      s.left -= STEP;
+      // The stone skin is the class's shield: spent, it is over.
+      if (s.left <= 0 || (effect === 'stoneskin' && !(this.cls && this.cls.absorbAmount > 0))) this.potionFx.delete(effect);
+    }
+    // Night Vision and Water Breathing clear the water for the eyes as well.
+    if (this.potionFx.has('water') || this.potionFx.has('night')) this.waterSight = Math.max(this.waterSight, STEP * 3);
+  }
+
+  /** The potions that survive a log out (the healing one is over in seconds and the stone skin is the class's shield, which does not): effect, seconds left, power. */
+  private fxSave(): [PotionEffect, number, number][] {
+    const out: [PotionEffect, number, number][] = [];
+    for (const [effect, s] of this.potionFx) if (effect !== 'healing' && effect !== 'stoneskin' && s.left > 1) out.push([effect, Math.ceil(s.left), s.power]);
+    return out;
+  }
+
+  private fxLoad(raw: unknown): void {
+    this.potionFx.clear();
+    if (!Array.isArray(raw)) return;
+    for (const row of raw) {
+      if (!Array.isArray(row)) continue;
+      const [effect, left, power] = row as unknown[];
+      if (typeof effect !== 'string' || !(effect in POTION_LABEL) || effect === 'healing' || effect === 'stoneskin') continue;
+      if (typeof left !== 'number' || typeof power !== 'number' || !Number.isFinite(left) || !Number.isFinite(power) || left <= 0 || power <= 0) continue;
+      this.potionFx.set(effect as PotionEffect, { left: Math.min(left, 3600), power: Math.min(power, 10) });
+    }
+  }
+
   // ---- mounts (see mounts.ts) ---------------------------------------------------------------------------------
 
   /** The level a mount asks for: the class level, or the experience level for a character without a class. */
@@ -3450,7 +3717,7 @@ export class Player implements EffectOwner {
       return;
     }
     if (this.riding) return;
-    const id = this.slotMount ?? (this.mode === 'creative' ? MOUNTS[MOUNTS.length - 1].id : null);
+    const id = this.slotMount ?? (this.mode === 'creative' ? 'fenrir_gold' : null);
     const def = mountDef(id);
     if (!id || !def) {
       this.emit({ t: 'toast', text: 'The mount slot is empty. Fenna Longbow, at the market, sells horns: put one in the slot (top right).' });
@@ -3514,6 +3781,7 @@ export class Player implements EffectOwner {
     this.lowerShield();
     const def = mountDef(this.mountId);
     if (!def || this.vitals.dead || this.spectating) return;
+    if (def.power <= 0) return; // a plain mount only carries you
     if (f.left && this.biteCd <= 0) this.mountBite(def.id, def.power);
     if (f.right && this.howlCd <= 0) this.mountHowl(def.id, def.power);
   }
@@ -3635,8 +3903,14 @@ export class Player implements EffectOwner {
    * One hit on a mob by this player's class: the class's multiplier for the kind of damage and a critical roll
    * (the server's own dice), then the mob's usual damage and knockback. `from` is where the push comes from.
    */
+  /** A blow, a shot or a spell from the air: the wings burn hunger at the fighting rate for the next few seconds. */
+  private airFight(): void {
+    if (this.wingFlying) this.wingFightT = WING_FIGHT_SECONDS;
+  }
+
   strike(mob: Mob, base: number, kind: DamageKind, from: { x: number; z: number }, knock = 1, lift = 0): void {
     if (mob.dead || mob.def.invulnerable) return;
+    this.airFight();
     const roll = rollDamage(this.cls?.stats ?? null, kind, base * (this.weakTime > 0 ? WEAK_DAMAGE : 1) * this.companionMight * this.wingMight, this.rand);
     this.mobs.damage(mob, roll.amount, mob.body.x - from.x, mob.body.z - from.z, this.realm.mobEvents, true, knock > 0, true, { knock, lift, by: this });
     this.showHit(mob, roll.amount, roll.crit);
@@ -3681,6 +3955,7 @@ export class Player implements EffectOwner {
   private strikeFoe(base: number, kind: DamageKind, from: { x: number; z: number }, knock = 1, lift = 0): boolean {
     const foe = this.duelFoe();
     if (!foe) return false;
+    this.airFight();
     const roll = rollDamage(this.cls?.stats ?? null, kind, base * (this.weakTime > 0 ? WEAK_DAMAGE : 1) * this.companionMight * this.wingMight, this.rand);
     const kx = foe.body.x - from.x;
     const kz = foe.body.z - from.z;
@@ -3802,6 +4077,7 @@ export class Player implements EffectOwner {
     }
     cls.commit(def.id);
     this.leaveMount();
+    this.airFight();
     this.runAbility(def);
     this.emit({ t: 'cast', slot });
     // The sword swings for the others; a shield bash, a charge and a guard have their own pictures (the client draws them from the cast).
@@ -4128,6 +4404,7 @@ export class Player implements EffectOwner {
   /** Right-click with a staff, wand or spellbook: a bolt that costs the class's resource (a classless player pays in hunger). */
   private castWeapon(weapon: WeaponDef, itemId: number): void {
     this.leaveMount();
+    this.airFight();
     const cls = this.cls;
     const d = this.look();
     const eye = this.eye();
@@ -4564,6 +4841,8 @@ export class Player implements EffectOwner {
 
   /** Absorb experience (an orb reached you, or a cheat). Plays the pickup sound and announces new levels. */
   addXp(amount: number, orb = false): void {
+    // A Wisdom potion: more of everything that comes in (the orbs of the kills, the ore and the furnace alike).
+    if (this.mode === 'survival') amount *= this.fxPower('wisdom');
     const gained = this.xp.add(this.mode === 'survival' ? this.mend(amount) : amount);
     // At the level cap the surplus fills bottles o' enchanting, which are yours to keep, use or trade.
     if (this.mode === 'survival') {
@@ -5044,6 +5323,7 @@ export class Player implements EffectOwner {
     this.sanitizeAccessories();
     this.selected = Math.max(0, Math.min(HOTBAR_SLOTS - 1, p.selected));
     this.oxygenLeft = typeof p.ox === 'number' && p.ox > 0 ? Math.min(OXYGEN_SECONDS, p.ox) : 0;
+    this.fxLoad(p.pf);
     this.peakY = this.body.y;
     this.lastHealth = this.vitals.health;
     this.ach.loadJSON(p.ach);
@@ -5117,6 +5397,7 @@ export class Player implements EffectOwner {
       offhand: plain(this.offhand.toJSON()),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.oxygenLeft > 0 ? { ox: this.oxygenLeft } : {}),
+      ...(this.fxSave().length > 0 ? { pf: this.fxSave() } : {}),
       ...(isleDay != null ? { dy: isleDay } : {}),
       ...(this.emberCooldown > 0 ? { hs: Math.ceil(this.emberCooldown) } : {}),
       ...(this.mountSlot.get(0) ? { mountSlot: plain(this.mountSlot.toJSON()) } : {}),
@@ -5137,7 +5418,7 @@ export class Player implements EffectOwner {
 
   private vitalsCtx() {
     return {
-      eyeInWater: this.body.eyeInWater && !this.body.eyeInLava && !this.helmBreath,
+      eyeInWater: this.body.eyeInWater && !this.body.eyeInLava && !this.helmBreath && this.fxLeft('water') <= 0,
       invulnerable: this.invulnerable,
       hard: this.hardcore,
       respiration: levelOf(this.armor.get(0), ENCH.RESPIRATION),
@@ -5264,9 +5545,12 @@ export class Player implements EffectOwner {
       this.foodSick = 0;
       this.onFire = 0;
       this.rootTime = this.slowTime = this.weakTime = 0;
+      this.potionFx.clear();
+      this.healCool = 0;
       this.waterSight = 0;
       return;
     }
+    this.tickPotions();
     if (this.rootTime > 0) this.rootTime = Math.max(0, this.rootTime - STEP);
     if (this.slowTime > 0 && (this.slowTime -= STEP) <= 0) {
       this.slowTime = 0;
@@ -5351,7 +5635,7 @@ export class Player implements EffectOwner {
 
   /** Set alight for seconds (fire protection shortens it). Creative players and spectators do not burn. */
   private catchFire(seconds: number): void {
-    if (this.invulnerable) return;
+    if (this.invulnerable || this.fxLeft('fire') > 0) return;
     this.onFire = Math.max(this.onFire, seconds * protectionFactor(this.armorProtection('fire')));
   }
 
@@ -5451,7 +5735,7 @@ export class Player implements EffectOwner {
     // A mount runs at its own speed: no sprinting on it (and so no hunger), and no sneaking. A dry mouth cannot sprint either.
     const canSprint = (this.mode === 'creative' || (this.vitals.hunger > 6 && !(this.hasThirst && this.vitals.thirst <= THIRST_NO_SPRINT))) && !this.blocking && !this.mountId;
     const wings = this.wingDef;
-    const move = buildMove(f, this.flying, canSprint, this.spectating, this.speedMul * (this.slowTime > 0 && this.rootTime <= 0 ? this.slowMul : 1), wings, this.wingFlying);
+    const move = buildMove(f, this.flying, canSprint, this.spectating, this.speedMul * (this.rootTime <= 0 ? this.walkMul : this.hasteFactor), wings, this.wingFlying, this.jumpMul);
     this.sprintNow = move.sprint;
     // Rooted: no walking, no jumping (the roots hold the feet).
     if (this.rootTime > 0 && !this.flying) rooted(move);
@@ -5488,7 +5772,7 @@ export class Player implements EffectOwner {
           }
         } else {
           // (Wings take the fall: the wearer lands light.)
-          this.vitals.land(wings ? 0 : this.peakY - b.y, this.vitalsCtx(), protectionFactor(this.armorProtection('fall')));
+          this.vitals.land(wings || this.fxLeft('leaping') > 0 ? 0 : this.peakY - b.y, this.vitalsCtx(), protectionFactor(this.armorProtection('fall')));
         }
       }
       this.peakY = b.y;
@@ -5510,6 +5794,9 @@ export class Player implements EffectOwner {
     if (this.wingFlying) {
       // On the wings: the flight burns hunger as it goes, and ends on the ground (with jump not held), in the water, or on an empty belly.
       this.vitals.addExhaustion(WING_EXHAUSTION_PER_BLOCK * Math.hypot(b.x - px, b.z - pz));
+      // Staying up costs even when still, and fighting from up there costs a lot more: nobody hangs in the sky and picks things off for long.
+      this.vitals.addExhaustion((WING_EXHAUSTION_PER_SECOND + (this.wingFightT > 0 ? WING_FIGHT_EXHAUSTION_PER_SECOND : 0)) * STEP);
+      if (this.wingFightT > 0) this.wingFightT = Math.max(0, this.wingFightT - STEP);
       if (b.inWater || this.vitals.dead) this.flying = false;
       else if (this.vitals.hunger <= WING_MIN_HUNGER) {
         this.flying = false;
@@ -5519,7 +5806,7 @@ export class Player implements EffectOwner {
         this.wingGroundT += STEP;
         if (f.sneak || this.wingGroundT > 0.4) this.flying = false;
       } else this.wingGroundT = 0;
-    }
+    } else this.wingFightT = 0;
     this.checkVoyage();
     this.vitals.tick(STEP, this.vitalsCtx());
 
@@ -6112,7 +6399,7 @@ export class Player implements EffectOwner {
 
   breakTimeAt(x: number, y: number, z: number): number {
     const s = this.held;
-    return breakTime(BLOCKS[this.world.getBlock(x, y, z)], s ? getItem(s.id).tool : null, this.toolEnchants().efficiency, !!s && getItem(s.id).shears);
+    return breakTime(BLOCKS[this.world.getBlock(x, y, z)], s ? getItem(s.id).tool : null, this.toolEnchants().efficiency, !!s && getItem(s.id).shears) / this.digMul;
   }
 
   useOn(x: number, y: number, z: number, nx: number, ny: number, nz: number, fy?: number): boolean {

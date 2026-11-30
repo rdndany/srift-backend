@@ -15,10 +15,11 @@ describe("the server's own territory, as it is told to a client", () => {
     expect(g.some((z) => z.name === 'The Chapel Ruin')).toBe(true);
     expect(g.some((z) => z.name === 'Greykeep')).toBe(false);
     // Every corner of what is listed is ground the generator really protects, and just outside is not (for the town).
-    const gen = (k.land as unknown as { o: { generator: { isProtected(x: number, y: number, z: number): boolean } } }).o.generator;
-    for (const [x, z] of town!.vertices) expect(gen.isProtected(x, 60, z)).toBe(true);
-    expect(gen.isProtected(-HUB_HALF - 1, 60, 0)).toBe(false);
-    expect(gen.isProtected(HUB_HALF, 60, 0)).toBe(false);
+    const gen = (k.land as unknown as { o: { generator: { hubY: number; isProtected(x: number, y: number, z: number): boolean } } }).o.generator;
+    const y = gen.hubY;
+    for (const [x, z] of town!.vertices) expect(gen.isProtected(x, y, z)).toBe(true);
+    expect(gen.isProtected(-HUB_HALF - 1, y, 0)).toBe(false);
+    expect(gen.isProtected(HUB_HALF, y, 0)).toBe(false);
   });
 
   it('has every outpost and vault, from the far side of the map', () => {

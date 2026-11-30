@@ -300,7 +300,7 @@ describe('what a claim lets people do', () => {
     const k = landKit({}, 'adventure', ADVENTURE_SEED);
     const b = k.buyer(10_000_000);
     const gen = makeGenerator(ADVENTURE_SEED, 'adventure');
-    expect(gen.isProtected(0, 70, 0)).toBe(true);
+    expect(gen.isProtected(0, (gen as unknown as { hubY: number }).hubY, 0)).toBe(true);
     const inside = k.land.purchase({ account: ME, ownerName: 'M', name: 'x', vertices: k.rect(-20, -20, 0, 0), idem: 'idem-prot-0001', carries: true }, b);
     expect(inside.ok).toBe(false);
     expect(inside.text).toBe('This territory cannot be claimed.');

@@ -77,6 +77,10 @@ const RUIN_SKIRT = 6;
 const UX = UNDERCROFT_ORIGIN.x;
 const UZ = UNDERCROFT_ORIGIN.z;
 export const UNDERCROFT_DEPTH = 17;
+/** How many blocks under its ground a town (and an outpost, and the chapel) is protected: below that the rock and its caves are the land's. */
+export const PROTECTED_DEPTH = 5;
+/** The vaults have their chambers under them (down to 14 blocks): protected as deep as that. */
+const VAULT_PROTECTED_DEPTH = 16;
 /** The chambers of the cave: ellipses (middle and radii, in blocks), whose roofs arch from 3 up to 7 blocks above the floor. */
 const CAVE_BLOBS: readonly { x: number; z: number; rx: number; rz: number }[] = [
   { x: UX - 4, z: UZ + 12, rx: 10, rz: 7 },
@@ -478,20 +482,35 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     return blocks;
   }
   /**
-   * What players may not change: the whole of Dawnwatch (from bedrock to sky, so nobody digs a hole under a quest
-   * giver or tunnels below the houses), the chapel ruin, and the Hollow Cellar with its stairs. Like a WoW town,
-   * the land around stays free to build and mine in.
+   * The lowest protected block of a made place at (bx, bz), or -1 when the column is not one. A place is protected from `PROTECTED_DEPTH`
+   * blocks under its ground up to the sky: the foundations are safe, but a cave under a town is the land's own and may be mined. The
+   * exceptions are places with a made part deep under the ground: the Undercroft under Ashbrook and the chambers of the vaults, which stay
+   * protected down to their floors.
+   */
+  private plotFloor(bx: number, bz: number): number {
+    if (bx >= -HUB_HALF && bx < HUB_HALF && bz >= -HUB_HALF && bz < HUB_HALF) return this.hubY - PROTECTED_DEPTH;
+    for (const [id, p] of this.outpostPlots) if (this.inPlot(p, bx, bz)) return id === 'ashbrook' ? this.undercroftY - 3 : p.g - PROTECTED_DEPTH;
+    for (const p of this.vaultPlots) if (this.inPlot(p, bx, bz)) return p.g - VAULT_PROTECTED_DEPTH;
+    if (Math.abs(bx - DUNGEON_X) <= RUIN_HALF && Math.abs(bz - DUNGEON_Z) <= RUIN_HALF) return this.ruinY - PROTECTED_DEPTH;
+    return -1;
+  }
+
+  override protectedFloor(x: number, z: number): number {
+    const floor = this.plotFloor(Math.floor(x), Math.floor(z));
+    return floor >= 0 ? floor : super.protectedFloor(x, z);
+  }
+
+  /**
+   * What players may not change: Dawnwatch (from `PROTECTED_DEPTH` blocks under its ground to the sky, so nobody digs a hole under a quest
+   * giver or the houses), the outposts and the vaults, the chapel ruin, and the Hollow Cellar with its stairs. Like a WoW town,
+   * the land around stays free to build and mine in, and so does the rock and the caves deep under a town.
    */
   override isProtected(x: number, y: number, z: number): boolean {
     const bx = Math.floor(x);
     const by = Math.floor(y);
     const bz = Math.floor(z);
-    if (bx >= -HUB_HALF && bx < HUB_HALF && bz >= -HUB_HALF && bz < HUB_HALF) return true;
-    // The outposts and the vaults, from bedrock to sky: nobody tears down a village or breaks a cage.
-    for (const p of this.outpostPlots.values()) if (this.inPlot(p, bx, bz)) return true;
-    for (const p of this.vaultPlots) if (this.inPlot(p, bx, bz)) return true;
-    // The chapel: its ring and the portal in it, from bedrock to sky.
-    if (Math.abs(bx - DUNGEON_X) <= RUIN_HALF && Math.abs(bz - DUNGEON_Z) <= RUIN_HALF) return true;
+    const floor = this.plotFloor(bx, bz);
+    if (floor >= 0) return by >= floor;
     // The dungeon is free to dig and build in (its walls and seals are bedrock): only the bars of its gates and the portal back stay.
     const slot = this.instanceAt(bx, bz);
     if (slot < 0) return false;

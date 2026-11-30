@@ -152,7 +152,9 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   const leaderboardRoutes = createLeaderboardRouter(auth, repo, repo.room, { trustProxy: opts.trustProxy ?? false });
 
   // What the token shop puts in a wallet's Stash, and what the lobby shows a hero wearing (it is in the outfit slot of the saved hero).
-  token.stash = { free: (wallet) => room.stashFree(wallet), count: (wallet, itemId) => room.stashCount(wallet, itemId), give: (wallet, itemId) => room.stashGive(wallet, itemId) };
+  token.stash = { free: (wallet) => room.stashFree(wallet), count: (wallet, itemId) => room.stashCount(wallet, itemId), give: (wallet, itemId) => room.stashGive(wallet, itemId), fits: (wallet, itemId) => room.stashFits(wallet, itemId) };
+  // What is bought goes straight into the bags of the hero that buys it (the Stash above is the fallback of a server with no game to ask).
+  token.bags = { count: (accountId, itemId) => room.bagCount(accountId, itemId), free: (accountId) => room.bagFree(accountId), fits: (accountId, itemId) => room.bagFits(accountId, itemId), give: (accountId, itemId, name) => room.bagGive(accountId, itemId, name) };
   auth.outfitOf = (accountId, _wallet, cls) => room.wornOutfitOf(accountId, cls);
 
   const http = createServer((req, res) => {

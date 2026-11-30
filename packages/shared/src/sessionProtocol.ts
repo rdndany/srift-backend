@@ -242,6 +242,10 @@ export type SessionEvent =
   | { t: 'learned'; ability: AbilityId }
   /** A Codex of Aurelion opened and its piece of gear appeared (`slot` is where it landed in the bags, or -1 when it fell on the ground). */
   | { t: 'codex'; slot: number }
+  /** A repair kit was used on a piece of gear: `n` (one) piece is whole again. */
+  | { t: 'repaired'; n: number }
+  /** A repair kit was right-clicked and the hero is choosing the piece it is for (`on`), or has chosen, or put it away (not `on`). */
+  | { t: 'repairPick'; on: boolean }
   /** An ability was cast (the button, for the sound and the swing); a refused one is a toast instead. */
   | { t: 'cast'; slot: number }
   | { t: 'hurt' }

@@ -293,40 +293,50 @@ describe('outfits through the real server', () => {
     return { ws, joined, messages };
   }
 
-  it('is bought on the website, lands in the Stash (shown to the website), and the old wear route is gone', async () => {
+  it('is bought in the game, lands in the inventory at once (no reload), and the old wear route is gone', async () => {
     const ann = await signIn('Ann');
-    expect((await post('/token/buy', { sku: 'outfit:crimson-warden' }, ann.cookie)).status).toBe(400); // (no tokens yet)
+    expect((await post('/token/buy', { sku: 'outfit:crimson-warden' }, ann.cookie)).status).toBe(409); // (the hero has to be in the game: that is where the set goes)
     repo.tokens.insertTrade({ wallet: ann.wallet, ref: 'gift', kind: 'trade', amount: 200, note: 'Test funds', now: Date.now() });
+    expect((await (await get('/token/me', ann.cookie)).json()).bagFree).toBeNull();
+
+    const inWorld = await enter('Ann', ann.cookie);
+    expect(inWorld.joined.look).toBe(look); // (she enters in her own clothes: a set is worn only from the outfit slot)
+    const hero = server.room.player((inWorld.joined as unknown as { id: number }).id)!;
+    const before = hero.inventory.countOf(outfitSetItemId('crimson-warden'));
+    inWorld.messages.length = 0;
 
     const bought = await (await post('/token/buy', { sku: 'outfit:crimson-warden' }, ann.cookie)).json();
     expect(bought).toMatchObject({ sku: 'outfit:crimson-warden', price: 60 });
     expect(bought.me.balance).toBe(140);
     expect(bought.me.outfits.find((o: { id: string }) => o.id === 'crimson-warden')).toMatchObject({ have: 1, cls: 'warrior' });
-    expect(bought.me.stashFree).toBe(STASH_SLOTS - 1);
+    expect(typeof bought.me.bagFree).toBe('number');
+    expect(hero.inventory.countOf(outfitSetItemId('crimson-warden'))).toBe(before + 1);
+    // The hero is told, in the next picture it gets, to redraw its bags.
+    await until('told', () => inWorld.messages.some((m) => m.t === 'events' && m.events.some((e) => e.t === 'inv')));
     expect((await get('/token/me', ann.cookie)).status).toBe(200);
     expect((await post('/token/outfit', { id: 'crimson-warden' }, ann.cookie)).status).toBe(404);
-
-    // She enters the world in her own clothes: a set is worn only from the outfit slot.
-    const inWorld = await enter('Ann', ann.cookie);
-    expect(inWorld.joined.look).toBe(look);
     inWorld.ws.close();
   });
 
-  it('is refused with a full Stash, and sells the same set to the same wallet again', async () => {
+  it('is refused with full bags, with a line that says so, and sells the same set again while there is room', async () => {
     const mia = await signIn('Mia', 'mage');
     repo.tokens.insertTrade({ wallet: mia.wallet, ref: 'gift', kind: 'trade', amount: 1000, note: 'Test funds', now: Date.now() });
-    // Her Stash, as saved, has room for two more things.
-    repo.room.setJson(`stash:${mia.wallet}`, [...new Array(STASH_SLOTS - 2).fill([I.DIAMOND, 1, 0]), null, null]);
+    const inWorld = await enter('Mia', mia.cookie);
+    const hero = server.room.player((inWorld.joined as unknown as { id: number }).id)!;
+    // Her bags have room for two more things.
+    hero.clearInventory();
+    const usable = Array.from({ length: hero.inventory.size }, (_, i) => i).filter((i) => hero.inventory.isUsable(i));
+    usable.forEach((i, n) => hero.inventory.set(i, n < usable.length - 2 ? makeStack(I.DIAMOND, 1) : null));
     expect((await post('/token/buy', { sku: 'outfit:stormcaller' }, mia.cookie)).status).toBe(200);
     expect((await post('/token/buy', { sku: 'outfit:stormcaller' }, mia.cookie)).status).toBe(200); // (the same set again: one more item)
     const full = await post('/token/buy', { sku: 'outfit:stormcaller' }, mia.cookie);
     expect(full.status).toBe(409);
-    expect((await full.json()).error).toMatch(/Stash is full/);
+    expect((await full.json()).error).toMatch(/not enough space in your inventory/i);
     const me = await (await get('/token/me', mia.cookie)).json();
-    expect(me.stashFree).toBe(0);
+    expect(me.bagFree).toBe(0);
     expect(me.balance).toBe(1000 - 60 * 2);
+    inWorld.ws.close();
   });
-
   it('needs a signed-in wallet', async () => {
     expect((await post('/token/buy', { sku: 'outfit:mossback' })).status).toBe(401);
   });

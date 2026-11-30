@@ -385,9 +385,11 @@ export class Realm {
       loot: (mob, x, y, z) => {
         const owner = mob.killedBy ?? undefined;
         const fancy = this.creativeLoot(owner);
+        // A Jewel Luck potion of the killer makes the jewel come more often.
+        const luck = owner != null && typeof (owner as Player).fxPower === 'function' ? (owner as Player).fxPower('jewels') : 1;
         const found = fancy
-          ? [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand)]
-          : [bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand)];
+          ? [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)]
+          : [bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)];
         for (const item of found) {
           if (item === null) continue;
           const a = this.rand() * Math.PI * 2;

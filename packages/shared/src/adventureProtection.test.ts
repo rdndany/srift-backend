@@ -9,6 +9,8 @@ import {
   INSTANCE_STRIDE,
   NPCS,
   NPC_LEASH,
+  PROTECTED_DEPTH,
+  blockIndex,
   makeGenerator,
   makeStack,
   mulberry32,
@@ -47,9 +49,13 @@ const topOf = (world: HeadlessWorld): number => {
 };
 
 describe('the protected places of Adventure', () => {
-  it('cover the village (bedrock to sky), the chapel and the Hollow Cellar, and nothing of the wilderness', () => {
+  it('cover the village (five blocks under the ground to the sky), the chapel and the Hollow Cellar, and nothing of the wilderness', () => {
     expect(generator.isProtected(0, Y - 1, 0)).toBe(true);
-    expect(generator.isProtected(0, 2, 0)).toBe(true);
+    expect(generator.isProtected(0, Y - PROTECTED_DEPTH, 0)).toBe(true);
+    // Under that the rock and its caves are the land's: they may be mined (a cave found under the town).
+    expect(generator.isProtected(0, Y - PROTECTED_DEPTH - 1, 0)).toBe(false);
+    expect(generator.isProtected(0, 2, 0)).toBe(false);
+    expect(generator.isProtected(-38, Y - 20, 37)).toBe(false);
     expect(generator.isProtected(-38, Y, 37)).toBe(true);
     expect(generator.isProtected(37, 200, -38)).toBe(true);
     expect(generator.isProtected(38, Y - 1, 0)).toBe(false); // the skirt around the village
@@ -66,6 +72,22 @@ describe('the protected places of Adventure', () => {
     expect(generator.isProtected(generator.instanceEntry(0)!.x, generator.cellarY + 2, generator.roomZ)).toBe(false);
     // The land under the old cellar's place is plain land now, and free.
     expect(generator.isProtected(4110, generator.cellarY + 2, 0)).toBe(false);
+  });
+
+  it('put a saved chunk back only from five blocks under the ground up (a mined cave under the town stays mined)', () => {
+    const data = generator.generateChunk(0, 0);
+    const lx = 5;
+    const lz = 5;
+    const at = (y: number): number => blockIndex(lx, y, lz);
+    const deep = Y - PROTECTED_DEPTH - 3;
+    const shallow = Y - PROTECTED_DEPTH + 1;
+    const wasDeep = data[at(deep)];
+    const wasShallow = data[at(shallow)];
+    data[at(deep)] = wasDeep === B.AIR ? B.STONE : B.AIR;
+    data[at(shallow)] = wasShallow === B.AIR ? B.STONE : B.AIR;
+    expect(generator.mendProtected(0, 0, data)).toBe(true);
+    expect(data[at(shallow)]).toBe(wasShallow); // inside the protected depth: put back
+    expect(data[at(deep)]).not.toBe(wasDeep); // under it: the change stays
   });
 
   it('are the same in an ordinary world: nothing is', () => {

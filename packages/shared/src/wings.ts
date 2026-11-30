@@ -140,6 +140,15 @@ export const wingByNumber = (n: number | null | undefined): WingDef | null => (n
 
 /** Hunger burned for every block flown (running burns 0.1 a block: the wings are a little kinder). */
 export const WING_EXHAUSTION_PER_BLOCK = 0.06;
+/**
+ * Hunger burned for every second on the wings, hovering included (4 exhaustion is one hunger point: 0.4 a second is a point every ten seconds,
+ * so a full belly lasts a few minutes in the air). Without it a hero could hang in the sky, still, for free.
+ */
+export const WING_EXHAUSTION_PER_SECOND = 0.4;
+/** On top of that, every second spent fighting from the air (a blow, a shot, a spell landed or cast in the last few seconds): a point every 3 seconds or so. */
+export const WING_FIGHT_EXHAUSTION_PER_SECOND = 1.0;
+/** How long after a blow, a shot or a spell the wings keep burning the fighting rate. */
+export const WING_FIGHT_SECONDS = 4;
 /** Below this much hunger the wings fold: the wearer is too weak to keep them beating. */
 export const WING_MIN_HUNGER = 3;
 /** The push (blocks per second) a takeoff from the ground gives, so the wearer rises clear of the grass. */

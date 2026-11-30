@@ -1,5 +1,6 @@
 import { cleanPlayerName, parseLookCode } from './look';
 import type { MobKind } from './mobs';
+import type { PotionEffect } from './items';
 import type { VehicleKind } from './vehicles';
 import type { MenuKind } from './menu';
 import type { Offer, Profession } from './trading';
@@ -148,10 +149,14 @@ export interface SelfView {
   dead: boolean;
   /** Seconds of the Poison status effect left. Left out when there is none. */
   poison?: number;
-  /** How fast a monster's roots or slowness let you move (0 rooted, else the share of your speed). Left out when you are free: the client's own steps use it. */
+  /** How fast the roots, the slowness of a monster and a Speed potion let you move (0 rooted, else the share of your speed, above 1 when quickened). Left out when it is 1: the client's own steps use it. */
   mv?: number;
   /** Seconds of the Hunger sickness status effect left. Left out when there is none. */
   foodSick?: number;
+  /** The potions at work: seconds left of each effect (rounded). Left out when there are none. The speed and the jump they give are in `mv` and `jm`. */
+  potions?: Partial<Record<PotionEffect, number>>;
+  /** How many times as fast the feet leave the ground under a Leaping potion. Left out when it is 1: the client's own jumps use it. */
+  jm?: number;
   /** Experience level, and how full the bar is (0..1). */
   level: number;
   xpProgress: number;
@@ -233,7 +238,7 @@ export interface InventoryView {
 }
 
 /** A status or a buff on another player, for their target frame. `n` is seconds left, or points left in an absorb shield. */
-export type StatusKind = 'poison' | 'burn' | 'root' | 'slow' | 'weak' | 'hunger' | 'guard' | 'shield' | 'evade';
+export type StatusKind = 'poison' | 'burn' | 'root' | 'slow' | 'weak' | 'hunger' | 'guard' | 'shield' | 'evade' | PotionEffect;
 export interface StatusView {
   k: StatusKind;
   n: number;

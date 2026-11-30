@@ -135,6 +135,7 @@ function statusOf(p: Player): StatusView[] {
   if (p.slowTime > 0.05) out.push({ k: 'slow', n: sec(p.slowTime) });
   if (p.weakTime > 0.05) out.push({ k: 'weak', n: sec(p.weakTime) });
   if (p.foodSick > 0.05) out.push({ k: 'hunger', n: sec(p.foodSick) });
+  for (const [effect, s] of p.potionFx) if (s.left > 0.05 && effect !== 'healing') out.push({ k: effect, n: sec(s.left) });
   const cls = p.cls;
   if (cls && cls.reductionLeft > 0.05) out.push({ k: 'guard', n: sec(cls.reductionLeft) });
   if (cls && cls.absorbAmount > 0.5) out.push({ k: 'shield', n: Math.ceil(cls.absorbAmount) });
@@ -557,6 +558,49 @@ export class GameRoom {
   /** How many of an item a wallet's stash holds. */
   stashCount(wallet: string, itemId: number): number {
     return this.stashFor(wallet).countOf(itemId);
+  }
+
+  /** The member that is the hero `accountId`, when it is in the game. */
+  private heroInGame(accountId: string): Member | null {
+    for (const m of this.members.values()) if (m.key === accountId) return m;
+    return null;
+  }
+
+  /** How many of an item the hero in the game carries in its bags (0: none, or it is not in the game). */
+  bagCount(accountId: string, itemId: number): number {
+    return this.heroInGame(accountId)?.player.inventory.countOf(itemId) ?? 0;
+  }
+
+  /** Empty slots in the bags of the hero in the game (null: it is not in the game). */
+  bagFree(accountId: string): number | null {
+    const m = this.heroInGame(accountId);
+    if (!m) return null;
+    const c = m.player.inventory;
+    let n = 0;
+    for (let i = 0; i < c.size; i++) if (!c.get(i) && c.isUsable(i)) n++;
+    return n;
+  }
+
+  /** Would one of an item fit in the bags of the hero in the game? Null when the hero is not in the game. */
+  bagFits(accountId: string, itemId: number): boolean | null {
+    const m = this.heroInGame(accountId);
+    return m ? m.player.inventory.canFit(makeStack(itemId, 1)) : null;
+  }
+
+  /**
+   * Put one of an item in the bags of the hero in the game, at once: it is in the next picture the hero gets, with a line saying so. It is
+   * paid for, so the hero is written down now and not left for the next autosave. False when it is not in the game or does not fit.
+   */
+  bagGive(accountId: string, itemId: number, name: string): boolean {
+    const m = this.heroInGame(accountId);
+    if (!m || !m.player.receivePurchase(itemId, name)) return false;
+    this.savePlayer(m);
+    return true;
+  }
+
+  /** Would one of an item fit in a wallet's stash (a free slot, or a stack of it with room)? */
+  stashFits(wallet: string, itemId: number): boolean {
+    return this.stashFor(wallet).canFit(makeStack(itemId, 1));
   }
 
   /** Put one of an item in a wallet's stash, and write it down at once (it is something the wallet paid for). False when it does not fit: nothing is put in. */
@@ -2474,7 +2518,9 @@ export class GameRoom {
       ...(p.bottleSec >= 0 ? { ox: round(p.bottleSec), oxn: p.bottleSpare } : {}),
       dead: p.vitals.dead,
       ...(p.poison > 0.05 ? { poison: round(p.poison) } : {}),
-      ...(p.moveMul < 1 ? { mv: round(p.moveMul) } : {}),
+      ...(p.moveMul !== 1 ? { mv: round(p.moveMul) } : {}),
+      ...(p.potionFx.size > 0 ? { potions: Object.fromEntries([...p.potionFx].filter(([, s]) => s.left > 0.05).map(([effect, s]) => [effect, Math.ceil(s.left)])) } : {}),
+      ...(p.jumpMul !== 1 ? { jm: round(p.jumpMul) } : {}),
       ...(p.foodSick > 0.05 ? { foodSick: round(p.foodSick) } : {}),
       level: p.xp.level,
       xpProgress: round(p.xp.progress),

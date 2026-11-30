@@ -26,6 +26,9 @@ import {
   parsePlayerSave,
   parseSessionMessage,
   shopOf,
+  STORY_QUESTS,
+  mountFights,
+  worldMounts,
   tooltipLines,
   type InputFrame,
   type SessionEvent,
@@ -84,8 +87,8 @@ function equip(s: GameSession, id: (typeof MOUNTS)[number]['id'] = 'fenrir'): vo
   s.tick(idle());
 }
 describe('the mounts', () => {
-  it('are four Fenrir, each with a horn item of its own', () => {
-    expect(MOUNTS.map((m) => m.id)).toEqual(['fenrir', 'fenrir_black', 'fenrir_blue', 'fenrir_gold']);
+  it('are four Fenrir and a plain wolf, each with a horn item of its own', () => {
+    expect(MOUNTS.map((m) => m.id)).toEqual(['fenrir', 'fenrir_black', 'fenrir_blue', 'fenrir_gold', 'wolf']);
     const ids = new Set(MOUNTS.map((m) => mountItemId(m.id)));
     expect(ids.size).toBe(MOUNTS.length);
     for (const m of MOUNTS) {
@@ -98,18 +101,39 @@ describe('the mounts', () => {
     expect(mountOfItem(I.MOUNT_BASE + MOUNTS.length)).toBeNull();
   });
 
-  it('get faster and dearer as they get rarer', () => {
-    for (let i = 1; i < MOUNTS.length; i++) {
-      expect(MOUNTS[i].speed).toBeGreaterThanOrEqual(MOUNTS[i - 1].speed);
-      expect(MOUNTS[i].price).toBeGreaterThanOrEqual(MOUNTS[i - 1].price);
-      expect(MOUNTS[i].level).toBeGreaterThanOrEqual(MOUNTS[i - 1].level);
+  it('are, the Fenrir, faster and higher in level as they get rarer, and all faster than walking', () => {
+    const fenrir = MOUNTS.filter((m) => m.source === 'shop');
+    expect(fenrir.map((m) => m.id)).toEqual(['fenrir', 'fenrir_black', 'fenrir_blue', 'fenrir_gold']);
+    for (let i = 1; i < fenrir.length; i++) {
+      expect(fenrir[i].speed).toBeGreaterThanOrEqual(fenrir[i - 1].speed);
+      expect(fenrir[i].level).toBeGreaterThanOrEqual(fenrir[i - 1].level);
     }
-    expect(MOUNTS[0].speed).toBe(1.6);
+    expect(fenrir[0].speed).toBe(1.6);
+    for (const m of MOUNTS) expect(m.speed).toBeGreaterThan(1);
   });
 
-  it('have horns that the ranger quartermaster sells at their price', () => {
+  it('give the world one plain mount, the Riding Wolf, which is slower than any Fenrir and does not fight', () => {
+    expect(worldMounts().map((m) => m.id)).toEqual(['wolf']);
+    const wolf = mountDef('wolf')!;
+    for (const m of MOUNTS.filter((x) => x.source === 'shop')) expect(wolf.speed).toBeLessThan(m.speed);
+    expect(wolf.power).toBe(0);
+    expect(mountFights(wolf)).toBe(false);
+    expect(mountFights(mountDef('fenrir'))).toBe(true);
+    expect(wolf.price).toBeGreaterThan(0);
+    expect(wolf.horn).toBe('Horn of the Riding Wolf');
+  });
+
+  it('have the horn of the wolf, and only that one, sold by the ranger quartermaster at its price (the Fenrir are for the token shop only)', () => {
     const stock = shopOf('fenna')!.stock;
-    for (const m of MOUNTS) expect(stock.find((w) => w.id === mountItemId(m.id))?.price).toBe(m.price);
+    for (const m of worldMounts()) expect(stock.find((w) => w.id === mountItemId(m.id))?.price).toBe(m.price);
+    for (const m of MOUNTS.filter((x) => x.source === 'shop')) expect(stock.some((w) => w.id === mountItemId(m.id))).toBe(false);
+  });
+
+  it('are given by no quest but the one for the wolf', () => {
+    const given = new Set<number>();
+    for (const q of STORY_QUESTS) for (const r of [...q.reward.items, ...(q.give ?? [])]) given.add(r.id);
+    expect(given.has(mountItemId('wolf'))).toBe(true);
+    for (const m of MOUNTS.filter((x) => x.source === 'shop')) expect(given.has(mountItemId(m.id)), m.id).toBe(false);
   });
 
   it('have horns with a tooltip that says what they do, in red when the level is too low', () => {
@@ -119,6 +143,8 @@ describe('the mounts', () => {
     expect(lines[1].text).toBe('Mount');
     expect(text).toContain('+100% movement speed');
     expect(text).toContain('Right-click to put it in the mount slot');
+    expect(text).toContain('Sold in the Shop for $SOLRIFT');
+    expect(tooltipLines(makeStack(mountItemId('wolf'), 1), 'warrior', 30).map((l) => l.text).join('\n')).not.toContain('Sold in the Shop');
     expect(lines.find((l) => l.text === 'Requires level 30')?.color).toBe('warn');
     expect(tooltipLines(makeStack(mountItemId('fenrir'), 1), 'warrior', 9).find((l) => l.text === 'Requires level 30')?.color).toBe('warn');
     expect(tooltipLines(makeStack(mountItemId('fenrir'), 1), 'warrior', 30).find((l) => l.text === 'Requires level 30')?.color).toBe('stat');
@@ -633,6 +659,15 @@ describe('the skills of a mount', () => {
     expect(s.mountView().cd[0]).toBeGreaterThan(0);
     seconds(s, MOUNT_BITE.cooldown, { left: true });
     expect(cow.health).toBeLessThan(once);
+  });
+
+  it('are not a plain mount\'s: the wolf only carries you, and its buttons do nothing', () => {
+    const { s } = mounted('wolf');
+    const cow = mobAt(s, 'cow', 0, -3);
+    seconds(s, 1, { left: true, right: true });
+    expect(cow.health).toBe(cow.maxHealth);
+    expect(s.mountView().cd).toEqual([0, 0]);
+    expect(mountEvents(s.drainEvents()).filter((e) => e.startsWith('bite') || e.startsWith('howl'))).toEqual([]);
   });
 
   it('hurt more from a better mount', () => {

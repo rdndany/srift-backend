@@ -482,6 +482,36 @@ export const ITEM_TILES = [
   'fresh_water_bottle',
   'coconut',
   'fried_egg',
+  // sold in the token shop only (see `I.REPAIR_KIT`)
+  'repair_kit',
+  // the potions, sold in the token shop only (see `POTIONS`)
+  'speed_potion_small',
+  'speed_potion_large',
+  // the other potions (`potion_<effect>_<size>`, see `POTIONS`)
+  'potion_healing_small',
+  'potion_healing_large',
+  'potion_antidote_small',
+  'potion_antidote_large',
+  'potion_fire_small',
+  'potion_fire_large',
+  'potion_water_small',
+  'potion_water_large',
+  'potion_night_small',
+  'potion_night_large',
+  'potion_stoneskin_small',
+  'potion_stoneskin_large',
+  'potion_leaping_small',
+  'potion_leaping_large',
+  'potion_mining_small',
+  'potion_mining_large',
+  'potion_wisdom_small',
+  'potion_wisdom_large',
+  'potion_regen_small',
+  'potion_regen_large',
+  'potion_jewels_small',
+  'potion_jewels_large',
+  // the horn of the plain mount the world gives (see `MOUNTS`)
+  'horn_wolf',
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */
@@ -490,11 +520,12 @@ export const TILE_NAMES: readonly string[] = [...BLOCK_TILES, ...ITEM_TILES];
 export type SoundKind = 'none' | 'stone' | 'dirt' | 'grass' | 'sand' | 'gravel' | 'wood' | 'glass' | 'leaves' | 'snow' | 'water';
 
 /**
- * Texture atlas layout (tiles are square). 16 by 64 is 1024 tiles, twice the old 512.
+ * Texture atlas layout (tiles are square). 16 by 128 is 2048 tiles (it was 1024, and 512 before that). Only the block tiles, which come
+ * first and are few, go through the chunk mesher, where a tile number of 1000 and over means the leaf fuzz: the item sprites after them may use the rest.
  * The count stays a power of two: the world mesh packs a tile index into that many bits.
  */
 export const ATLAS_COLS = 16;
-export const ATLAS_ROWS = 64;
+export const ATLAS_ROWS = 128;
 export const ATLAS_TILES = ATLAS_COLS * ATLAS_ROWS;
 export const TILE_PX = 16;
 

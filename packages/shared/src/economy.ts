@@ -4,7 +4,7 @@ import { gearValue, rollGear, type GearRoll, type Rarity } from './gear';
 import { mulberry32 } from './noise';
 import type { ItemStack } from './inventory';
 import { I, armorId, bagSlotsOf, companionItemId, mountItemId, necklaceId, ringId, skillBookAbility, toolId, wingItemId } from './items';
-import { MOUNTS } from './mounts';
+import { worldMounts } from './mounts';
 import { COMPANIONS } from './companions';
 import { WINGS } from './wings';
 import { ACCESSORY_MATERIALS, type AccessoryMaterial } from './accessories';
@@ -193,7 +193,7 @@ export const SHOPS: readonly ShopDef[] = [
   },
   {
     npc: 'fenna',
-    line: 'Bows, bolts and everything for the long shot. Keep your quiver full and your distance longer. The Ranger\'s skill books are on the end of the counter: right-click one to learn it. And the horns on the shelf behind me call a Fenrir, a great wolf in armour: put one in the mount slot (top right of the screen), then press H to ride. The wings hanging from the rafters are for those who would rather not ride: wear a pair in the wing slot and double-tap jump to take to the air. And the little ones in the cages by the door are companions: wear one in the companion slot and it follows you about, lending a hand.',
+    line: 'Bows, bolts and everything for the long shot. Keep your quiver full and your distance longer. The Ranger\'s skill books are on the end of the counter: right-click one to learn it. And the horn on the shelf behind me calls a riding wolf, tame and quick: put it in the mount slot (top right of the screen), then press H to ride. The wings hanging from the rafters are for those who would rather not ride: wear a pair in the wing slot and double-tap jump to take to the air. And the little ones in the cages by the door are companions: wear one in the companion slot and it follows you about, lending a hand.',
     stock: [
       ware(I.ARROW, 16, 32),
       ware(I.ARROW, 64, 120),
@@ -209,8 +209,8 @@ export const SHOPS: readonly ShopDef[] = [
       ware(I.SHEARS, 1, 60),
       ware(I.BOAT, 1, 50),
       ware(I.MINECART, 1, 90),
-      // The horns that teach a mount (see mounts.ts): right-click one to put it in the mount slot, then press H to ride.
-      ...MOUNTS.map((m) => ware(mountItemId(m.id), 1, m.price)),
+      // The horn of a mount the world gives (see mounts.ts; the Fenrir are sold in the token shop only): right-click it to put it in the mount slot, then press H to ride.
+      ...worldMounts().map((m) => ware(mountItemId(m.id), 1, m.price)),
       // The wings (see wings.ts): right-click a pair to put it in the wing slot, then double-tap jump to fly. The first pairs are dear, the second pairs dearer.
       ...WINGS.map((w) => ware(wingItemId(w.id), 1, w.tier === 1 ? 3000 : 9000)),
       // The companions (see companions.ts): right-click one to put it in the companion slot, and it follows at your shoulder.

@@ -43,6 +43,7 @@ import {
   getItem,
   jewelDrop,
   jewelDropChance,
+  POTIONS,
   jewelKind,
   makeGenerator,
   makeStack,
@@ -835,6 +836,45 @@ describe('where they are found and sold', () => {
     }
     expect(s).toBeDefined();
     expect(found).toBeGreaterThan(0);
+  });
+
+  it('a Jewel Luck potion makes the chance bigger, by its power, and never past certain', () => {
+    const rand = () => 0.02; // zombie: 1.2% (nothing), x2 = 2.4% (a jewel), x3 more still
+    expect(jewelDrop('zombie', rand)).toBeNull();
+    expect(jewelDrop('zombie', rand, 2)).not.toBeNull();
+    expect(jewelDrop('zombie', () => 0.99, 1000)).not.toBeNull();
+    expect(jewelDrop('cow', () => 0, 1000)).toBeNull(); // luck makes a chance bigger, it does not make one
+    const count = (luck: number): number => {
+      const r = mulberry32(5);
+      let n = 0;
+      for (let i = 0; i < 40000; i++) if (jewelDrop('enderman', r, luck) !== null) n++;
+      return n;
+    };
+    expect(count(3)).toBeGreaterThan(count(1) * 2.5);
+    expect(count(3)).toBeLessThan(count(1) * 3.5);
+  });
+
+  it('the kills of a player who has drunk a Jewel Luck potion leave more jewels', () => {
+    const kills = (potion: boolean): number => {
+      let found = 0;
+      for (let seed = 1; seed <= 250; seed++) {
+        const t = make('warrior', seed);
+        if (potion) {
+          t.inventory.set(0, makeStack(POTIONS.find((p) => p.effect === 'jewels' && p.size === 'large')!.item));
+          expect(t.drinkPotion(0)).toBe(true);
+        }
+        const p = t.body;
+        const mob = t.mobs.spawn('enderman', p.x + 3, p.y, p.z + 3)!;
+        mob.health = 1;
+        t.mobs.damage(mob, 99, 0, 0, t.realm.mobEvents, true, true, true, { by: t });
+        found += [...t.drops.drops].filter((d) => jewelKind(d.stack.id)).length;
+      }
+      return found;
+    };
+    const plain = kills(false);
+    const lucky = kills(true);
+    expect(plain).toBeGreaterThan(0);
+    expect(lucky).toBeGreaterThan(plain * 1.8);
   });
 
   it('picking a jewel up off the ground has the same sound, and other items do not', () => {

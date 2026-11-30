@@ -118,6 +118,14 @@ export abstract class Menu {
     return stack && canRollGear(stack.id) ? stack : null;
   }
 
+  /** Is slot `i` a piece of gear (carried or worn) that has worn and a Repair Kit can make whole again? */
+  repairFits(i: number): boolean {
+    const slot = this.slots[i];
+    if (!slot || slot.kind !== 'normal' || !this.jewelContainers().includes(slot.container)) return false;
+    const stack = slot.container.get(slot.index);
+    return !!stack && stack.damage > 0 && getItem(stack.id).durability > 0;
+  }
+
   /** Would the jewel in the hand do something to the piece in slot `i`? (Not when it would be refused.) */
   jewelFits(i: number): boolean {
     const kind = this.cursor ? jewelKind(this.cursor.id) : null;

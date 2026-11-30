@@ -271,6 +271,48 @@ describe('flying on them', () => {
     expect(toasts(s).join(' ')).toContain('too hungry');
   });
 
+  it('burns hunger even when hovering still, so nobody hangs in the sky for free', () => {
+    const s = make();
+    s.wingSlot.set(0, makeStack(wingItemId('skywings'), 1));
+    s.apply({ t: 'fly' });
+    for (let i = 0; i < 20; i++) s.tick(idle({ jump: true }));
+    const v = (s as unknown as { vitals: { hunger: number; saturation: number; exhaustion: number } }).vitals;
+    const before = v.hunger * 4 + v.saturation * 4 + 4 - v.exhaustion;
+    // Hold the height and stay put for a minute.
+    for (let i = 0; i < 20 * 60; i++) s.tick(idle());
+    const burned = before - (v.hunger * 4 + v.saturation * 4 + 4 - v.exhaustion);
+    expect(burned).toBeGreaterThan(15); // ~0.4 exhaustion a second: about 24 a minute
+  });
+
+  it('burns much more while fighting from the air', () => {
+    const burn = (fight: boolean): number => {
+      const s = make();
+      s.wingSlot.set(0, makeStack(wingItemId('skywings'), 1));
+      s.apply({ t: 'fly' });
+      for (let i = 0; i < 20; i++) s.tick(idle({ jump: true }));
+      const v = (s as unknown as { vitals: { hunger: number; saturation: number; exhaustion: number } }).vitals;
+      const total = (): number => v.hunger * 4 + v.saturation * 4 - v.exhaustion;
+      const before = total();
+      for (let i = 0; i < 20 * 10; i++) {
+        if (fight) (s as unknown as { airFight(): void }).airFight();
+        s.tick(idle());
+      }
+      return before - total();
+    };
+    expect(burn(true)).toBeGreaterThan(burn(false) * 2);
+  });
+
+  it('stops the fighting rate a few seconds after the last blow', () => {
+    const s = make();
+    s.wingSlot.set(0, makeStack(wingItemId('skywings'), 1));
+    s.apply({ t: 'fly' });
+    for (let i = 0; i < 20; i++) s.tick(idle({ jump: true }));
+    (s as unknown as { airFight(): void }).airFight();
+    expect((s as unknown as { wingFightT: number }).wingFightT).toBeGreaterThan(0);
+    for (let i = 0; i < 20 * 6; i++) s.tick(idle());
+    expect((s as unknown as { wingFightT: number }).wingFightT).toBe(0);
+  });
+
   it('is quicker than walking, and the second wings are quicker than the first', () => {
     const far = (wing: string | null): number => {
       const s = make();

@@ -252,7 +252,170 @@ export const I = {
   COCONUT: 626,
   /** An egg cooked on a fire: the chickens of the island are a steady meal. */
   FRIED_EGG: 627,
+  /** Sold in the token shop and nowhere else (no recipe, no drop, no loot): right-click it and everything you carry or wear that wears out is made whole again. Used up. */
+  REPAIR_KIT: 628,
+  /** The potions (see `POTIONS`), sold in the token shop and nowhere else (no recipe, no drop, no loot): right-click one to drink it. */
+  SPEED_POTION_SMALL: 629,
+  SPEED_POTION_LARGE: 630,
+  /** The other potions: 631 + 2 times the place of the effect in `POTION_EFFECTS_AFTER_SPEED`, and one more for the large one (631 to 652). */
+  POTION_BASE: 631,
 } as const;
+
+/**
+ * What a potion does when it is drunk. The potions are sold in the token shop and nowhere else (no recipe, no drop, no loot), each in a small and a
+ * large size. What `power` means depends on the effect (see `describePotion`, which says it in words):
+ *  - speed: you move `power` times as fast (on foot or mounted), for `seconds`
+ *  - healing: `power` of your health comes back over `seconds` (the large one also cures poison and hunger sickness)
+ *  - antidote: poison and hunger sickness are cured at once, and cannot touch you for `seconds`
+ *  - fire: you cannot burn and lava and flames do you no harm, for `seconds`
+ *  - water: you breathe under water and see clearly in it, for `seconds`
+ *  - night: you see in the dark (and clearly under water), for `seconds`
+ *  - stoneskin: a shield soaks up the next `power` damage, for up to `seconds`
+ *  - leaping: you jump `power` times as fast off the ground (higher) and take no fall damage, for `seconds`
+ *  - mining: you break blocks `power` times as fast, for `seconds`
+ *  - wisdom: you gain `power` times the experience, for `seconds`
+ *  - regen: you regain `power` health a second, for `seconds`
+ *  - jewels: the monsters you kill leave a jewel `power` times as often, for `seconds`
+ */
+export type PotionEffect = 'speed' | 'healing' | 'antidote' | 'fire' | 'water' | 'night' | 'stoneskin' | 'leaping' | 'mining' | 'wisdom' | 'regen' | 'jewels';
+
+export interface PotionDef {
+  /** The item. */
+  item: number;
+  effect: PotionEffect;
+  size: 'small' | 'large';
+  /** How strong it is: the meaning is given by the effect (see `PotionEffect`). */
+  power: number;
+  /** How long it works (for the healing one, the time it takes to heal). */
+  seconds: number;
+  /** The colour of the liquid (the picture, and the line of the tooltip). */
+  color: string;
+}
+
+/** The effects other than speed, in the order of their ids (`I.POTION_BASE`): new ones go on the end. */
+const POTION_EFFECTS_AFTER_SPEED: readonly PotionEffect[] = ['healing', 'antidote', 'fire', 'water', 'night', 'stoneskin', 'leaping', 'mining', 'wisdom', 'regen', 'jewels'];
+
+/** What each effect is called, and the colour of its liquid. */
+export const POTION_LABEL: Record<PotionEffect, string> = {
+  speed: 'Speed',
+  healing: 'Healing',
+  antidote: 'Antidote',
+  fire: 'Fire Resistance',
+  water: 'Water Breathing',
+  night: 'Night Vision',
+  stoneskin: 'Stoneskin',
+  leaping: 'Leaping',
+  mining: 'Mining Haste',
+  wisdom: 'Wisdom',
+  regen: 'Regeneration',
+  jewels: 'Jewel Luck',
+};
+
+/** What an effect does, in a line (the buff on the HUD says it: the potion's own size is not known there). */
+export const POTION_BLURB: Record<PotionEffect, string> = {
+  speed: 'You move faster, on foot and mounted.',
+  healing: 'Your health comes back.',
+  antidote: 'Poison and hunger sickness cannot touch you.',
+  fire: 'You cannot burn, and lava and flames do you no harm.',
+  water: 'You breathe under water and see clearly in it.',
+  night: 'You see in the dark.',
+  stoneskin: 'A shield of stone soaks up the blows you take.',
+  leaping: 'You jump higher and take no fall damage.',
+  mining: 'You break blocks faster.',
+  wisdom: 'You gain more experience.',
+  regen: 'Your health slowly comes back.',
+  jewels: 'Monsters leave jewels more often.',
+};
+
+const potion = (item: number, effect: PotionEffect, size: 'small' | 'large', power: number, seconds: number, color: string): PotionDef => ({ item, effect, size, power, seconds, color });
+const idOf = (effect: PotionEffect, size: 'small' | 'large'): number => (effect === 'speed' ? (size === 'small' ? I.SPEED_POTION_SMALL : I.SPEED_POTION_LARGE) : I.POTION_BASE + POTION_EFFECTS_AFTER_SPEED.indexOf(effect) * 2 + (size === 'large' ? 1 : 0));
+const FIVE = 300;
+const FIFTEEN = 900;
+
+/** Every potion, small before large, in the order of the effects. A stronger potion drunk while a weaker one works takes its place; a weaker one is refused (and kept). */
+export const POTIONS: readonly PotionDef[] = [
+  potion(idOf('speed', 'small'), 'speed', 'small', 1.25, FIVE, '#6fe6ff'),
+  potion(idOf('speed', 'large'), 'speed', 'large', 1.4, FIFTEEN, '#3fb8ff'),
+  potion(idOf('healing', 'small'), 'healing', 'small', 0.4, 4, '#eb3c55'),
+  potion(idOf('healing', 'large'), 'healing', 'large', 0.8, 6, '#eb3c55'),
+  potion(idOf('antidote', 'small'), 'antidote', 'small', 1, FIVE, '#50c85a'),
+  potion(idOf('antidote', 'large'), 'antidote', 'large', 1, FIFTEEN, '#50c85a'),
+  potion(idOf('fire', 'small'), 'fire', 'small', 1, FIVE, '#ff5f2d'),
+  potion(idOf('fire', 'large'), 'fire', 'large', 1, FIFTEEN, '#ff5f2d'),
+  potion(idOf('water', 'small'), 'water', 'small', 1, FIVE, '#32cdbe'),
+  potion(idOf('water', 'large'), 'water', 'large', 1, FIFTEEN, '#32cdbe'),
+  potion(idOf('night', 'small'), 'night', 'small', 1, FIVE, '#5f5feb'),
+  potion(idOf('night', 'large'), 'night', 'large', 1, FIFTEEN, '#5f5feb'),
+  potion(idOf('stoneskin', 'small'), 'stoneskin', 'small', 12, 120, '#a5aab4'),
+  potion(idOf('stoneskin', 'large'), 'stoneskin', 'large', 30, FIVE, '#a5aab4'),
+  potion(idOf('leaping', 'small'), 'leaping', 'small', 1.2, FIVE, '#c8eb5a'),
+  potion(idOf('leaping', 'large'), 'leaping', 'large', 1.35, FIFTEEN, '#c8eb5a'),
+  potion(idOf('mining', 'small'), 'mining', 'small', 1.5, FIVE, '#d28c32'),
+  potion(idOf('mining', 'large'), 'mining', 'large', 2, FIFTEEN, '#d28c32'),
+  potion(idOf('wisdom', 'small'), 'wisdom', 'small', 1.25, FIVE, '#be5aeb'),
+  potion(idOf('wisdom', 'large'), 'wisdom', 'large', 1.5, FIFTEEN, '#be5aeb'),
+  potion(idOf('regen', 'small'), 'regen', 'small', 0.2, 120, '#ff82aa'),
+  potion(idOf('regen', 'large'), 'regen', 'large', 0.35, 240, '#ff82aa'),
+  potion(idOf('jewels', 'small'), 'jewels', 'small', 2, FIVE, '#ffd23c'),
+  potion(idOf('jewels', 'large'), 'jewels', 'large', 3, FIFTEEN, '#ffd23c'),
+];
+
+/** The potion an item is (null for anything else). */
+export function potionOfItem(id: number): PotionDef | null {
+  return POTIONS.find((p) => p.item === id) ?? null;
+}
+
+/** The name a potion goes by: "Small Speed Potion". */
+export function potionName(p: PotionDef): string {
+  return `${p.size === 'small' ? 'Small' : 'Large'} ${POTION_LABEL[p.effect]} Potion`;
+}
+
+/** A length of time in words: "45 seconds", "5 minutes". */
+export function spanWords(seconds: number): string {
+  if (seconds < 120) return `${Math.round(seconds)} second${Math.round(seconds) === 1 ? '' : 's'}`;
+  return `${Math.round(seconds / 60)} minutes`;
+}
+
+/**
+ * What a potion does, in words: the one line the tooltip and the shop both say, and the short facts the shop shows (what it does, for how long).
+ * One place for the numbers, so that the tooltip, the shop and the game never disagree.
+ */
+export function describePotion(p: PotionDef): { does: string; effect: string; lasts: string; note: string } {
+  const span = spanWords(p.seconds);
+  const pct = (m: number) => `${Math.round((m - 1) * 100)}%`;
+  switch (p.effect) {
+    case 'speed':
+      return { does: `You move ${pct(p.power)} faster for ${span}, on foot and mounted.`, effect: `+${pct(p.power)} speed`, lasts: span, note: 'A stronger Speed potion takes the place of a weaker one; they do not add up.' };
+    case 'healing': {
+      const share = Math.round(p.power * 100);
+      return { does: `Restores ${share}% of your health over ${span}.${p.size === 'large' ? ' It also cures poison and hunger sickness.' : ''}`, effect: `${share}% of your health`, lasts: span, note: 'Only one can be drunk every 12 seconds.' };
+    }
+    case 'antidote':
+      return { does: `Cures poison and hunger sickness at once, and keeps both away for ${span}.`, effect: 'Cures poison and hunger sickness', lasts: span, note: 'Nothing that poisons or sickens you works while it lasts.' };
+    case 'fire':
+      return { does: `You cannot burn, and lava and flames do you no harm, for ${span}.`, effect: 'Immune to fire and lava', lasts: span, note: 'Drunk while you burn, it puts the flames out.' };
+    case 'water':
+      return { does: `You breathe under water and see clearly in it for ${span}.`, effect: 'Breathe under water', lasts: span, note: 'Your air stays full for as long as it works.' };
+    case 'night':
+      return { does: `You see in the dark, in caves and at night, and clearly under water, for ${span}.`, effect: 'See in the dark', lasts: span, note: 'The light is for your eyes only.' };
+    case 'stoneskin':
+      return { does: `A shield of stone soaks up the next ${p.power} damage you take, for up to ${span}.`, effect: `Absorbs ${p.power} damage`, lasts: `Up to ${span}`, note: 'It ends when the shield is spent, or the time is up. A stronger shield takes the place of a weaker one.' };
+    case 'leaping': {
+      const higher = Math.round((p.power * p.power - 1) * 100);
+      return { does: `You jump ${higher}% higher and take no fall damage for ${span}.`, effect: `${higher}% higher jumps, no falls`, lasts: span, note: 'Step off a cliff and land on your feet.' };
+    }
+    case 'mining':
+      return { does: `You break blocks ${pct(p.power)} faster for ${span}.`, effect: `+${pct(p.power)} mining speed`, lasts: span, note: 'Works with every tool, and with bare hands.' };
+    case 'wisdom':
+      return { does: `You gain ${pct(p.power)} more experience for ${span}.`, effect: `+${pct(p.power)} experience`, lasts: span, note: 'Every orb of experience counts.' };
+    case 'regen': {
+      const total = Math.round(p.power * p.seconds);
+      return { does: `You regain about ${total} health over ${span}, a little at a time.`, effect: `${total} health, slowly`, lasts: span, note: 'It comes on top of the healing of a full food bar.' };
+    }
+    case 'jewels':
+      return { does: `The monsters you kill leave a jewel ${p.power} times as often for ${span}.`, effect: `${p.power}x jewel drops`, lasts: span, note: 'Dawn, Rift and Bloom jewels: the chance of each kind stays the same. It is your kills that count.' };
+  }
+}
 
 /** Seconds of air one oxygen item gives the diving helmet. */
 export const OXYGEN_SECONDS = 20;
@@ -531,6 +694,8 @@ export type ItemUse =
   | 'crossbow' // held to wind, shoots when it is wound all the way
   | 'skill_book' // teaches its ability
   | 'codex' // opens into a piece of epic gear and is used up
+  | 'repair_kit' // right-click, then click one piece of gear that carries a wear bar: it is made whole again and the kit is used up
+  | 'potion' // drunk: see `POTIONS`
   | 'horn' // goes in the mount slot
   | 'outfit' // goes in the outfit slot
   | 'companion' // goes in the companion slot
@@ -556,7 +721,7 @@ export interface HeldLight {
 }
 
 /** What the tooltip calls an item under its name (see `itemKind` in tooltip.ts). */
-export type ItemKind = 'Glyph Tome' | 'Skill Book' | 'Mount' | 'Outfit' | 'Companion' | 'Wings' | 'Ring' | 'Necklace' | 'Bag' | 'Special' | 'Quest item' | 'Jewel' | 'Equipment' | 'Food' | 'Item' | 'Nature' | 'Block' | 'Dye' | 'Material' | 'Utility Tool';
+export type ItemKind = 'Glyph Tome' | 'Skill Book' | 'Mount' | 'Outfit' | 'Companion' | 'Wings' | 'Ring' | 'Necklace' | 'Bag' | 'Special' | 'Potion' | 'Quest item' | 'Jewel' | 'Equipment' | 'Food' | 'Item' | 'Nature' | 'Block' | 'Dye' | 'Material' | 'Utility Tool';
 
 export interface ItemDef {
   id: number;
@@ -850,6 +1015,8 @@ add({ id: I.JEWEL_DAWN, name: 'jewel_of_dawn', tile: tileIndex('jewel_dawn'), ma
 add({ id: I.JEWEL_RIFT, name: 'jewel_of_the_rift', tile: tileIndex('jewel_rift'), maxStack: 64, kind: 'Jewel' });
 add({ id: I.JEWEL_BLOOM, name: 'jewel_of_bloom', tile: tileIndex('jewel_bloom'), maxStack: 64, kind: 'Jewel' });
 add({ id: I.AURELION_CODEX, name: 'aurelion_codex', tile: tileIndex('codex_of_aurelion'), maxStack: 64, use: 'codex', kind: 'Special' });
+add({ id: I.REPAIR_KIT, name: 'repair_kit', tile: tileIndex('repair_kit'), maxStack: 16, use: 'repair_kit', kind: 'Special' });
+POTIONS.forEach((p) => add({ id: p.item, name: potionName(p).toLowerCase().replace(/ /g, '_'), tile: tileIndex(p.effect === 'speed' ? `speed_potion_${p.size}` : `potion_${p.effect}_${p.size}`), maxStack: 16, use: 'potion', kind: 'Potion' }));
 // Class weapons. Melee ones swing like a sword, the crossbow shoots arrows, wands, staves and books cast with the class resource.
 add({ id: I.GREATSWORD, name: 'greatsword', tile: tileIndex('greatsword'), maxStack: 1, durability: 500, weapon: { kind: 'melee', damage: 8, cooldown: 0.85, cost: 0 } });
 add({ id: I.DAGGER, name: 'dagger', tile: tileIndex('dagger'), maxStack: 1, durability: 200, offhand: true, weapon: { kind: 'melee', damage: 3, cooldown: 0.3, cost: 0 } });

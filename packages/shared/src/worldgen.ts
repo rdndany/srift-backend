@@ -513,6 +513,14 @@ export class WorldGenerator {
   }
 
   /**
+   * The lowest protected block of the column at (x, z) in a place that players may not change: `WORLD_HEIGHT` (or more) when the column is not
+   * part of one. A town is protected from a few blocks under its ground up, not down to the bedrock (see `AdventureGenerator.isProtected`).
+   */
+  protectedFloor(x: number, z: number): number {
+    return this.isProtected(x, 1, z) ? 0 : WORLD_HEIGHT;
+  }
+
+  /**
    * Put the protected places back as the generator makes them, in a saved chunk (`data`, changed in place): a world that was
    * saved before a made place was rebuilt (a village that got a cave under it) would otherwise keep the old one for ever.
    * Returns whether anything was replaced.
@@ -522,9 +530,10 @@ export class WorldGenerator {
     let mended = false;
     for (let lz = 0; lz < CHUNK_SIZE; lz++) {
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-        if (!this.isProtected(cx * CHUNK_SIZE + lx, 1, cz * CHUNK_SIZE + lz)) continue;
+        const floor = this.protectedFloor(cx * CHUNK_SIZE + lx, cz * CHUNK_SIZE + lz);
+        if (floor >= WORLD_HEIGHT) continue;
         fresh ??= this.generateChunk(cx, cz);
-        for (let y = 0; y < WORLD_HEIGHT; y++) {
+        for (let y = Math.max(0, floor); y < WORLD_HEIGHT; y++) {
           const i = blockIndex(lx, y, lz);
           if (data[i] !== fresh[i]) {
             data[i] = fresh[i];

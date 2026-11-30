@@ -443,10 +443,10 @@ q('ms19', {
   from: 'idris',
   req: ['ms17', 'ms18'],
   offer: 'The cave sings when the wind blows through it. At the end of the song is a stone that is not stone. Take it.',
-  done: 'Two of five. The caravans will carry your story as far as the sea. And take this horn: the Fenrir will carry you faster than any of my llamas.',
+  done: 'Two of five. The caravans will carry your story as far as the sea. And take this horn: the Riding Wolf will carry you faster than any of my llamas.',
   prog: 'The Sand Crypt, under the dunes by Sandmere. Whatever you kill there may be carrying it.',
   obj: [enter('sand_crypt', 'Enter the Sand Crypt'), collect([I.SAND_EMBER], 1, 'The Sand Ember')],
-  items: [it(armorId(3, 'iron')), it(mountItemId('fenrir')), it(I.SAND_EMBER)],
+  items: [it(armorId(3, 'iron')), it(mountItemId('wolf')), it(I.SAND_EMBER)],
 });
 
 q('ms20', {
@@ -632,7 +632,7 @@ q('ms32', {
   done: 'I taught you. I taught you everything you have forgotten. When you went below I thought I had lost you. When you came back with no name I thought it was a mercy. It was not mine to decide. I am sorry.',
   give: [it(I.PAPER)],
   obj: [collect([I.PAPER], 1, "Aldren's letter"), enter('dawnwatch', 'Return to Dawnwatch')],
-  items: [it(mountItemId('fenrir_black')), it(I.AURELION_CODEX)],
+  items: [it(I.AURELION_CODEX)],
 });
 
 // ============================================================================================================
@@ -832,7 +832,7 @@ const GK = 'Greykeep';
 q('gk_aldren_1', { n: 'The Sealed Coffer', ch: GK, lv: 13, t: 'S', from: 'aldren', req: ['ms29'], offer: 'A box the caravan was paid to bring me, three hundred years late. It must be with the dead.', obj: [collect([I.SEALED_COFFER], 1, 'The Sealed Coffer')], items: [it(I.JEWEL_DAWN)] });
 q('gk_aldren_2', { n: 'Stones of the Wall', ch: GK, lv: 14, t: 'S', from: 'aldren', req: ['ms29'], offer: 'The wall has gaps. I like to think I know why.', obj: [mine(STONES, 32, 'Mine stone'), craft([B.STONE_BRICKS], 32, 'Craft stone bricks')], items: [it(armorId(1, 'iron'))] });
 q('gk_aldren_3', { n: 'Water in the Moat', ch: GK, lv: 15, t: 'S', from: 'aldren', req: ['gk_aldren_2'], offer: 'A moat with no water is a ditch. Bring me four buckets of it.', obj: [collect([I.WATER_BUCKET], 4, 'Buckets of water')], items: [it(I.DIAMOND)] });
-q('gk_aldren_4', { n: 'The Garrison Eats', ch: GK, lv: 16, t: 'S', from: 'aldren', req: ['gk_aldren_3'], offer: 'The garrison is large and likes second helpings.', obj: [collect([I.COOKED_CHICKEN], 16, 'Cooked chicken')], items: [it(mountItemId('fenrir_blue'))] });
+q('gk_aldren_4', { n: 'The Garrison Eats', ch: GK, lv: 16, t: 'S', from: 'aldren', req: ['gk_aldren_3'], offer: 'The garrison is large and likes second helpings.', obj: [collect([I.COOKED_CHICKEN], 16, 'Cooked chicken')], items: [it(I.JEWEL_DAWN)] });
 
 // ============================================================================================================
 // CLASS LINES — each only for its own class

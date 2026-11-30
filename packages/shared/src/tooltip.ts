@@ -10,7 +10,7 @@ import { COMPANION_LEVEL, NECKLACE_LEVEL, RING_LEVEL, WING_LEVEL } from './equip
 import { gearSuffix, glyphLine, optionStat, rarityDef, resourceNameOf, rolledStats, statLine } from './gear';
 import { forgeHint, jewelDef, jewelKind } from './jewels';
 import { HK_LORE, HK_NAMES, isHollowKingItem } from './hollowKingData';
-import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, PEARL_TRIP_DAMAGE, bagSlotsOf, getItem, isUndroppable, companionOfItem, wingOfItem, accessoryOfItem, mountOfItem, outfitSetOfItem, skillBookAbility, type ItemKind } from './items';
+import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, PEARL_TRIP_DAMAGE, bagSlotsOf, getItem, isUndroppable, companionOfItem, wingOfItem, accessoryOfItem, mountOfItem, outfitSetOfItem, describePotion, potionOfItem, skillBookAbility, type ItemKind } from './items';
 import { MOUNT_CAST, mountDef, mountSpeedText } from './mounts';
 import { itemAbout } from './itemAbout';
 import { CAMPFIRE_COOK_SECONDS } from './campfire';
@@ -200,6 +200,7 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     lines.push({ text: mountSpeedText(hornOf), color: 'stat' });
     lines.push({ text: `Requires level ${hornOf.level}`, color: low ? 'warn' : 'stat' });
     lines.push({ text: hornOf.blurb, color: 'dim' });
+    if (hornOf.source === 'shop') lines.push({ text: 'Sold in the Shop for $SOLRIFT: it cannot be found in the world', color: 'dim' });
     lines.push({ text: `Press H to summon it from the mount slot: stand still for ${MOUNT_CAST} seconds, outdoors and out of the water`, color: 'dim' });
     lines.push({ text: 'Right-click to put it in the mount slot', color: 'good' });
   }
@@ -275,6 +276,18 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
   if (stack.id === I.AURELION_CODEX) {
     lines.push({ text: 'Right-click to open it: one piece of Epic gear for your class', color: 'good' });
     lines.push({ text: 'Left only by the monsters of the Gilded Tide, which come every 30 minutes', color: 'dim' });
+  }
+  if (stack.id === I.REPAIR_KIT) {
+    lines.push({ text: 'Right-click to use it, then click the piece of gear to make whole again', color: 'good' });
+    lines.push({ text: 'One piece of armor, shield, tool or weapon, in your bags or on your body. Used up', color: 'dim' });
+    lines.push({ text: 'Sold in the shop for $SOLRIFT, and nowhere else', color: 'dim' });
+  }
+  const potion = potionOfItem(stack.id);
+  if (potion) {
+    const says = describePotion(potion);
+    lines.push({ text: `Right-click to drink: ${says.does}`, color: 'good' });
+    lines.push({ text: says.note, color: 'dim' });
+    lines.push({ text: 'Sold in the shop for $SOLRIFT, and nowhere else', color: 'dim' });
   }
   if (stack.id === I.HOLLOW_SIGIL) {
     lines.push({ text: 'Opens the Hollow Cellar, once', color: 'good' });

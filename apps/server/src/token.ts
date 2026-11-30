@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { ACHIEVEMENT_BY_ID, ACH_TIERS, ACH_TIER_ORDER, BOUNTY_BY_ID, BOUNTY_TIERS, OUTFITS, OUTFIT_TIERS, STASH_MAX_TABS, STASH_TAB_SLOTS, addressToPublicKey, bountiesOn, dayName, dayOf, outfitSetItemId, type AchTier } from '@solrift/shared';
+import { ACHIEVEMENT_BY_ID, I, MOUNTS, POTIONS, POTION_LABEL, describePotion, mountItemId, mountSpeedText, potionName, type MountDef, type PotionDef, type PotionEffect, ACH_TIERS, ACH_TIER_ORDER, BOUNTY_BY_ID, BOUNTY_TIERS, OUTFITS, OUTFIT_TIERS, STASH_MAX_TABS, STASH_TAB_SLOTS, addressToPublicKey, bountiesOn, dayName, dayOf, outfitSetItemId, type AchTier } from '@solrift/shared';
 import { AuthError, SESSION_COOKIE, json, readBody, readCookie, type AuthService } from './auth';
 import { DEFAULT_RPC, MockChain, SolanaChain, TokenError, loadKeypair, type Cluster, type TokenChain } from './tokenChain';
 import { PERK_HERO_SLOT, PERK_HOLLOW_KEY, PERK_OUTFIT_PREFIX, PERK_STASH_TAB, type LedgerEntry, type TokenRepo } from './tokenRepo';
@@ -50,18 +50,40 @@ export interface TokenConfig {
   outfitPrices: readonly number[];
   /** What a Hollow Key costs, in whole tokens (0: keys are not for sale). A key lets a party into the Hollow Deep without a Hollow Sigil. */
   keyPrice: number;
+  /** What a Repair Kit costs, in whole tokens (0 or unset: kits are not for sale). A kit is an item, put in the Stash: using it makes all the worn gear whole. */
+  kitPrice?: number;
+  /** What the Speed potions cost, in whole tokens: [small, large] (empty or unset: none for sale). Each is an item, put in the bags of the hero that buys it. */
+  potionPrices?: PotionPrices;
+  /** What the Fenrir mounts cost, in whole tokens, by mount id (unset or missing: not for sale). Each is a horn, put in the bags of the hero that buys it. */
+  mountPrices?: MountPrices;
 }
 
 /** The most Hollow Keys a wallet may hold at once. */
 export const KEY_MAX = 10;
 export const DEFAULT_KEY_PRICE = 15;
-
+export const DEFAULT_KIT_PRICE = 25;
+export type PotionPrices = Readonly<Partial<Record<PotionEffect, readonly [number, number]>>>;
+export const DEFAULT_POTION_PRICES: PotionPrices = { speed: [10, 25], healing: [8, 20], antidote: [6, 15], fire: [12, 30], water: [10, 25], night: [10, 25], stoneskin: [15, 40], leaping: [10, 25], mining: [15, 40], wisdom: [20, 50], regen: [12, 30], jewels: [30, 75] };
+/** What a potion costs under a price list: 0 when it is not for sale. */
+export const potionPriceOf = (prices: PotionPrices | undefined, p: PotionDef): number => prices?.[p.effect]?.[p.size === 'small' ? 0 : 1] ?? 0;
+export type MountPrices = Readonly<Record<string, number>>;
+export const DEFAULT_MOUNT_PRICES: MountPrices = { fenrir: 100, fenrir_black: 200, fenrir_blue: 200, fenrir_gold: 400 };
+/** The mounts the shop sells: the ones the world does not give. */
+const shopMounts = (): readonly MountDef[] => MOUNTS.filter((m) => m.source === 'shop');
+/** What a mount is bought by (`mount:fenrir_gold`). */
+const SKU_MOUNT = 'mount:';
+export const mountSku = (m: MountDef): string => `${SKU_MOUNT}${m.id}`;
+/** What a Repair Kit is bought by. */
+export const SKU_REPAIR_KIT = 'repair-kit';
+/** What a potion is bought by (`potion:speed-small`, `potion:speed-large`: see `POTIONS`). */
+const SKU_POTION = 'potion:';
+export const potionSku = (p: PotionDef): string => `${SKU_POTION}${p.effect}-${p.size}`;
 export const DEFAULT_BOUNTY_REWARDS: readonly number[] = [3, 6, 12];
 export const DEFAULT_CLEAR_REWARDS: readonly number[] = [20, 10, 5, 3, 2];
 export const DEFAULT_SLOT_PRICES: readonly number[] = [100, 250];
 export const DEFAULT_OUTFIT_PRICES: readonly number[] = [30, 60, 120];
 export const DEFAULT_STASH_PRICES: readonly number[] = [50, 120];
-export const DEFAULT_TOKEN_LIMITS = { dailyPool: 50_000, walletDailyReward: 500, minWithdraw: 20, walletDailyWithdraw: 1_000, clearRewards: DEFAULT_CLEAR_REWARDS, slotPrices: DEFAULT_SLOT_PRICES, stashPrices: DEFAULT_STASH_PRICES, bountyRewards: DEFAULT_BOUNTY_REWARDS, outfitPrices: DEFAULT_OUTFIT_PRICES, keyPrice: DEFAULT_KEY_PRICE } as const;
+export const DEFAULT_TOKEN_LIMITS = { dailyPool: 50_000, walletDailyReward: 500, minWithdraw: 20, walletDailyWithdraw: 1_000, clearRewards: DEFAULT_CLEAR_REWARDS, slotPrices: DEFAULT_SLOT_PRICES, stashPrices: DEFAULT_STASH_PRICES, bountyRewards: DEFAULT_BOUNTY_REWARDS, outfitPrices: DEFAULT_OUTFIT_PRICES, keyPrice: DEFAULT_KEY_PRICE, kitPrice: DEFAULT_KIT_PRICE, potionPrices: DEFAULT_POTION_PRICES, mountPrices: DEFAULT_MOUNT_PRICES } as const;
 
 export const NO_TOKEN: TokenConfig = { mint: null, cluster: null, rpcUrl: null, ...DEFAULT_TOKEN_LIMITS };
 
@@ -86,6 +108,53 @@ const rewardList = (env: NodeJS.ProcessEnv, name: string, fallback: readonly num
   return list;
 };
 
+/**
+ * What the potions cost: TOKEN_POTION_PRICES is a list of `effect=small/large` (`speed=10/25,healing=8/20`), laid over the default prices;
+ * `effect=off` takes one effect off the shelf, and `off` the lot. Anything else is an error.
+ */
+function potionPricesFromEnv(env: NodeJS.ProcessEnv): PotionPrices {
+  const raw = env.TOKEN_POTION_PRICES?.trim();
+  if (raw === undefined || raw === '') return DEFAULT_POTION_PRICES;
+  if (raw === 'off' || raw === 'none') return {};
+  const prices: Partial<Record<PotionEffect, readonly [number, number]>> = { ...DEFAULT_POTION_PRICES };
+  for (const part of raw.split(',')) {
+    const [name, value] = part.split('=').map((s) => s.trim());
+    if (!name || !(name in POTION_LABEL) || value === undefined) throw new Error(`TOKEN_POTION_PRICES entries look like effect=small/large (effects: ${Object.keys(POTION_LABEL).join(', ')}), got "${part.trim()}"`);
+    if (value === 'off') {
+      delete prices[name as PotionEffect];
+      continue;
+    }
+    const amounts = value.split('/').map((s) => Number(s.trim()));
+    if (amounts.length !== 2 || amounts.some((n) => !Number.isInteger(n) || n < 1)) throw new Error(`TOKEN_POTION_PRICES: ${name} needs two whole amounts, small/large (or "off"), got "${value}"`);
+    prices[name as PotionEffect] = [amounts[0], amounts[1]];
+  }
+  return prices;
+}
+
+/**
+ * What the mounts cost: TOKEN_MOUNT_PRICES is a list of `mount=price` (`fenrir_gold=500,fenrir=80`), laid over the default prices;
+ * `mount=off` takes one off the shelf, and `off` the lot. Anything else is an error.
+ */
+function mountPricesFromEnv(env: NodeJS.ProcessEnv): MountPrices {
+  const raw = env.TOKEN_MOUNT_PRICES?.trim();
+  if (raw === undefined || raw === '') return DEFAULT_MOUNT_PRICES;
+  if (raw === 'off' || raw === 'none') return {};
+  const prices: Record<string, number> = { ...DEFAULT_MOUNT_PRICES };
+  const names = shopMounts().map((m) => m.id);
+  for (const part of raw.split(',')) {
+    const [name, value] = part.split('=').map((s) => s.trim());
+    if (!name || !names.includes(name as never) || value === undefined) throw new Error(`TOKEN_MOUNT_PRICES entries look like mount=price (mounts: ${names.join(', ')}), got "${part.trim()}"`);
+    if (value === 'off') {
+      delete prices[name];
+      continue;
+    }
+    const amount = Number(value);
+    if (!Number.isInteger(amount) || amount < 1) throw new Error(`TOKEN_MOUNT_PRICES: ${name} needs a whole amount (or "off"), got "${value}"`);
+    prices[name] = amount;
+  }
+  return prices;
+}
+
 /** Read the token settings from the environment, failing loudly on anything half-set (money should never run on a guess). */
 export function tokenConfigFromEnv(env: NodeJS.ProcessEnv): TokenConfig {
   const limits = {
@@ -99,6 +168,9 @@ export function tokenConfigFromEnv(env: NodeJS.ProcessEnv): TokenConfig {
     bountyRewards: rewardList(env, 'TOKEN_BOUNTY_REWARDS', DEFAULT_BOUNTY_REWARDS),
     outfitPrices: rewardList(env, 'TOKEN_OUTFIT_PRICES', DEFAULT_OUTFIT_PRICES),
     keyPrice: whole(env, 'TOKEN_KEY_PRICE', DEFAULT_KEY_PRICE),
+    kitPrice: whole(env, 'TOKEN_KIT_PRICE', DEFAULT_KIT_PRICE),
+    potionPrices: potionPricesFromEnv(env),
+    mountPrices: mountPricesFromEnv(env),
   };
   if (limits.outfitPrices.length !== 0 && limits.outfitPrices.length !== OUTFIT_TIERS.length) throw new Error(`TOKEN_OUTFIT_PRICES needs ${OUTFIT_TIERS.length} amounts (common, rare, epic), or "off"`);
   if (limits.bountyRewards.length !== 0 && limits.bountyRewards.length !== BOUNTY_TIERS.length) throw new Error(`TOKEN_BOUNTY_REWARDS needs ${BOUNTY_TIERS.length} amounts (easy, medium, hard), or "off"`);
@@ -143,7 +215,7 @@ export interface TokenInfoView {
   withdrawals: boolean;
   /** Whole tokens each achievement tier pays. */
   tiers: Record<AchTier, number>;
-  limits: { dailyPool: number; walletDailyReward: number; minWithdraw: number; walletDailyWithdraw: number; clearRewards: number[]; slotPrices: number[]; stashPrices: number[]; bountyRewards: number[]; outfitPrices: number[]; keyPrice: number };
+  limits: { dailyPool: number; walletDailyReward: number; minWithdraw: number; walletDailyWithdraw: number; clearRewards: number[]; slotPrices: number[]; stashPrices: number[]; bountyRewards: number[]; outfitPrices: number[]; keyPrice: number; kitPrice: number; potionPrices: Record<string, [number, number]>; mountPrices: Record<string, number> };
   /** Whole tokens, for the "honest numbers" the page promises. `spentTotal` is what players spent in the game: it stays in the treasury. */
   pool: { paidToday: number; paidTotal: number; withdrawnTotal: number; spentTotal: number };
   explorer: { token: string; tx: string; suffix: string } | null;
@@ -207,6 +279,8 @@ export interface TokenMeView {
   outfits: OutfitView[];
   /** How many slots of the wallet's Stash are free (an outfit needs one to be bought); null when the Stash cannot be read. */
   stashFree: number | null;
+  /** How many slots of the bags of the hero in the game are free (an item bought needs room there); null when the hero is not in the game. */
+  bagFree: number | null;
 }
 
 /** One outfit, as the wallet sees it. */
@@ -235,6 +309,23 @@ export interface StashPort {
   count(wallet: string, itemId: number): number;
   /** Put one of an item in it, written down at once; false when there is no room (nothing is put in). */
   give(wallet: string, itemId: number): boolean;
+  /** Would one of an item fit (a free slot, or a stack of it with room)? Without it a free slot is asked for. */
+  fits?(wallet: string, itemId: number): boolean;
+}
+
+/**
+ * What the token shop needs of the bags of a hero in the game (see `GameRoom`): what is bought goes straight in, and the hero sees it at once.
+ * A hero that is not in the game has no bags to put anything in (so nothing can be bought for it).
+ */
+export interface BagPort {
+  /** How many of an item the hero carries (0 when it is not in the game). */
+  count(accountId: string, itemId: number): number;
+  /** Empty slots of its bags; null when the hero is not in the game. */
+  free(accountId: string): number | null;
+  /** Would one of an item fit in them (a free slot, or a stack with room)? Null when the hero is not in the game. */
+  fits(accountId: string, itemId: number): boolean | null;
+  /** Put one of an item in them, tell the hero and write it down at once; false when it does not fit or the hero is not in the game (nothing is put in). */
+  give(accountId: string, itemId: number, name: string): boolean;
 }
 
 /** One thing for sale for $SOLRIFT, as the wallet sees it. */
@@ -272,6 +363,8 @@ export class TokenService {
   private warnedDry = false;
   /** Where a bought outfit goes: set by the server once the room exists (without it outfits cannot be bought). */
   stash: StashPort | null = null;
+  /** Where a bought item goes, when the game is running: the bags of the hero that buys it (without it, the Stash). */
+  bags: BagPort | null = null;
 
   constructor(
     private readonly repo: TokenRepo,
@@ -403,7 +496,7 @@ export class TokenService {
       supply: m ? formatUnits(m.supply, m.decimals) : null,
       withdrawals: this.canWithdraw,
       tiers,
-      limits: { dailyPool: this.cfg.dailyPool, walletDailyReward: this.cfg.walletDailyReward, minWithdraw: this.cfg.minWithdraw, walletDailyWithdraw: this.cfg.walletDailyWithdraw, clearRewards: [...this.cfg.clearRewards], slotPrices: [...this.cfg.slotPrices], stashPrices: [...this.stashPriceList()], bountyRewards: [...this.cfg.bountyRewards], outfitPrices: [...this.cfg.outfitPrices], keyPrice: this.cfg.keyPrice },
+      limits: { dailyPool: this.cfg.dailyPool, walletDailyReward: this.cfg.walletDailyReward, minWithdraw: this.cfg.minWithdraw, walletDailyWithdraw: this.cfg.walletDailyWithdraw, clearRewards: [...this.cfg.clearRewards], slotPrices: [...this.cfg.slotPrices], stashPrices: [...this.stashPriceList()], bountyRewards: [...this.cfg.bountyRewards], outfitPrices: [...this.cfg.outfitPrices], keyPrice: this.cfg.keyPrice, kitPrice: this.cfg.kitPrice ?? 0, potionPrices: Object.fromEntries(Object.entries(this.cfg.potionPrices ?? {}).map(([k, v]) => [k, [...v] as [number, number]])), mountPrices: { ...(this.cfg.mountPrices ?? {}) } },
       pool: { paidToday: this.repo.sumSince('reward', this.dayStart()), paidTotal: this.repo.total('reward'), withdrawnTotal: this.repo.total('withdraw'), spentTotal: this.repo.total('spend') + this.repo.total('fee') },
       explorer: mint ? { token: `https://solscan.io/token/${mint}${suffix}`, tx: 'https://solscan.io/tx/', suffix } : null,
     };
@@ -475,7 +568,7 @@ export class TokenService {
     };
   }
 
-  me(wallet: string): TokenMeView {
+  me(wallet: string, accountId: string | null = null): TokenMeView {
     const pending = this.repo.pendingFor(wallet);
     const used = this.repo.sumSince('withdraw', this.dayStart(), wallet);
     return {
@@ -483,9 +576,10 @@ export class TokenService {
       pending: pending ? { amount: -pending.amount, signature: pending.signature } : null,
       withdrawableToday: Math.max(0, this.cfg.walletDailyWithdraw - used),
       history: this.repo.history(wallet, 25).map(viewOf),
-      shop: this.shop(wallet),
-      outfits: this.outfits(wallet),
+      shop: this.shop(wallet, accountId),
+      outfits: this.outfits(wallet, accountId),
       stashFree: this.stashFree(wallet),
+      bagFree: this.bagFree(accountId),
     };
   }
 
@@ -507,7 +601,7 @@ export class TokenService {
   // ---- spending -----------------------------------------------------------------------------------------------
 
   /** What the wallet can buy, and at what price. Empty until the token is live. */
-  shop(wallet: string): ShopItemView[] {
+  shop(wallet: string, accountId: string | null = null): ShopItemView[] {
     if (!this.live) return [];
     const items: ShopItemView[] = [];
     if (this.cfg.slotPrices.length > 0) {
@@ -523,6 +617,21 @@ export class TokenService {
     if (this.cfg.keyPrice > 0) {
       const owned = this.repo.perkCount(wallet, PERK_HOLLOW_KEY);
       items.push({ sku: PERK_HOLLOW_KEY, name: 'Hollow Key', blurb: 'Opens the Hollow Deep for you and your party, in place of a Hollow Sigil. Used up on entering.', owned, max: KEY_MAX, consumable: true, price: owned < KEY_MAX ? this.cfg.keyPrice : null });
+    }
+    if ((this.cfg.kitPrice ?? 0) > 0) {
+      // Not limited: it is an item, put in the bags (`owned` is how many the hero carries now).
+      const owned = this.holds(wallet, accountId, I.REPAIR_KIT);
+      items.push({ sku: SKU_REPAIR_KIT, name: 'Repair Kit', blurb: 'Right-click it, then click one piece of gear that wears out (armor, shield, tool or weapon) and it is made whole again. One kit repairs one item. Used up.', owned, max: 0, consumable: true, price: this.cfg.kitPrice ?? null });
+    }
+    for (const p of POTIONS) {
+      const price = potionPriceOf(this.cfg.potionPrices, p);
+      if (price <= 0) continue;
+      items.push({ sku: potionSku(p), name: potionName(p), blurb: `${describePotion(p).does} Used up.`, owned: this.holds(wallet, accountId, p.item), max: 0, consumable: true, price });
+    }
+    for (const m of shopMounts()) {
+      const price = this.cfg.mountPrices?.[m.id] ?? 0;
+      if (price <= 0) continue;
+      items.push({ sku: mountSku(m), name: m.horn, blurb: `${m.blurb} ${mountSpeedText(m)}; needs level ${m.level}.`, owned: this.holds(wallet, accountId, mountItemId(m.id)), max: 0, consumable: false, price });
     }
     return items;
   }
@@ -543,49 +652,112 @@ export class TokenService {
     }
   }
 
-  /** The outfits for sale, with how many of each the wallet has in its Stash. */
-  outfits(wallet: string): OutfitView[] {
+  /** Free slots in the bags of the hero in the game (null: it is not in the game, or there is no game to ask). */
+  private bagFree(accountId: string | null): number | null {
+    try {
+      return this.bags && accountId ? this.bags.free(accountId) : null;
+    } catch (err) {
+      console.error('[solrift] token: reading the bags failed', err);
+      return null;
+    }
+  }
+
+  /** How many of an item the buyer has: in the bags of the hero in the game, or (with no game) in the wallet's Stash. */
+  private holds(wallet: string, accountId: string | null, itemId: number): number {
+    try {
+      if (this.bags) return accountId ? this.bags.count(accountId, itemId) : 0;
+      return this.stash?.count(wallet, itemId) ?? 0;
+    } catch {
+      return 0; // (bags that cannot be read show none)
+    }
+  }
+
+  /** The outfits for sale, with how many of each the buyer has. */
+  outfits(wallet: string, accountId: string | null = null): OutfitView[] {
     if (!this.live) return [];
     const out: OutfitView[] = [];
     for (const o of OUTFITS) {
       const price = this.outfitPrice(o.tier);
       if (price === null) continue;
-      let have = 0;
-      try {
-        have = this.stash?.count(wallet, outfitSetItemId(o.id)) ?? 0;
-      } catch {
-        // (a Stash that cannot be read shows none)
-      }
+      const have = this.holds(wallet, accountId, outfitSetItemId(o.id));
       out.push({ id: o.id, cls: o.cls, name: o.name, blurb: o.blurb, tier: o.tier, shirt: o.shirt, pants: o.pants, trim: o.trim, glow: o.glow, price, have });
     }
     return out;
   }
 
   /**
-   * Buy an outfit: the tokens are spent and the set, an ITEM, is put in the wallet's Stash. With no free slot in the Stash it cannot be bought (nothing
-   * is spent). The room is checked before the spend and the item put in right after it, with nothing awaited in between, so the two happen together;
-   * if the Stash still refused, the price is given back at once.
+   * Is there room for one of an item where a purchase puts it? Throws (nothing is spent) when there is not. With a game running the item goes
+   * straight into the bags of the hero that buys it, so that hero has to be in the game and to have room; without one (a plain service) it goes to
+   * the wallet's Stash.
    */
+  private makeRoom(wallet: string, accountId: string | null, itemId: number, name: string): void {
+    const bags = this.bags;
+    if (bags) {
+      const fits = accountId ? bags.fits(accountId, itemId) : null;
+      if (fits === null) throw new TokenError(409, `Enter the game with your hero to buy ${name}: it goes straight into your inventory.`);
+      if (!fits) throw new TokenError(409, `There is not enough space in your inventory for ${name}. Make room, then buy it.`);
+      return;
+    }
+    const stash = this.stash;
+    if (!stash) throw new TokenError(503, 'Your Stash cannot be reached right now. Try again shortly.');
+    const fits = stash.fits ? stash.fits(wallet, itemId) : stash.free(wallet) >= 1;
+    if (!fits) throw new TokenError(409, `Your Stash is full: ${name} is put there when you buy it, so make room for one more item first.`);
+  }
+
+  /** Put one of an item where a purchase puts it (see `makeRoom`); false when it did not go in. */
+  private put(wallet: string, accountId: string | null, itemId: number, name: string): boolean {
+    if (this.bags) return accountId ? this.bags.give(accountId, itemId, name) : false;
+    return this.stash?.give(wallet, itemId) ?? false;
+  }
+
+  /**
+   * Buy an ITEM: the tokens are spent and the item is put in the buyer's inventory at once (no reload: the hero in the game receives it as it is
+   * paid for). With no room for it nothing is spent. The room is checked before the spend and the item put in right after it, with nothing awaited
+   * in between, so the two happen together; if the item was still refused, the price is given back at once.
+   */
+  private buyItem(wallet: string, accountId: string | null, o: { sku: string; perk: string; item: number; name: string; label: string; price: number }): BuyResult {
+    this.makeRoom(wallet, accountId, o.item, o.name);
+    const result = this.repo.purchase({ wallet, accountId, perk: o.perk, label: o.label, price: o.price, max: 1_000_000, consumable: true, now: this.now() });
+    if (result === 'maxed') throw new TokenError(409, 'You cannot buy any more of that.');
+    if (result === 'broke') throw new TokenError(400, `${o.name} costs ${o.price.toLocaleString()} $SOLRIFT. You have ${this.repo.balance(wallet).toLocaleString()}.`);
+    if (!this.put(wallet, accountId, o.item, o.name)) {
+      // Cannot happen after the check above, but a spend with nothing to show for it must never stand.
+      this.repo.insertReward({ wallet, accountId, ref: `refund:${randomUUID()}`, amount: o.price, now: this.now() });
+      throw new TokenError(409, 'Your inventory could not take it, and nothing was spent.');
+    }
+    return { sku: o.sku, name: o.label, price: o.price };
+  }
+
+  /** Buy an outfit (an item: a glowing set, worn from the outfit slot). */
   private buyOutfit(wallet: string, accountId: string | null, id: string): BuyResult {
     const def = OUTFITS.find((o) => o.id === id);
     const price = def ? this.outfitPrice(def.tier) : null;
     if (!def || price === null) throw new TokenError(404, 'That is not for sale.');
-    const stash = this.stash;
-    if (!stash) throw new TokenError(503, 'Your Stash cannot be reached right now. Try again shortly.');
-    if (stash.free(wallet) < 1) throw new TokenError(409, `Your Stash is full: ${def.name} is put there when you buy it, so make room for one more item first.`);
-    const itemId = outfitSetItemId(def.id);
-    const label = `Outfit: ${def.name}`;
-    const result = this.repo.purchase({ wallet, accountId, perk: PERK_OUTFIT_PREFIX + def.id, label, price, max: 1_000_000, consumable: true, now: this.now() });
-    if (result === 'maxed') throw new TokenError(409, 'You cannot buy any more of that.');
-    if (result === 'broke') throw new TokenError(400, `${def.name} costs ${price.toLocaleString()} $SOLRIFT. You have ${this.repo.balance(wallet).toLocaleString()}.`);
-    if (!stash.give(wallet, itemId)) {
-      // Cannot happen after the check above, but a spend with nothing to show for it must never stand.
-      this.repo.insertReward({ wallet, accountId, ref: `refund:${randomUUID()}`, amount: price, now: this.now() });
-      throw new TokenError(409, 'Your Stash could not take it, and nothing was spent.');
-    }
-    return { sku: SKU_OUTFIT + def.id, name: label, price };
+    return this.buyItem(wallet, accountId, { sku: SKU_OUTFIT + def.id, perk: PERK_OUTFIT_PREFIX + def.id, item: outfitSetItemId(def.id), name: def.name, label: `Outfit: ${def.name}`, price });
   }
 
+  /** Buy a potion (an item, drunk from the bags; it stacks like a kit). */
+  private buyPotion(wallet: string, accountId: string | null, sku: string): BuyResult {
+    const p = POTIONS.find((x) => potionSku(x) === sku);
+    const price = p ? potionPriceOf(this.cfg.potionPrices, p) : 0;
+    if (!p || price <= 0) throw new TokenError(404, 'That is not for sale.');
+    return this.buyItem(wallet, accountId, { sku, perk: sku, item: p.item, name: potionName(p), label: potionName(p), price });
+  }
+
+  /** Buy a mount (its horn: an item, right-clicked into the mount slot). The shop sells one of each kind of horn as often as it is asked for. */
+  private buyMount(wallet: string, accountId: string | null, sku: string): BuyResult {
+    const m = shopMounts().find((x) => mountSku(x) === sku);
+    const price = m ? (this.cfg.mountPrices?.[m.id] ?? 0) : 0;
+    if (!m || price <= 0) throw new TokenError(404, 'That is not for sale.');
+    return this.buyItem(wallet, accountId, { sku, perk: sku, item: mountItemId(m.id), name: m.horn, label: m.horn, price });
+  }
+
+  /** Buy a Repair Kit (an item; it stacks, so a bag with a kit stack that has room takes another even with no free slot). */
+  private buyKit(wallet: string, accountId: string | null): BuyResult {
+    const price = this.cfg.kitPrice ?? 0;
+    if (price <= 0) throw new TokenError(404, 'That is not for sale.');
+    return this.buyItem(wallet, accountId, { sku: SKU_REPAIR_KIT, perk: SKU_REPAIR_KIT, item: I.REPAIR_KIT, name: 'Repair Kit', label: 'Repair Kit', price });
+  }
   /** The tab prices that count (no more than the stash has room for). */
   private stashPriceList(): readonly number[] {
     return this.cfg.stashPrices.slice(0, STASH_MAX_TABS);
@@ -620,6 +792,9 @@ export class TokenService {
   buy(wallet: string, accountId: string | null, sku: unknown): BuyResult {
     if (!this.live) throw new TokenError(503, 'The token is not live yet.');
     if (typeof sku === 'string' && sku.startsWith(SKU_OUTFIT)) return this.buyOutfit(wallet, accountId, sku.slice(SKU_OUTFIT.length));
+    if (sku === SKU_REPAIR_KIT) return this.buyKit(wallet, accountId);
+    if (typeof sku === 'string' && sku.startsWith(SKU_POTION)) return this.buyPotion(wallet, accountId, sku);
+    if (typeof sku === 'string' && sku.startsWith(SKU_MOUNT)) return this.buyMount(wallet, accountId, sku);
     const item = typeof sku === 'string' ? this.shop(wallet).find((i) => i.sku === sku) : undefined;
     if (!item) throw new TokenError(404, 'That is not for sale.');
     const maxed = item.consumable ? `You already hold ${item.max} ${item.name.toLowerCase()}s, the most you can keep. Use one first.` : item.sku === PERK_STASH_TAB ? 'Your stash already has every tab there is.' : 'You have already bought every hero slot there is.';
@@ -778,7 +953,7 @@ export function createTokenRouter(auth: AuthService, token: TokenService, opts: 
       if (req.method === 'GET' && url.pathname === '/token/me') {
         const account = auth.resolve(cookie);
         if (!account) throw new AuthError(401, 'sign in first');
-        json(res, 200, token.me(account.wallet));
+        json(res, 200, token.me(account.wallet, account.id));
         return true;
       }
       if (req.method === 'POST' && url.pathname === '/token/withdraw') {
@@ -791,7 +966,7 @@ export function createTokenRouter(auth: AuthService, token: TokenService, opts: 
         if (limited(req)) throw new AuthError(429, 'too many requests');
         const body = (await readBody(req)) as Record<string, unknown>;
         const result = await token.withdraw(account.wallet, account.id, body?.amount);
-        json(res, 200, { ...result, me: token.me(account.wallet) });
+        json(res, 200, { ...result, me: token.me(account.wallet, account.id) });
         return true;
       }
       if (req.method === 'POST' && url.pathname === '/token/buy') {
@@ -803,7 +978,7 @@ export function createTokenRouter(auth: AuthService, token: TokenService, opts: 
         if (limited(req)) throw new AuthError(429, 'too many requests');
         const body = (await readBody(req)) as Record<string, unknown>;
         const bought = token.buy(account.wallet, account.id, body?.sku);
-        json(res, 200, { ...bought, me: token.me(account.wallet), account: auth.view(account) });
+        json(res, 200, { ...bought, me: token.me(account.wallet, account.id), account: auth.view(account) });
         return true;
       }
       throw new AuthError(404, 'not found');
