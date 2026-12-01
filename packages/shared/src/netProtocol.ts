@@ -3,6 +3,7 @@ import type { MobKind } from './mobs';
 import type { PotionEffect } from './items';
 import type { VehicleKind } from './vehicles';
 import type { MenuKind } from './menu';
+import type { SatchelView } from './noteDrops';
 import type { Offer, Profession } from './trading';
 import type { SaveMode } from './save';
 import type { WorldKind } from './squareWorld';
@@ -488,6 +489,8 @@ export type NetServerMessage =
   /** One frame of a nearby player's microphone. */
   | { t: 'talk'; from: number; name: string; d: string }
   | { t: 'notice'; text: string }
+  /** What the hero's satchel holds, the banking cast and the notes lying nearby (sent when it changes and about once a second while there is anything to show). */
+  | { t: 'satchel'; view: SatchelView }
   /** Admin mode went on or off for you (the server's word: it shows the admin's panel at the crosshair). */
   | { t: 'admin'; on: boolean }
   | { t: 'kicked'; reason: string };

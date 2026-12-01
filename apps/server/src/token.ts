@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { randomUUID } from 'node:crypto';
-import { ACHIEVEMENT_BY_ID, I, MOUNTS, POTIONS, POTION_LABEL, describePotion, mountItemId, mountSpeedText, potionName, type MountDef, type PotionDef, type PotionEffect, ACH_TIERS, ACH_TIER_ORDER, BOUNTY_BY_ID, BOUNTY_TIERS, OUTFITS, OUTFIT_TIERS, STASH_MAX_TABS, STASH_TAB_SLOTS, addressToPublicKey, bountiesOn, dayName, dayOf, outfitSetItemId, type AchTier } from '@solrift/shared';
+import { randomInt, randomUUID } from 'node:crypto';
+import { ACHIEVEMENT_BY_ID, I, MOUNTS, POTIONS, POTION_LABEL, describePotion, mountItemId, mountSpeedText, potionName, type MountDef, type PotionDef, type PotionEffect, ACH_TIERS, ACH_TIER_ORDER, BOUNTY_BY_ID, BOUNTY_TIERS, OUTFITS, OUTFIT_TIERS, LOOT_LOCK_HOURS, rollDeathDrop, rollNote, type NoteTier, type SatchelNote, SATCHEL_SLOTS, STASH_MAX_TABS, STASH_TAB_SLOTS, addressToPublicKey, bountiesOn, dayName, dayOf, outfitSetItemId, type AchTier } from '@solrift/shared';
 import { AuthError, SESSION_COOKIE, json, readBody, readCookie, type AuthService } from './auth';
 import { DEFAULT_RPC, MockChain, SolanaChain, TokenError, loadKeypair, type Cluster, type TokenChain } from './tokenChain';
-import { PERK_HERO_SLOT, PERK_HOLLOW_KEY, PERK_OUTFIT_PREFIX, PERK_STASH_TAB, type LedgerEntry, type TokenRepo } from './tokenRepo';
+import { PERK_HERO_SLOT, PERK_HOLLOW_KEY, PERK_OUTFIT_PREFIX, PERK_STASH_TAB, satchelPerk, type BankResult, type LedgerEntry, type TokenNote, type TokenRepo } from './tokenRepo';
 
 /** What an outfit is bought by (`outfit:<id>`, see `OUTFITS`). */
 const SKU_OUTFIT = 'outfit:';
@@ -56,11 +56,42 @@ export interface TokenConfig {
   potionPrices?: PotionPrices;
   /** What the Fenrir mounts cost, in whole tokens, by mount id (unset or missing: not for sale). Each is a horn, put in the bags of the hero that buys it. */
   mountPrices?: MountPrices;
+  /** What each size of satchel costs, in whole tokens (empty or unset: none for sale; at most `SATCHEL_SLOTS.length` sizes). A satchel is what carries Token Notes, and it is used up. */
+  satchelPrices?: readonly number[];
+  /**
+   * The cap on what Token Notes can drop (see `noteDrops.ts`), in tokens, until a price is known: the number worth about `noteUsd` dollars.
+   * Once prices come in (`TokenService.recordPrice`) the cap follows them, once a day, between `noteCapMin` and `noteCapMax`.
+   */
+  noteCap?: number;
+  noteCapMin?: number;
+  noteCapMax?: number;
+  /** The dollars the cap is meant to be worth (the design says one to two). */
+  noteUsd?: number;
 }
 
 /** The most Hollow Keys a wallet may hold at once. */
 export const KEY_MAX = 10;
 export const DEFAULT_KEY_PRICE = 15;
+/** How many Token Notes a hero can carry with each tier of satchel (tier 1 first). A wallet with no satchel carries none. */
+export { SATCHEL_SLOTS };
+/** What each size of satchel costs (smallest first). Placeholders until the drop economy is tuned. */
+export const DEFAULT_SATCHEL_PRICES: readonly number[] = [20, 60, 160];
+/** The most satchels of one size a wallet holds unopened at once. */
+export const SATCHEL_STOCK_MAX = 3;
+/** The shop's names for the sizes. */
+const SATCHEL_NAMES: readonly string[] = ['Small satchel', 'Satchel', 'Large satchel'];
+/** Placeholders until the token has a price: the note cap in tokens, its floor and ceiling, and the dollars it should be worth. */
+export const DEFAULT_NOTE_CAP = 100;
+export const DEFAULT_NOTE_CAP_MIN = 10;
+export const DEFAULT_NOTE_CAP_MAX = 1000;
+export const DEFAULT_NOTE_USD = 1.5;
+/** The prices the cap is averaged over, and how old the latest one may be before the cap is left alone and an alert is raised. */
+const PRICE_WINDOW_MS = DAY_MS;
+const PRICE_STALE_MS = 6 * 60 * 60 * 1000;
+/** A note lying on the ground longer than this (a minute: twice the time it may lie) is one the server lost sight of. */
+const GROUND_LOST_MS = 60_000;
+/** A Token Note that is not banked within this long is worth nothing and its tokens go back to the pool. */
+export const NOTE_TTL_MS = 48 * 60 * 60 * 1000;
 export const DEFAULT_KIT_PRICE = 25;
 export type PotionPrices = Readonly<Partial<Record<PotionEffect, readonly [number, number]>>>;
 export const DEFAULT_POTION_PRICES: PotionPrices = { speed: [10, 25], healing: [8, 20], antidote: [6, 15], fire: [12, 30], water: [10, 25], night: [10, 25], stoneskin: [15, 40], leaping: [10, 25], mining: [15, 40], wisdom: [20, 50], regen: [12, 30], jewels: [30, 75] };
@@ -83,7 +114,7 @@ export const DEFAULT_CLEAR_REWARDS: readonly number[] = [20, 10, 5, 3, 2];
 export const DEFAULT_SLOT_PRICES: readonly number[] = [100, 250];
 export const DEFAULT_OUTFIT_PRICES: readonly number[] = [30, 60, 120];
 export const DEFAULT_STASH_PRICES: readonly number[] = [50, 120];
-export const DEFAULT_TOKEN_LIMITS = { dailyPool: 50_000, walletDailyReward: 500, minWithdraw: 20, walletDailyWithdraw: 1_000, clearRewards: DEFAULT_CLEAR_REWARDS, slotPrices: DEFAULT_SLOT_PRICES, stashPrices: DEFAULT_STASH_PRICES, bountyRewards: DEFAULT_BOUNTY_REWARDS, outfitPrices: DEFAULT_OUTFIT_PRICES, keyPrice: DEFAULT_KEY_PRICE, kitPrice: DEFAULT_KIT_PRICE, potionPrices: DEFAULT_POTION_PRICES, mountPrices: DEFAULT_MOUNT_PRICES } as const;
+export const DEFAULT_TOKEN_LIMITS = { dailyPool: 50_000, walletDailyReward: 500, minWithdraw: 20, walletDailyWithdraw: 1_000, clearRewards: DEFAULT_CLEAR_REWARDS, slotPrices: DEFAULT_SLOT_PRICES, stashPrices: DEFAULT_STASH_PRICES, bountyRewards: DEFAULT_BOUNTY_REWARDS, outfitPrices: DEFAULT_OUTFIT_PRICES, keyPrice: DEFAULT_KEY_PRICE, kitPrice: DEFAULT_KIT_PRICE, potionPrices: DEFAULT_POTION_PRICES, mountPrices: DEFAULT_MOUNT_PRICES, satchelPrices: DEFAULT_SATCHEL_PRICES } as const;
 
 export const NO_TOKEN: TokenConfig = { mint: null, cluster: null, rpcUrl: null, ...DEFAULT_TOKEN_LIMITS };
 
@@ -94,6 +125,21 @@ const whole = (env: NodeJS.ProcessEnv, name: string, fallback: number): number =
   if (raw === undefined || raw === '') return fallback;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number, got "${raw}"`);
+  return n;
+};
+
+/** Who holds a note that is lying on the ground: the ground itself, by the note's id (so each is held by exactly one thing). */
+export const groundHolder = (id: string): string => `ground:${id}`;
+
+/** A fair random number in [0, 1) from the system's source (a note's drop is money: it is not left to Math.random). */
+const secureRandom = (): number => randomInt(0, 2 ** 30) / 2 ** 30;
+
+/** A positive number, fractions allowed ("1.5"). */
+const positive = (env: NodeJS.ProcessEnv, name: string, fallback: number): number => {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a number above 0, got "${raw}"`);
   return n;
 };
 
@@ -171,9 +217,14 @@ export function tokenConfigFromEnv(env: NodeJS.ProcessEnv): TokenConfig {
     kitPrice: whole(env, 'TOKEN_KIT_PRICE', DEFAULT_KIT_PRICE),
     potionPrices: potionPricesFromEnv(env),
     mountPrices: mountPricesFromEnv(env),
+    satchelPrices: rewardList(env, 'TOKEN_SATCHEL_PRICES', DEFAULT_SATCHEL_PRICES).slice(0, SATCHEL_SLOTS.length),    noteCap: positive(env, 'TOKEN_NOTE_CAP', DEFAULT_NOTE_CAP),
+    noteCapMin: positive(env, 'TOKEN_NOTE_CAP_MIN', DEFAULT_NOTE_CAP_MIN),
+    noteCapMax: positive(env, 'TOKEN_NOTE_CAP_MAX', DEFAULT_NOTE_CAP_MAX),
+    noteUsd: positive(env, 'TOKEN_NOTE_USD', DEFAULT_NOTE_USD),
   };
   if (limits.outfitPrices.length !== 0 && limits.outfitPrices.length !== OUTFIT_TIERS.length) throw new Error(`TOKEN_OUTFIT_PRICES needs ${OUTFIT_TIERS.length} amounts (common, rare, epic), or "off"`);
   if (limits.bountyRewards.length !== 0 && limits.bountyRewards.length !== BOUNTY_TIERS.length) throw new Error(`TOKEN_BOUNTY_REWARDS needs ${BOUNTY_TIERS.length} amounts (easy, medium, hard), or "off"`);
+  if (limits.noteCapMin > limits.noteCapMax) throw new Error('TOKEN_NOTE_CAP_MIN is above TOKEN_NOTE_CAP_MAX');
   const mint = env.TOKEN_MINT?.trim() || null;
   if (!mint) return { mint: null, cluster: null, rpcUrl: null, ...limits };
   const pub = addressToPublicKey(mint);
@@ -432,13 +483,269 @@ export class TokenService {
   /** Is there room in the day's pool, and in this wallet's daily cap, for `amount` more? */
   private roomFor(wallet: string, amount: number): boolean {
     const day = this.dayStart();
-    if (this.repo.sumSince('reward', day) + amount > this.cfg.dailyPool) {
+    // (the tokens in open Token Notes are set aside: they count against the pool and the wallet's cap until they are banked or given back)
+    if (this.repo.sumSince('reward', day) + this.repo.reserved() + amount > this.cfg.dailyPool) {
       if (!this.warnedDry) console.warn('[solrift] token: the daily reward pool is dry, rewards stop until tomorrow (UTC)');
       this.warnedDry = true;
       return false;
     }
     this.warnedDry = false;
-    return this.repo.sumSince('reward', day, wallet) + amount <= this.cfg.walletDailyReward;
+    return this.repo.sumSince('reward', day, wallet) + this.repo.reserved(wallet) + amount <= this.cfg.walletDailyReward;
+  }
+
+  // ---- satchel and Token Notes ------------------------------------------------------------------------------------
+
+  /** The satchel the wallet is using (opening one it holds when none is open): its size and the slots it has left. Null: none. Never throws. */
+  private openSatchel(wallet: string): { tier: number; left: number } | null {
+    if (!this.live) return null;
+    try {
+      return this.repo.openSatchel(wallet, SATCHEL_SLOTS);
+    } catch (err) {
+      console.error('[solrift] token: opening a satchel failed', err);
+      return null;
+    }
+  }
+
+  /** How many Token Notes a hero of this wallet can carry: the slots the satchel in use has left (0: none, so nothing can be carried). */
+  satchelSlots(wallet: string): number {
+    return this.openSatchel(wallet)?.left ?? 0;
+  }
+
+  /**
+   * Set `amount` tokens aside in a new Token Note carried by `holder` (a hero of `wallet`), inside the pool, the wallet's cap and the
+   * satchel's room. Returns the note, or null (nothing carried, no room, a limit reached). Never throws.
+   */
+  reserveNote(wallet: string, holder: string, amount: number): TokenNote | null {
+    if (!this.live || !(amount > 0)) return null;
+    try {
+      const slots = this.satchelSlots(wallet);
+      if (slots <= 0) return null;
+      this.sweepNotes(); // (what expired no longer holds the pool)
+      const id = randomUUID();
+      const now = this.now();
+      const r = this.repo.reserveNote({ id, wallet, holder, amount, slots, since: this.dayStart(), pool: this.cfg.dailyPool, walletCap: this.cfg.walletDailyReward, ttlMs: NOTE_TTL_MS, now });
+      if (r === 'pool' && !this.warnedDry) {
+        console.warn('[solrift] token: the daily reward pool is dry, notes stop until tomorrow (UTC)');
+        this.warnedDry = true;
+      }
+      return r === 'ok' ? this.repo.getNote(id) : null;
+    } catch (err) {
+      console.error('[solrift] token: reserving a note failed', err);
+      return null;
+    }
+  }
+
+  // ---- the note cap ------------------------------------------------------------------------------------------------
+
+  private capBounds(): { min: number; max: number } {
+    const min = this.cfg.noteCapMin ?? DEFAULT_NOTE_CAP_MIN;
+    const max = this.cfg.noteCapMax ?? DEFAULT_NOTE_CAP_MAX;
+    return { min, max: Math.max(min, max) };
+  }
+
+  /**
+   * The most a Token Note can be built from, in tokens (see `noteDrops.ts`): the last cap worked out from the price, else the one in the
+   * settings. Always between the floor and the ceiling, whatever was stored.
+   */
+  noteCap(): number {
+    const { min, max } = this.capBounds();
+    const stored = Number(this.repo.setting('note-cap'));
+    const base = Number.isFinite(stored) && stored > 0 ? stored : (this.cfg.noteCap ?? DEFAULT_NOTE_CAP);
+    return Math.min(max, Math.max(min, base));
+  }
+
+  /** Record what one token is worth in dollars right now (from whatever feed the server uses). Ignores a price that is not a positive number. */
+  recordPrice(usd: number): void {
+    if (!(usd > 0) || !Number.isFinite(usd)) return;
+    try {
+      this.repo.addPrice(this.now(), usd);
+    } catch (err) {
+      console.error('[solrift] token: recording a price failed', err);
+    }
+  }
+
+  /**
+   * Work the cap out again: `noteUsd` dollars divided by the time-weighted average price of the last day, kept between the floor and the
+   * ceiling. With no prices, or none newer than six hours, the cap stays as it was and an alert is logged: a feed that failed must never
+   * make the notes worth a hundred times more (or nothing). Returns the new cap, or null when it was left alone.
+   */
+  refreshNoteCap(): number | null {
+    try {
+      const now = this.now();
+      const samples = this.repo.pricesSince(now - PRICE_WINDOW_MS);
+      const latest = samples[samples.length - 1];
+      if (!latest || now - latest.at > PRICE_STALE_MS) {
+        console.warn(`[solrift] token: ALERT the price feed has gone quiet, the note cap stays at ${this.noteCap()} tokens`);
+        return null;
+      }
+      let sum = 0;
+      let span = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const dt = Math.max(0, (i + 1 < samples.length ? samples[i + 1].at : now) - samples[i].at);
+        sum += samples[i].usd * dt;
+        span += dt;
+      }
+      const avg = span > 0 ? sum / span : samples.reduce((s, p) => s + p.usd, 0) / samples.length;
+      const { min, max } = this.capBounds();
+      const wanted = (this.cfg.noteUsd ?? DEFAULT_NOTE_USD) / avg;
+      const cap = Math.min(max, Math.max(min, Math.round(wanted * 1e6) / 1e6));
+      if (cap !== wanted) console.warn(`[solrift] token: ALERT the note cap wanted ${wanted} tokens at $${avg} each and was held to ${cap} (limits ${min} to ${max})`);
+      this.repo.setSetting('note-cap', String(cap));
+      this.repo.setSetting('note-cap-at', String(now));
+      return cap;
+    } catch (err) {
+      console.error('[solrift] token: working out the note cap failed', err);
+      return null;
+    }
+  }
+
+  /** What a kill drops: roll the creature's note against the cap and, if there is one, reserve it in the hero's satchel. Null when nothing dropped or it could not be carried. Never throws. */
+  dropNote(wallet: string, holder: string, tier: NoteTier, rand: () => number = secureRandom): TokenNote | null {
+    if (!this.live) return null;
+    try {
+      if (this.satchelSlots(wallet) <= 0) return null; // (no satchel: nothing is rolled, so nothing is set aside)
+      const amount = rollNote(tier, this.noteCap(), rand);
+      return amount === null ? null : this.reserveNote(wallet, holder, amount);
+    } catch (err) {
+      console.error('[solrift] token: dropping a note failed', err);
+      return null;
+    }
+  }
+
+  /** The Token Notes a hero carries, oldest first. */
+  notes(holder: string): TokenNote[] {
+    return this.live ? this.repo.notesOf(holder) : [];
+  }
+
+  /** What a hero's satchel shows its player: the slots, and each note with the seconds before it can be banked and before it is worth nothing. */
+  satchelView(wallet: string, holder: string): { slots: number; size: number; spare: number; notes: SatchelNote[] } {
+    if (!this.live) return { slots: 0, size: 0, spare: 0, notes: [] };
+    const now = this.now();
+    const secs = (t: number): number => Math.max(0, Math.ceil((t - now) / 1000));
+    const open = this.openSatchel(wallet);
+    let spare = 0;
+    try {
+      spare = this.repo.spareSatchels(wallet, SATCHEL_SLOTS.length).reduce((a, b) => a + b, 0);
+    } catch (err) {
+      console.error('[solrift] token: counting satchels failed', err);
+    }
+    return {
+      slots: open ? open.left : 0,
+      size: open ? SATCHEL_SLOTS[open.tier - 1] : 0,
+      spare,
+      notes: this.repo.notesOf(holder).map((n) => ({ id: n.id, amount: n.amount, lockLeft: secs(n.lockUntil), expireLeft: secs(n.expiresAt) })),
+    };
+  }
+
+  /** Bank a note: its tokens become part of the wallet's balance (see `TokenRepo.bankNote`). Never throws. */
+  bankNote(wallet: string, accountId: string | null, holder: string, id: string): BankResult {
+    if (!this.live) return { ok: false, why: 'gone' };
+    try {
+      return this.repo.bankNote({ id, holder, wallet, accountId, since: this.dayStart(), walletCap: this.cfg.walletDailyReward, now: this.now() });
+    } catch (err) {
+      console.error('[solrift] token: banking a note failed', err);
+      return { ok: false, why: 'gone' };
+    }
+  }
+
+  /**
+   * Bank every note a hero carries that can be banked now: each is its own transaction (see `TokenRepo.bankNote`), so one that cannot be
+   * (still locked, or past the wallet's daily cap) is left in the satchel and the rest go through. Returns what was banked and what was left.
+   * Never throws.
+   */
+  bankAll(wallet: string, accountId: string | null, holder: string): { amount: number; count: number; locked: number; capped: number; wear: { left: number; broke: boolean } | null } {
+    const out: { amount: number; count: number; locked: number; capped: number; wear: { left: number; broke: boolean } | null } = { amount: 0, count: 0, locked: 0, capped: 0, wear: null };
+    for (const n of this.notes(holder)) {
+      const r = this.bankNote(wallet, accountId, holder, n.id);
+      if (r.ok) {
+        out.amount += r.amount;
+        out.count++;
+      } else if (r.why === 'locked') out.locked++;
+      else if (r.why === 'cap') out.capped++;
+    }
+    out.amount = Math.round(out.amount * 1e6) / 1e6;
+    // Each note banked uses one slot of the satchel up for good (a visit that banked nothing costs nothing); the last slot uses it up.
+    if (out.count > 0) {
+      try {
+        out.wear = this.repo.wearSatchel(wallet, out.count);
+      } catch (err) {
+        console.error('[solrift] token: wearing a satchel failed', err);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A hero was killed by a creature: some of its notes (see `rollDeathDrop`, chosen at random) leave the satchel and lie on the ground. Each moves in one
+   * statement from the hero to a holder of its own (`ground:<id>`), so it is held by exactly one thing at every moment and cannot also be banked.
+   * Returns the notes that fell. Never throws.
+   */
+  dropOnDeath(wallet: string, holder: string, rand: () => number = secureRandom): { id: string; amount: number }[] {
+    if (!this.live) return [];
+    try {
+      const mine = [...this.repo.notesOf(holder)];
+      const k = rollDeathDrop(mine.length, rand);
+      for (let i = mine.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [mine[i], mine[j]] = [mine[j], mine[i]];
+      }
+      const fell: { id: string; amount: number }[] = [];
+      for (const n of mine.slice(0, k)) {
+        if (this.repo.moveNote({ id: n.id, from: holder, to: { wallet, holder: groundHolder(n.id) }, lockUntil: 0, now: this.now(), kind: 'drop' })) fell.push({ id: n.id, amount: n.amount });
+      }
+      return fell;
+    } catch (err) {
+      console.error('[solrift] token: dropping notes on a death failed', err);
+      return [];
+    }
+  }
+
+  /**
+   * A hero takes a note from the ground into its satchel. The satchel must have room. A note from another wallet's death is locked for a day
+   * (it cannot be banked before) and counts against the taker's daily limit of looted notes (one note cap's worth a day), so a thief cannot
+   * simply bank the loot. The rules of *who* may take it (the owner's window, party, guild, address) are the room's. Never throws.
+   */
+  pickUpNote(e: { id: string; wallet: string; holder: string }): { ok: true; amount: number; locked: boolean } | { ok: false; why: 'gone' | 'full' | 'cap' } {
+    if (!this.live) return { ok: false, why: 'gone' };
+    try {
+      const note = this.repo.getNote(e.id);
+      if (!note || note.state !== 'open' || note.holder !== groundHolder(e.id)) return { ok: false, why: 'gone' };
+      const slots = this.satchelSlots(e.wallet);
+      if (slots <= 0 || this.repo.notesOf(e.holder).length >= slots) return { ok: false, why: 'full' };
+      const foreign = note.wallet !== e.wallet;
+      const now = this.now();
+      if (foreign && this.repo.lootedSince(e.wallet, this.dayStart()) + note.amount > this.noteCap()) return { ok: false, why: 'cap' };
+      const moved = this.repo.moveNote({ id: e.id, from: groundHolder(e.id), to: { wallet: e.wallet, holder: e.holder }, lockUntil: foreign ? now + LOOT_LOCK_HOURS * 3_600_000 : 0, now, kind: 'pickup', looted: foreign });
+      return moved ? { ok: true, amount: note.amount, locked: foreign } : { ok: false, why: 'gone' };
+    } catch (err) {
+      console.error('[solrift] token: picking up a note failed', err);
+      return { ok: false, why: 'gone' };
+    }
+  }
+
+  /** A note nobody took has lain too long: destroy it and give its tokens back to the pool. Returns whether it was still there. */
+  destroyNote(id: string): boolean {
+    return this.releaseNote(id, 'destroyed');
+  }
+
+  /** A note was destroyed (or lost to nobody): its tokens go back to the pool. Returns whether it was open. Never throws. */
+  releaseNote(id: string, reason: string): boolean {
+    try {
+      return this.repo.voidNote(id, reason, this.now());
+    } catch (err) {
+      console.error('[solrift] token: releasing a note failed', err);
+      return false;
+    }
+  }
+
+  /** Give back to the pool the notes that have expired. Returns how many. Never throws. */
+  sweepNotes(): number {
+    try {
+      return this.repo.releaseExpired(this.now());
+    } catch (err) {
+      console.error('[solrift] token: sweeping notes failed', err);
+      return 0;
+    }
   }
 
   /**
@@ -614,6 +921,12 @@ export class TokenService {
       const owned = this.repo.perkCount(wallet, PERK_STASH_TAB);
       items.push({ sku: PERK_STASH_TAB, name: 'Stash tab', blurb: `${STASH_TAB_SLOTS} more slots in your shared Stash, for every hero of your wallet.`, owned, max: tabs.length, consumable: false, price: owned < tabs.length ? tabs[owned] : null });
     }
+    const satchels = (this.cfg.satchelPrices ?? []).slice(0, SATCHEL_SLOTS.length);
+    satchels.forEach((price, i) => {
+      if (!(price > 0)) return;
+      const owned = this.repo.perkCount(wallet, satchelPerk(i + 1));
+      items.push({ sku: satchelPerk(i + 1), name: SATCHEL_NAMES[i], blurb: `Has ${SATCHEL_SLOTS[i]} slots for Token Notes (the tokens monsters drop). Every note you bank from the Satchel window uses one slot up, and when none is left the satchel is used up. Notes in it are lost with some chance when you die, until you bank them. Bound to your wallet.`, owned, max: SATCHEL_STOCK_MAX, consumable: true, price: owned < SATCHEL_STOCK_MAX ? price : null });
+    });
     if (this.cfg.keyPrice > 0) {
       const owned = this.repo.perkCount(wallet, PERK_HOLLOW_KEY);
       items.push({ sku: PERK_HOLLOW_KEY, name: 'Hollow Key', blurb: 'Opens the Hollow Deep for you and your party, in place of a Hollow Sigil. Used up on entering.', owned, max: KEY_MAX, consumable: true, price: owned < KEY_MAX ? this.cfg.keyPrice : null });
@@ -865,6 +1178,10 @@ export class TokenService {
    * land (its block height has passed and it is not there) is released; one never signed is released after a couple of minutes.
    */
   async reconcile(): Promise<void> {
+    this.sweepNotes(); // (expired Token Notes give their tokens back to the pool, chain or not)
+    this.repo.releaseGround(this.now() - GROUND_LOST_MS, this.now()); // (a note on the ground that the room lost track of, a restart: it is long past its 30 seconds)
+    const at = Number(this.repo.setting('note-cap-at') ?? 0);
+    if (this.now() - at >= DAY_MS) this.refreshNoteCap(); // (the cap follows the price once a day)
     const chain = this.chain;
     if (!chain) return;
     for (const e of this.repo.listPending()) {

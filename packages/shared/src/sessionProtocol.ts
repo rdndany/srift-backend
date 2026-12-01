@@ -11,6 +11,7 @@ import { isCreativeAmount, validGearSpec, type CreativeAmount, type GearSpec } f
 import type { GearRoll } from './gear';
 import type { MenuKind } from './menu';
 import type { MobKind } from './mobs';
+import type { NoteTier } from './noteDrops';
 import type { MountId } from './mounts';
 import type { QuestLogJSON } from './quests';
 import type { SaveMode } from './save';
@@ -103,6 +104,8 @@ export type Command =
   | ({ t: 'auction' } & AuctionCommand)
   /** At the Stashkeeper: put an item of the inventory into the wallet's stash, or take one out (see stash.ts). */
   | ({ t: 'stash' } & StashCommand)
+  /** At the Stashkeeper: begin banking the Token Notes in the satchel (a few seconds, stopped by a hit or by walking away), or stop. Only the server acts on it (see the room's `bank` option). */
+  | { t: 'bank'; a: 'start' | 'cancel' }
   /** Land claims (see landProtocol.ts): price a shape, buy it, manage it. The server prices, judges and sells; this only asks. */
   | ({ t: 'land' } & LandCommand)
   /** The party (see party.ts): invite a player, answer an invitation, leave, remove a member or hand over the lead. */
@@ -178,6 +181,8 @@ export type SessionEvent =
   | { t: 'achievement'; id: string; name: string; tier: 'bronze' | 'silver' | 'gold' | 'mythic'; reward: string }
   /** A dungeon was cleared with this player in range (its last boss fell). The server decides what, if anything, that pays. */
   | { t: 'clear'; id: string; name: string }
+  /** A monster that is a danger (hostile, or a boss) fell with this player in range. For the server only: it decides whether a Token Note drops (the client is never sent it). */
+  | { t: 'slain'; tier: NoteTier }
   /** A daily bounty was finished. The server decides what, if anything, that pays (`day` is the UTC day it was posted for). */
   | { t: 'bounty'; id: string; name: string; tier: BountyTier; day: number }
   /** Today's three bounties and how far along each is, whole (sent when the character joins, now and then as it progresses, and when the day turns). */
@@ -266,7 +271,8 @@ export type SessionEvent =
   | { t: 'guard'; what: 'block' | 'parry' | 'dodge' }
   /** The Emberstone: someone began to cast it where x,y,z is (start), lost the cast (stop), vanished from there (depart) or appeared there (arrive). Everyone near sees and hears it. */
   | { t: 'ember'; what: 'start' | 'stop' | 'depart' | 'arrive'; x: number; y: number; z: number }
-  | { t: 'died' }
+  /** The player died. `by: 'creature'` when a monster's blow, arrow or blast did it (and not a fall, fire, water, a duel or TNT). */
+  | { t: 'died'; by?: 'creature' }
   /** Places the map should mark: where your party members are (those in the same place as you). Sent when it changes. */
   | { t: 'pins'; party: { name: string; x: number; z: number }[] }
   | { t: 'respawned' }
@@ -481,6 +487,8 @@ export function parseSessionMessage(raw: unknown): SessionMessage | null {
       }
       return null;
     }
+    case 'bank':
+      return raw.a === 'start' || raw.a === 'cancel' ? { t: 'bank', a: raw.a } : null;
     case 'ability': {
       const slot = num(raw.slot);
       return slot !== null && Number.isInteger(slot) && slot >= 0 && slot < ABILITY_SLOTS ? { t: 'ability', slot } : null;

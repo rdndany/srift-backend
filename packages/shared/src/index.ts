@@ -88,6 +88,7 @@ export * from './statPoints';
 export * from './tuning';
 export * from './skillbooks';
 export * from './bags';
+export * from './noteDrops';
 export * from './abilityEffects';
 export * from './boss';
 export * from './rift';

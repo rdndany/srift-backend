@@ -56,6 +56,7 @@ import { Container, HOTBAR_SLOTS, canMerge, cloneStack, makeStack, maxStackOf, t
 import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
 import { AnvilMenu, ChestMenu, CraftingMenu, EnchantMenu, CreativeMenu, FurnaceMenu, GrindstoneMenu, TradeMenu, type Menu } from './menu';
 import { tooltipName } from './tooltip';
+import { noteTier } from './noteDrops';
 import { ARMOR_STAND_POSES, ARROW_GRAVITY, WOOL_REGROW, arrowSpeed, rayAabb, type Arrow, type Mob, type MobEffect, type MobEffects, type MobKind, type MobManager } from './mobs';
 import { growTree, isSapling } from './trees';
 import { JUMP_VELOCITY, PLAYER_EYE, PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, collides, createBody, stepPlayer, type Body, type MoveInput } from './physics';
@@ -4928,6 +4929,7 @@ export class Player implements EffectOwner {
       return;
     }
     if (!mob.def.hostile && !mob.def.boss) return;
+    if (!this.spectating) this.emit({ t: 'slain', tier: noteTier({ kind: mob.kind as MobKind, elite: mob.elite, boss: mob.def.boss }) });
     this.achAdd('kills');
     if (mob.elite) this.achAdd('elites');
     if (mob.def.boss) this.achAdd('bosses');
@@ -5204,7 +5206,9 @@ export class Player implements EffectOwner {
     }    this.flying = false;
     this.screen = 'dead';
     if (this.hardcore) this.gameOver = true;
-    this.emit({ t: 'died' });
+    // A creature did it (a blow, an arrow or its blast; not a fall, fire, drowning, a duel or a player's TNT): the server decides whether the Token Notes carried are lost.
+    const byCreature = (this.vitals.lastDamage === 'mob' || this.vitals.lastDamage === 'explosion') && this.killedBy !== 'tnt' && this.killedBy !== '';
+    this.emit({ t: 'died', ...(byCreature ? { by: 'creature' as const } : {}) });
     this.emit({ t: 'inv' });
   }
 

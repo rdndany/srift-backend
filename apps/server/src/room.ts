@@ -103,7 +103,7 @@ import {
   type LandStore,
 } from '@solrift/shared';
 
-import { cleanQuery, type AuctionQuery, type AuctionView, type TokenMove } from '@solrift/shared';
+import { GROUND_OWNER_SECONDS, GROUND_PICKUP_RANGE, GROUND_SECONDS, cleanQuery, formatNote, type AuctionQuery, type AuctionView, type NoteTier, type SatchelNote, type SatchelView, type TokenMove } from '@solrift/shared';
 import type { RoomStore } from './roomStore';
 import { BANS_KEY, findItem, isAdminIdentity, itemMatches, norm, parseBans, type AdminEvent, type AdminOptions, type Bans } from './admin';
 import { entryOf, findMember, inspectView, socialView, splitTarget } from './social';
@@ -123,6 +123,8 @@ export interface RoomConnection {
    */
   sendSnapshot?(snap: Snapshot, playersJson: string): unknown;
   close(reason: string): void;
+  /** The address the connection came from (used only to keep one person's heroes from passing Token Notes to each other). */
+  ip?: string;
 }
 
 /** Statuses and buffs the target frame draws for this player. Seconds are rounded up; a shield is the points it still holds. */
@@ -190,6 +192,29 @@ export interface RoomOptions {
    */
   onBounty?: (e: { wallet: string; account: string | null; id: string; day: number }) => number;
   /**
+   * A monster that is a danger fell near a signed-in hero in honest play (same rules as `onAchievement`). `holder` is the hero (its character key) and
+   * `tier` what it was. Returns the tokens of the Token Note it left in the hero's satchel (0: none).
+   */
+  onSlain?: (e: { wallet: string; holder: string; tier: NoteTier }) => number;
+  /**
+   * Banking Token Notes at a Stashkeeper (absent: not open). `count` is how many notes a hero carries; `bank` turns every one that can be banked into
+   * the wallet's balance and says what it did. Only an honest, signed-in hero at a Stashkeeper can ask, and the cast takes `BANK_CAST_SECONDS`.
+   */
+  bank?: {
+    count(holder: string): number;
+    /** What the hero's satchel shows (absent: the player is never sent one). */
+    view?(wallet: string, holder: string): { slots: number; size: number; spare: number; notes: SatchelNote[] };
+    bank(e: { wallet: string; account: string | null; holder: string }): { amount: number; count: number; locked: number; capped: number; wear?: { left: number; broke: boolean } | null };
+  };
+  /**
+   * What happens to Token Notes when a hero is killed by a creature (absent: nothing is dropped). `drop` makes some of the hero's notes fall (returns them),
+   * `pick` moves one from the ground into a hero's satchel, `destroy` ends one nobody took. Money is the token service's; *who may take* a note is the room's.
+   */
+  deathNotes?: {
+    drop(e: { wallet: string; holder: string }): { id: string; amount: number }[];
+    pick(e: { id: string; wallet: string; holder: string }): { ok: true; amount: number; locked: boolean } | { ok: false; why: 'gone' | 'full' | 'cap' };
+    destroy(id: string): void;
+  };  /**
    * Lets a player into a dungeon with a Hollow Key bought with $SOLRIFT (absent: the dungeon's own item only). `count` is how many the wallet holds,
    * `take` uses one up and returns how many are left (-1: none).
    */
@@ -265,6 +290,24 @@ interface Duel {
   sent: number | 'start';
 }
 
+/** A Token Note that fell where a hero died, until somebody takes it or it is destroyed. */
+interface GroundNote {
+  id: string;
+  amount: number;
+  x: number;
+  y: number;
+  z: number;
+  dropTick: number;
+  ownerKey: string;
+  ownerWallet: string;
+  ownerIp: string | null;
+  /** The characters of the owner's party when it fell. */
+  party: Set<string>;
+  guild: string | null;
+  /** Members who have been told they cannot take it (once each). */
+  told: Set<string>;
+}
+
 interface Member {
   id: number;
   name: string;
@@ -325,6 +368,15 @@ interface Member {
   signRev: number;
   signCell: string;
   signCount: number;
+  /** A cast to bank Token Notes: the tick it finishes at and where the hero stood (null: not banking). */
+  banking: { endTick: number; x: number; z: number } | null;
+  /** The last tick this hero dealt or took a blow (banking waits for a while after one). */
+  combatTick: number;
+  /** The satchel view last sent (as JSON, so an unchanged one is not sent again) and whether something happened that the player should see at once. */
+  satchelJson: string;
+  satchelDirty: boolean;
+  /** The address they connected from, if known. */
+  ip: string | null;
 }
 
 /** The commands of admin mode (`/admin` itself is handled with them). Anyone else who types one is told it does not exist. */
@@ -335,6 +387,14 @@ const CHAT_COMMANDS = new Set(['w', 'whisper', 'tell', 'r', 'reply', 'g', 'p', '
 /** Most input a player may bank while the network stalls, in seconds. */
 /** A dungeon clear pays a player who landed a hit on a mob within this many seconds of the kill. */
 const CLEAR_ENGAGED_SECONDS = 60;
+/** How long a hero stands at a Stashkeeper's counter to bank its Token Notes (a hit or a step away stops it). */
+const BANK_CAST_SECONDS = 4;
+/** Banking cannot be started this soon after a blow dealt or taken, and a blow stops it (in seconds). */
+const BANK_COMBAT_SECONDS = 10;
+/** Banking stops if the hero moves this far (in blocks) from where it started. */
+const BANK_MOVE_LIMIT = 1.5;
+/** Notes this near a hero (in blocks, on each axis) are shown to it on the ground. */
+const GROUND_VIEW_RANGE = 48;
 const MAX_BUDGET = 0.25;
 const MAX_QUEUE = 240;
 /** Commands per second a player may send (a burst of CMD_BURST is allowed). */
@@ -410,6 +470,8 @@ export class GameRoom {
   private nextId = 1;
   /** Every guild of the realm. */
   readonly guilds: GuildRegistry;
+  /** Token Notes lying where heroes died. */
+  private readonly groundNotes = new Map<string, GroundNote>();
   /** Claims and the memory of what was changed (see landService.ts). */
   readonly land: LandService;
   /** The generator was changed since the world was saved: the saved terrain edits were dropped, and the land re-applies the claimed ones. */
@@ -977,7 +1039,7 @@ export class GameRoom {
     // A look nobody chose (an old client, a bot) is made from the name, so players still tell apart.
     // (The server alone passes an outfit: a guest's look came through `parseNetClientMessage`, which takes a plain look only.)
     const look = parseWornCode(wantedLook) !== null ? (wantedLook as number) : lookCode(lookFromName(name));
-    const m: Member = { id, name, look, key, admin, wallet, fightTick: -Infinity, adminOn: false, mutedUntil: 0, player, conn, queue: [], budget: 0, ack: 0, lastSeq: 0, invDirty: true, chatTokens: 5, voiceTokens: VOICE_BURST, socialTokens: SOCIAL_BURST, book: key && this.opts.store ? parseSocialBook(this.opts.store.getJson(`social:${key}`)) : new SocialBook(), replyTo: null, guildInvite: null, trade: null, tradeAsk: null, duel: null, duelAsk: null, tradeTokens: TRADE_BURST, cmdTokens: CMD_BURST, score: 0, warned: false, messages: 0, fxSent: new Map(), signRev: -1, signCell: '', signCount: 0 };
+    const m: Member = { id, name, look, key, admin, wallet, fightTick: -Infinity, adminOn: false, mutedUntil: 0, player, conn, queue: [], budget: 0, ack: 0, lastSeq: 0, invDirty: true, chatTokens: 5, voiceTokens: VOICE_BURST, socialTokens: SOCIAL_BURST, book: key && this.opts.store ? parseSocialBook(this.opts.store.getJson(`social:${key}`)) : new SocialBook(), replyTo: null, guildInvite: null, trade: null, tradeAsk: null, duel: null, duelAsk: null, tradeTokens: TRADE_BURST, cmdTokens: CMD_BURST, score: 0, warned: false, messages: 0, fxSent: new Map(), signRev: -1, signCell: '', signCount: 0, banking: null, combatTick: -Infinity, ip: conn.ip ?? null, satchelJson: '', satchelDirty: false };
     this.members.set(id, m);
 
     conn.send({ t: 'joined', id, name, look: lookOf(m), seed: this.seed, kind: this.kind, tickHz: this.tickHz, time: this.realm.time });
@@ -2236,6 +2298,7 @@ export class GameRoom {
     this.watchTrades(all);
     this.watchDuels(all);
     this.flush(all);
+    this.keepGroundNotes(all);
   }
 
   /** The land's clock (putting the wilderness back, letting go of released claims), and telling those who see a claim that it changed. */
@@ -2291,6 +2354,182 @@ export class GameRoom {
       }
     }
   }
+  // ---- Token Notes on the ground ------------------------------------------------------------------------------------
+
+  /** A hero (honest, signed in) was killed by a creature: some of its Token Notes fall at its feet, and the owner is told. */
+  private dropNotesOf(m: Member): void {
+    const notes = this.opts.deathNotes;
+    if (!notes || !m.key || !m.wallet || m.adminOn || this.opts.cheats || m.player.mode === 'creative') return;
+    if (m.banking) m.banking = null;
+    m.satchelDirty = true;
+    let fell: { id: string; amount: number }[] = [];
+    try {
+      fell = notes.drop({ wallet: m.wallet, holder: m.key });
+    } catch (err) {
+      console.error('[solrift] dropping notes on a death failed', err);
+    }
+    if (fell.length === 0) return;
+    // Who may not take them from a stranger's death: anyone of the same party or guild at the time, the same wallet and the same address.
+    const party = new Set<string>();
+    for (const q of this.realm.parties.membersOf(m.player)) for (const o of this.members.values()) if (o.player === q && o.key && o !== m) party.add(o.key);
+    const b = m.player.body;
+    const guild = this.guilds.of(m.key)?.id ?? null;
+    for (const n of fell) {
+      this.groundNotes.set(n.id, { id: n.id, amount: n.amount, x: b.x, y: b.y, z: b.z, dropTick: this.tickCount, ownerKey: m.key, ownerWallet: m.wallet, ownerIp: m.ip, party, guild, told: new Set() });
+    }
+    const total = Math.round(fell.reduce((s, n) => s + n.amount, 0) * 1e6) / 1e6;
+    m.conn.send({ t: 'notice', text: `${fell.length} of your Token Notes (${formatNote(total)} $SOLRIFT) fell where you died. Only you can take them for ${GROUND_OWNER_SECONDS} seconds, then anyone can for ${GROUND_SECONDS - GROUND_OWNER_SECONDS}, then they are destroyed.` });
+  }
+
+  /** May this hero take this note now? The owner always may (until it is destroyed); a stranger only after the owner's window, and never one of the owner's own. */
+  private mayTakeNote(m: Member, g: GroundNote): boolean {
+    if (!m.wallet || !m.key || m.adminOn || this.opts.cheats || m.player.mode === 'creative' || m.player.screen === 'dead' || m.player.spectating) return false;
+    if (m.key === g.ownerKey) return true;
+    if (this.tickCount - g.dropTick < GROUND_OWNER_SECONDS * this.tickHz) return false;
+    if (m.wallet === g.ownerWallet || g.party.has(m.key)) return false;
+    if (g.guild !== null && this.guilds.of(m.key)?.id === g.guild) return false;
+    if (g.ownerIp !== null && m.ip === g.ownerIp) return false;
+    return true;
+  }
+
+  /** Once a tick: heroes standing on a note take it, and a note that has lain its time is destroyed (its tokens go back to the pool). */
+  private keepGroundNotes(all: Member[]): void {
+    const notes = this.opts.deathNotes;
+    if (this.groundNotes.size === 0 || !notes) return;
+    for (const g of [...this.groundNotes.values()]) {
+      const age = this.tickCount - g.dropTick;
+      if (age >= GROUND_SECONDS * this.tickHz) {
+        this.groundNotes.delete(g.id);
+        try {
+          notes.destroy(g.id);
+        } catch (err) {
+          console.error('[solrift] destroying a note failed', err);
+        }
+        const owner = all.find((x) => x.key === g.ownerKey);
+        if (owner) owner.conn.send({ t: 'notice', text: `A Token Note of ${formatNote(g.amount)} $SOLRIFT lay too long and was destroyed.` });
+        continue;
+      }
+      for (const m of all) {
+        const b = m.player.body;
+        if (Math.hypot(b.x - g.x, b.z - g.z) > GROUND_PICKUP_RANGE || Math.abs(b.y - g.y) > 3 || !this.mayTakeNote(m, g)) continue;
+        let r: ReturnType<NonNullable<GameRoom['opts']['deathNotes']>['pick']> = { ok: false, why: 'gone' };
+        try {
+          r = notes.pick({ id: g.id, wallet: m.wallet!, holder: m.key! });
+        } catch (err) {
+          console.error('[solrift] picking up a note failed', err);
+        }
+        if (r.ok) {
+          this.groundNotes.delete(g.id);
+          m.satchelDirty = true;
+          m.conn.send({ t: 'notice', text: `You picked up a Token Note of ${formatNote(r.amount)} $SOLRIFT${r.locked ? ': it cannot be banked for 24 hours' : ''}.` });
+          break;
+        }
+        if (r.why === 'gone') {
+          this.groundNotes.delete(g.id);
+          break;
+        }
+        const told = `${m.id}`;
+        if (!g.told.has(told)) {
+          g.told.add(told);
+          m.conn.send({ t: 'notice', text: r.why === 'full' ? 'Your satchel is full, or you have none: you cannot take that Token Note.' : "You have taken as much from other heroes' deaths as you may today." });
+        }
+      }
+    }
+  }
+
+  // ---- banking Token Notes ------------------------------------------------------------------------------------------
+
+  /** Seconds before this hero may bank: it dealt or took a blow lately (0: it may bank now). */
+  private bankWait(m: Member): number {
+    return Math.max(0, Math.ceil((m.combatTick + BANK_COMBAT_SECONDS * this.tickHz - this.tickCount) / this.tickHz));
+  }
+
+  private bankCommand(m: Member, a: 'start' | 'cancel'): void {
+    const say = (text: string): void => {
+      m.conn.send({ t: 'notice', text });
+    };
+    if (a === 'cancel') {
+      if (m.banking) this.bankStop(m, 'You stop banking.');
+      return;
+    }
+    const bank = this.opts.bank;
+    if (!bank) return say('Banking Token Notes is not open.');
+    if (m.banking) return;
+    const honest = !!m.wallet && !!m.key && !m.adminOn && !this.opts.cheats && m.player.mode !== 'creative';
+    if (!honest) return say('Token Notes can only be banked by a signed-in hero in honest play.');
+    if (m.player.screen === 'dead' || m.player.spectating) return;
+    const wait = this.bankWait(m);
+    if (wait > 0) return say(`You were in a fight: you can bank in ${wait} second${wait === 1 ? '' : 's'}.`);
+    if (bank.count(m.key!) === 0) return say('You carry no Token Notes.');
+    const at = m.player.body;
+    m.banking = { endTick: this.tickCount + Math.ceil(BANK_CAST_SECONDS * this.tickHz), x: at.x, z: at.z };
+    m.satchelDirty = true;
+    say(`Banking your Token Notes... stand still for ${BANK_CAST_SECONDS} seconds. A blow stops it.`);
+  }
+
+  private bankStop(m: Member, text: string): void {
+    m.banking = null;
+    m.satchelDirty = true;
+    m.conn.send({ t: 'notice', text });
+  }
+
+  /** Once a tick, after the events are read: stop the cast that was hit or left, and finish the one that has run its time. */
+  private bankTick(m: Member): void {
+    if (!m.banking) return;
+    if (m.player.screen === 'dead') return this.bankStop(m, 'Banking stopped.');
+    const at = m.player.body;
+    if (Math.hypot(at.x - m.banking.x, at.z - m.banking.z) > BANK_MOVE_LIMIT) return this.bankStop(m, 'You moved: banking stopped.');
+    if (this.tickCount < m.banking.endTick) return;
+    m.banking = null;
+    m.satchelDirty = true;
+    const bank = this.opts.bank;
+    if (!bank || !m.wallet || !m.key) return;
+    let r: { amount: number; count: number; locked: number; capped: number; wear?: { left: number; broke: boolean } | null } = { amount: 0, count: 0, locked: 0, capped: 0 };
+    try {
+      r = bank.bank({ wallet: m.wallet, account: m.key, holder: m.key });
+    } catch (err) {
+      console.error('[solrift] banking notes failed', err);
+    }
+    const left = [r.locked > 0 ? `${r.locked} still locked` : '', r.capped > 0 ? `${r.capped} over today's limit` : ''].filter(Boolean).join(', ');
+    if (r.count > 0) m.conn.send({ t: 'notice', text: `+${formatNote(r.amount)} $SOLRIFT added to your balance (${r.count} Token Note${r.count === 1 ? '' : 's'} banked${left ? `; ${left}, kept in your satchel` : ''})` });
+    else m.conn.send({ t: 'notice', text: left ? `Nothing could be banked now: ${left}.` : 'You carry no Token Notes.' });
+    if (r.count > 0 && r.wear) m.conn.send({ t: 'notice', text: r.wear.broke ? 'Your satchel is worn out and used up. Buy another in the Shop to carry more Token Notes.' : `Your satchel has ${r.wear.left} slot${r.wear.left === 1 ? '' : 's'} left.` });
+  }
+
+  /**
+   * Tell the player what its satchel holds, how its banking cast is going and which notes lie near it. Sent at once when something changed for this
+   * hero and otherwise about once a second (the seconds counted down on it are whole ones), and only when it differs from what was sent last.
+   */
+  private satchelTick(m: Member): void {
+    const bank = this.opts.bank;
+    if (!bank?.view || !m.key || !m.wallet) return;
+    const due = m.satchelDirty || (this.tickCount + m.id) % Math.max(1, Math.round(this.tickHz)) === 0;
+    if (!due) return;
+    m.satchelDirty = false;
+    const secs = (ticks: number): number => Math.max(0, Math.ceil(ticks / this.tickHz));
+    const b = m.player.body;
+    const ground: SatchelView['ground'] = [];
+    for (const g of this.groundNotes.values()) {
+      if (Math.abs(g.x - b.x) > GROUND_VIEW_RANGE || Math.abs(g.z - b.z) > GROUND_VIEW_RANGE) continue;
+      const age = this.tickCount - g.dropTick;
+      ground.push({ id: g.id, amount: g.amount, x: g.x, y: g.y, z: g.z, mine: g.ownerKey === m.key, ownerLeft: secs(GROUND_OWNER_SECONDS * this.tickHz - age), left: secs(GROUND_SECONDS * this.tickHz - age) });
+    }
+    let own: { slots: number; size: number; spare: number; notes: SatchelNote[] } = { slots: 0, size: 0, spare: 0, notes: [] };
+    try {
+      own = bank.view(m.wallet, m.key);
+    } catch (err) {
+      console.error('[solrift] reading a satchel failed', err);
+    }
+    const view: SatchelView = { slots: own.slots, size: own.size, spare: own.spare, notes: own.notes, bankIn: this.bankWait(m), cast: m.banking ? { total: BANK_CAST_SECONDS * 1000, left: Math.max(0, Math.round(((m.banking.endTick - this.tickCount) * 1000) / this.tickHz)) } : null, ground };
+    // (the cast is told once, in milliseconds, and the client runs it by its own clock: its time left changing is not a change worth sending)
+    const text = JSON.stringify({ ...view, cast: view.cast ? { total: view.cast.total } : null });
+    if (text === m.satchelJson) return;
+    // (a hero with nothing to show and nothing sent yet is left alone)
+    if (m.satchelJson === '' && view.slots === 0 && view.notes.length === 0 && ground.length === 0) return;
+    m.satchelJson = text;
+    m.conn.send({ t: 'satchel', view });
+  }
+
   /** Run as much queued input as the player's time budget allows. */
   private runQueue(m: Member): void {
     const p = m.player;
@@ -2299,6 +2538,10 @@ export class GameRoom {
       const item = m.queue[0];
       if (item.k === 'cmd') {
         m.queue.shift();
+        if (item.c.t === 'bank') {
+          this.bankCommand(m, item.c.a);
+          continue;
+        }
         p.apply(item.c);
         continue;
       }
@@ -2408,11 +2651,34 @@ export class GameRoom {
     // other deeds won in the same tick (a boss and a dungeon clear arrive together) from the payment.
     let prior: AchievementBook | null = null;
     for (const e of events) {
+      if (e.t === 'dmg') {
+        // (a blow dealt or taken: no banking for a while, and one under way stops)
+        m.combatTick = this.tickCount;
+        if (m.banking) this.bankStop(m, e.taken ? 'You were hit: banking stopped.' : 'You are fighting: banking stopped.');
+      }
       if (e.t === 'dmg' && !e.taken) {
         m.fightTick = this.tickCount;
         continue;
       }
       if (!honest) continue;
+      if (e.t === 'slain') {
+        // A monster fell near an honest, signed-in hero: it may leave a Token Note in the satchel (the server's own dice, its own cap).
+        if (!this.opts.onSlain || !m.key) continue;
+        let amount = 0;
+        try {
+          amount = this.opts.onSlain({ wallet: m.wallet!, holder: m.key, tier: e.tier });
+        } catch (err) {
+          console.error('[solrift] dropping a note failed', err);
+        }
+        if (amount > 0) m.satchelDirty = true;
+        if (amount > 0) m.conn.send({ t: 'notice', text: `A Token Note of ${formatNote(amount)} $SOLRIFT dropped into your satchel` });
+        continue;
+      }
+      if (e.t === 'died') {
+        // Killed by a creature (not a fall, fire, water or a duel: the player's own doing drops nothing) while carrying notes: some fall where the hero did.
+        if (e.by === 'creature') this.dropNotesOf(m);
+        continue;
+      }
       if (e.t === 'bounty') {
         let paid = 0;
         try {
@@ -2451,9 +2717,13 @@ export class GameRoom {
     const events: SessionEvent[] = m.player.drainEvents();
     if (events.length > 0) {
       if (events.some((e) => e.t === 'inv')) m.invDirty = true;
-      m.conn.send({ t: 'events', events });
+      // (a kill is for the server alone: whether it drops a note is its business, and a client has no use for it)
+      const shown = events.some((e) => e.t === 'slain') ? events.filter((e) => e.t !== 'slain') : events;
+      if (shown.length > 0) m.conn.send({ t: 'events', events: shown });
       this.payAchievements(m, events);
     }
+    this.bankTick(m); // (after the events: a hit this tick must stop the cast before it can finish)
+    this.satchelTick(m);
     if (m.conn.sendSnapshot && this.frames) {
       const snap = this.snapshot(m, true);
       const { frames, keep } = this.framesFor(m);
