@@ -45,6 +45,7 @@ import {
   TOOL_KINDS,
   TOOL_MATERIALS,
   tileIndex,
+  WIGHT_SKULL,
   type BlockDef,
   type ToolKind,
   type ToolMaterial,
@@ -259,6 +260,10 @@ export const I = {
   SPEED_POTION_LARGE: 630,
   /** The other potions: 631 + 2 times the place of the effect in `POTION_EFFECTS_AFTER_SPEED`, and one more for the large one (631 to 652). */
   POTION_BASE: 631,
+  /** What the Wither leaves. Builds the beacon (see `beacon.ts`). */
+  NETHER_STAR: 653,
+  /** What a crypt wight leaves. With sand it makes the soul sand that the Wither is built on. */
+  SOUL_DUST: 654,
 } as const;
 
 /**
@@ -859,6 +864,7 @@ const ITEM_ICON: Record<number, number> = {
   [B.SOUL_LANTERN]: tileIndex('soul_lantern_item'),
   [B.CHAIN]: tileIndex('chain_item'),
   [DRESS.pot]: tileIndex('flower_pot_item'),
+  [WIGHT_SKULL]: tileIndex('wight_skull_item'),
 };
 const WOODEN_FUEL = [slabId(0, false), stairId(0, false, 0), trapdoorId(false, false, 0), B.FENCE, gateId(false, 0), ...masonryWoodItems(), ...joineryFuel15()];
 const BLOCK_FUEL: Record<number, number> = {
@@ -1004,6 +1010,8 @@ add({ id: I.SEALED_COFFER, name: 'sealed_coffer', tile: tileIndex('sealed_coffer
 add({ id: I.SPORE_JAR, name: 'spore_jar', tile: tileIndex('spore_jar'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.BEAR_CLAW, name: 'bear_claw', tile: tileIndex('bear_claw'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.GILDED_SCALE, name: 'gilded_scale', tile: tileIndex('gilded_scale'), maxStack: 64, undroppable: true, kind: 'Quest item' });
+add({ id: I.NETHER_STAR, name: 'nether_star', tile: tileIndex('nether_star'), maxStack: 64, kind: 'Item' });
+add({ id: I.SOUL_DUST, name: 'soul_dust', tile: tileIndex('soul_dust'), maxStack: 64, kind: 'Item' });
 add({ id: I.DIVER_HELM, name: 'diving_helmet', tile: tileIndex('diver_helm'), maxStack: 1, kind: 'Equipment', armor: armorDef(0, 'iron') });
 add({ id: I.OXYGEN, name: 'oxygen', tile: tileIndex('oxygen'), maxStack: 64, kind: 'Item' });
 add({ id: I.EMPTY_BOTTLE, name: 'empty_bottle', tile: tileIndex('empty_bottle'), maxStack: 16, kind: 'Item' });

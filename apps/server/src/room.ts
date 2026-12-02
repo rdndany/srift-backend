@@ -99,6 +99,7 @@ import {
   MemoryLandStore,
   landConfigWith,
   MAX_COINS,
+  BEACON_EFFECTS,
   type LandConfigOverride,
   type LandStore,
 } from '@solrift/shared';
@@ -137,6 +138,7 @@ function statusOf(p: Player): StatusView[] {
   if (p.slowTime > 0.05) out.push({ k: 'slow', n: sec(p.slowTime) });
   if (p.weakTime > 0.05) out.push({ k: 'weak', n: sec(p.weakTime) });
   if (p.foodSick > 0.05) out.push({ k: 'hunger', n: sec(p.foodSick) });
+  if (p.witherTime > 0.05) out.push({ k: 'wither', n: sec(p.witherTime) });
   for (const [effect, s] of p.potionFx) if (s.left > 0.05 && effect !== 'healing') out.push({ k: effect, n: sec(s.left) });
   const cls = p.cls;
   if (cls && cls.reductionLeft > 0.05) out.push({ k: 'guard', n: sec(cls.reductionLeft) });
@@ -423,6 +425,8 @@ export const DEFAULT_MAX_PLAYERS = 120;
 const VIEW_PLAYERS = 160;
 const VIEW_MOBS = 96;
 const VIEW_DROPS = 64;
+/** How far from a player the beams of beacons are sent (blocks): a beam is tall and seen from a long way off. */
+const VIEW_BEACONS = 140;
 /** How far from a player the writing on signs is sent (blocks): a little beyond where the client draws it. */
 const VIEW_SIGNS = 48;
 /**
@@ -2870,6 +2874,9 @@ export class GameRoom {
       fires.push(c.x, c.y, c.z, c.slots[0] ?? 0, c.slots[1] ?? 0, c.slots[2] ?? 0, c.slots[3] ?? 0);
     }
 
+    const beacons: number[] = [];
+    for (const b of this.realm.beaconsAround(p.body.x, p.body.z, VIEW_BEACONS)) beacons.push(b.x, b.y, b.z, b.level, b.fx ? BEACON_EFFECTS.indexOf(b.fx) + 1 : 0);
+
     const drops: DropView[] = [];
     for (const d of this.realm.drops.drops) {
       if (!this.realm.maySeeDrop(p, d.owner, d.share === true)) continue;
@@ -2941,6 +2948,7 @@ export class GameRoom {
       vehicles,
       drops,
       ...(fires.length > 0 ? { fires } : {}),
+      ...(beacons.length > 0 ? { beacons } : {}),
       ...(signs ? { signs } : {}),
       ...(orbs.length > 0 ? { orbs } : {}),
       ...(bobbers.length > 0 ? { bobbers } : {}),

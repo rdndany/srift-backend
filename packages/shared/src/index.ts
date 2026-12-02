@@ -91,6 +91,8 @@ export * from './bags';
 export * from './noteDrops';
 export * from './abilityEffects';
 export * from './boss';
+export * from './beacon';
+export * from './wither';
 export * from './rift';
 export * from './invasion';
 export * from './dungeonView';

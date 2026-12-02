@@ -239,7 +239,7 @@ export interface InventoryView {
 }
 
 /** A status or a buff on another player, for their target frame. `n` is seconds left, or points left in an absorb shield. */
-export type StatusKind = 'poison' | 'burn' | 'root' | 'slow' | 'weak' | 'hunger' | 'guard' | 'shield' | 'evade' | PotionEffect;
+export type StatusKind = 'poison' | 'burn' | 'root' | 'slow' | 'weak' | 'hunger' | 'guard' | 'shield' | 'evade' | 'wither' | PotionEffect;
 export interface StatusView {
   k: StatusKind;
   n: number;
@@ -364,7 +364,7 @@ export interface ArrowView {
   b?: 1;
   /** A thrown ender pearl. */
   p?: 1;
-  /** A spell (1 fireball, 2 the spellbook's arcane bolt, 3 the wand's and 4 the staff's bolt of cubes). */
+  /** A spell (1 fireball, 2 the spellbook's arcane bolt, 3 the wand's and 4 the staff's bolt of cubes, 5 a Wither's skull and 6 its blue one). */
   s?: number;
 }
 
@@ -448,6 +448,8 @@ export interface Snapshot {
   drops: DropView[];
   /** Food on campfires near you, packed `x, y, z` and four item ids (0 is an empty place). Left out when none are near. */
   fires?: number[];
+  /** The beacons near you as packed fives `x, y, z, layers, effect` (the effect is its index in `BEACON_EFFECTS` plus one, 0 for none): the client draws their beams. Left out when none are near. */
+  beacons?: number[];
   /** The signs with writing on them near you, whole: sent when one near you changes or you have walked on, and left out otherwise (the client keeps the last list; an empty one clears it). */
   signs?: SignView[];
   /** Experience orbs near the player (left out when there are none). */

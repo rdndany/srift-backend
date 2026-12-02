@@ -1,4 +1,7 @@
-import { B, BLOCKS, FALLS, IS_LEAVES, IS_LOG, SOUL_WARD_HEIGHT, SOUL_WARD_RADIUS, chestId, chestInfo, chestPartnerPos, doorId, doorInfo, doorKind, isAnvil, isChest, signInfo } from './blocks';
+import { BEACON_PULSE, beaconLevel, beaconPower, beaconRange, beaconSeconds, type BeaconView } from './beacon';
+import { findWitherBuildNear, type WitherBuild } from './wither';
+import { mobLevel } from './mobTier';
+import { B, BEACON, BLOCKS, FALLS, IS_LEAVES, IS_LOG, SOUL_WARD_HEIGHT, SOUL_WARD_RADIUS, chestId, chestInfo, chestPartnerPos, doorId, doorInfo, doorKind, isAnvil, isChest, signInfo } from './blocks';
 import { CHUNK_SIZE, WORLD_HEIGHT, blockIndex } from './chunk';
 import { LOOT_TABLES, positionRand, rollChest, spawnerKind } from './loot';
 import { PLAYER_HEIGHT, PLAYER_WIDTH, bodyOverlapsBlock, isWaterBlock, type Body, type Solid } from './physics';
@@ -14,7 +17,7 @@ import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, blockDrops, getItem, skillBookAbility,
 import { makeStack, type ItemStack } from './inventory';
 import { ChestMenu } from './menu';
 import { EffectField } from './abilityEffects';
-import { MobManager, MobSpawner, type Mob, type MobEvents, type MobFx, type MobKind, type MobPlayer } from './mobs';
+import { WITHER_ARMOR_AT, WITHER_AWAKEN, WITHER_NOVA_WINDUP, MobManager, MobSpawner, type Mob, type MobEvents, type MobFx, type MobKind, type MobPlayer } from './mobs';
 import { hash2 } from './noise';
 import type { Player } from './player';
 import { Parties } from './party';
@@ -47,6 +50,10 @@ import { restock } from './trading';
 import { SAFE_BUFFER, WorldGenerator } from './worldgen';
 
 /** How many steps (through leaves) from a log a leaf still counts as part of its tree. */
+/** Only one Wither at a time within this many blocks of where another could rise. */
+const WITHER_SPACING = 128;
+/** How far from the Wither a player sees its health bar. */
+const WITHER_BAR_RANGE = 70;
 const LEAF_REACH = 7;
 /** The most leaves one felled log sets falling (a very big tree gets the rest on the next cut), and how many go in one tick. */
 const LEAF_BATCH = 1500;
@@ -361,7 +368,7 @@ export class Realm {
       // The ground fire of a fireball: only where fire may burn (not in a protected place, and it needs floor or fuel).
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
       fx: (kind, x, y, z, x2, y2, z2) => this.deepFx(kind, x, y, z, x2, y2, z2),
-      explode: (x, y, z, radius, source) => this.explode(x, y, z, radius, source),
+      explode: (x, y, z, radius, source, harm) => this.explode(x, y, z, radius, source, harm),
       sound: (sound, mob) => {
         for (const p of this.players) {
           const b = p.body;
@@ -541,6 +548,7 @@ export class Realm {
     this.updateTnt(dt);
     this.updateLeafDecay(dt);
     this.updateVehicles(dt, active);
+    this.updateBeacons(dt);
 
     const collectors: (DropCollector & { player: Player; got: Map<string, PickedUp> })[] = active.map((p) => {
       const dead = p.screen === 'dead' || p.spectating;
@@ -1232,9 +1240,39 @@ export class Realm {
   /** What a player sees of the boss they are fighting (null when they are not in a fight). */
   bossViewFor(p: Player): BossView | null {
     const slot = this.copyAt(p);
-    if (slot < 0) return null;
+    if (slot < 0) return this.witherViewFor(p);
     const brain = this.bosses.get(slot);
     return brain && brain.state === 'fighting' ? brain.view() : null;
+  }
+
+  /** The health bar of a Wither near the player (the nearest one within sight of the bar), or null. */
+  private witherViewFor(p: Player): BossView | null {
+    let best: Mob | null = null;
+    let bestD = WITHER_BAR_RANGE;
+    for (const m of this.mobs.mobs) {
+      if (m.kind !== 'wither' || m.dead) continue;
+      const d = Math.hypot(m.body.x - p.body.x, m.body.z - p.body.z);
+      if (d < bestD) {
+        best = m;
+        bestD = d;
+      }
+    }
+    if (!best) return null;
+    const hp = Math.max(0, Math.min(1, best.health / best.maxHealth));
+    const cast = best.phase === 3 ? { name: 'Nova', t: Math.max(0, 1 - best.phaseTime / WITHER_NOVA_WINDUP), seconds: WITHER_NOVA_WINDUP } : best.awakening ? { name: 'Rising', t: Math.max(0, 1 - best.phaseTime / WITHER_AWAKEN), seconds: WITHER_AWAKEN } : undefined;
+    return {
+      name: 'The Wither',
+      level: mobLevel('wither'),
+      hp,
+      health: Math.round(best.health),
+      max: Math.round(best.maxHealth),
+      phase: best.armored ? 2 : 1,
+      marks: [WITHER_ARMOR_AT],
+      ...(cast ? { cast } : {}),
+      ...(best.awakening ? { shield: 1 as const } : {}),
+      ...(best.armored ? { enraged: 1 as const } : {}),
+      adds: this.mobs.countKind('crypt_wight', best.body.x, best.body.z, 40),
+    };
   }
 
   /** The players who can be in a rift: alive, in a survival world, and out in the open (not in a dungeon copy). */
@@ -1478,6 +1516,83 @@ export class Realm {
   /** Nobody's hand (a blast, a fire) leaves this block alone: a protected place, and anything somebody has claimed. */
   isGriefProof(x: number, y: number, z: number): boolean {
     return this.generator.isProtected(x, y, z) || (this.land?.blocksEnvironment(x, y, z) ?? false);
+  }
+
+  // ---- the Wither and the Beacon -----------------------------------------------
+
+  /** Why a Wither may not be called at this build (null: it may). Not in a protected place, on claimed land or in a dungeon, and not where one already walks. */
+  private witherRefusal(p: Player, b: WitherBuild): string | null {
+    if (this.copyAt(p) >= 0 || this.generator.instanceAt(b.x, b.z) >= 0) return 'The soul sand lies dead here: the Wither will not rise in a dungeon.';
+    if (b.cells.some(([x, y, z]) => this.isGriefProof(x, y, z))) return 'The soul sand lies dead here: the Wither will not rise on protected or claimed ground.';
+    for (const m of this.mobs.mobs) if (m.kind === 'wither' && !m.dead && Math.hypot(m.body.x - b.x, m.body.z - b.z) < WITHER_SPACING) return 'A Wither already walks near here.';
+    return null;
+  }
+
+  /**
+   * A skull or a block of soul sand was set down at (x, y, z): when it finishes the T of four soul sands with three wight skulls on top, the build is
+   * consumed and the Wither rises where its foot stood (see wither.ts and `thinkWither`). Refused, with a word to the player, where a Wither may not rise.
+   */
+  tryWakeWither(p: Player, x: number, y: number, z: number): boolean {
+    const build = findWitherBuildNear(this.world, x, y, z);
+    if (!build) return false;
+    const why = this.witherRefusal(p, build);
+    if (why) {
+      p.emit({ t: 'toast', text: why });
+      return false;
+    }
+    for (const [cx, cy, cz] of build.cells) {
+      const id = this.world.getBlock(cx, cy, cz);
+      this.world.setBlock(cx, cy, cz, B.AIR);
+      this.emitNear(cx, cy, cz, { t: 'burst', id, x: cx, y: cy, z: cz, count: 10 }, 48);
+    }
+    const wither = this.mobs.spawn('wither', build.x + 0.5, build.y, build.z + 0.5);
+    wither.yaw = Math.atan2(-(p.body.x - build.x), -(p.body.z - build.z));
+    for (const pl of this.players) {
+      if (Math.hypot(pl.body.x - build.x, pl.body.z - build.z) <= 110) pl.emit({ t: 'boss', text: 'The Wither awakens!', kind: 'warn' });
+    }
+    return true;
+  }
+
+  /** The beacons near a point as a screen draws them (the layers they have right now, the colour of what they give), refreshed every couple of seconds. */
+  beaconsAround(x: number, z: number, r: number): BeaconView[] {
+    return this.beaconViews.filter((b) => Math.abs(b.x + 0.5 - x) <= r && Math.abs(b.z + 0.5 - z) <= r);
+  }
+
+  private beaconViews: BeaconView[] = [];
+  private beaconClock = 0;
+  private beaconGive = 0;
+
+  /** Look at every beacon now (its layers, its beam) and, when `give` is set, give what each gives to the players in its reach. */
+  pulseBeacons(give = true): void {
+    const views: BeaconView[] = [];
+    for (const { x, y, z, choice } of this.blockEntities.beaconList()) {
+      // (A beacon far from every player may stand in ground that is not loaded: leave it be.)
+      if (!this.players.some((p) => Math.abs(p.body.x - x) < 160 && Math.abs(p.body.z - z) < 160)) continue;
+      if (this.world.getBlock(x, y, z) !== BEACON) {
+        this.blockEntities.forgetBeacon(x, y, z);
+        continue;
+      }
+      const level = beaconLevel(this.world, x, y, z);
+      views.push({ x, y, z, level, fx: level > 0 ? choice.primary : '' });
+      if (!give || level <= 0 || !choice.primary) continue;
+      const range = beaconRange(level);
+      const secs = beaconSeconds(level) + BEACON_PULSE;
+      const strong = choice.secondary === choice.primary;
+      for (const p of this.players) {
+        if (p.screen === 'dead' || p.spectating || Math.abs(p.body.x - (x + 0.5)) > range || Math.abs(p.body.z - (z + 0.5)) > range) continue;
+        p.grantPotionFx(choice.primary, secs, beaconPower(choice.primary, strong));
+        if (choice.secondary && !strong) p.grantPotionFx(choice.secondary, secs, beaconPower(choice.secondary, false));
+      }
+    }
+    this.beaconViews = views;
+  }
+
+  private updateBeacons(dt: number): void {
+    this.beaconClock += dt;
+    if (this.beaconClock < 2) return;
+    this.beaconClock = 0;
+    this.beaconGive = (this.beaconGive + 1) % (BEACON_PULSE / 2);
+    this.pulseBeacons(this.beaconGive === 0);
   }
 
   // ---- villagers -------------------------------------------------------------
@@ -2167,7 +2282,7 @@ export class Realm {
     }
   }
 
-  private explode(x: number, y: number, z: number, radius: number, source: Mob | 'tnt'): void {
+  private explode(x: number, y: number, z: number, radius: number, source: Mob | 'tnt', harm = 1): void {
     const cx = Math.floor(x);
     const cy = Math.floor(y);
     const cz = Math.floor(z);
@@ -2190,6 +2305,8 @@ export class Realm {
           const def = BLOCKS[id];
           if (id === B.AIR || def.liquid || !Number.isFinite(def.hardness)) continue;
           if (this.isGriefProof(bx, by, bz)) continue;
+          // The Wither's blasts break nearly everything, but not the toughest stone (obsidian) and not what its own kind of block makes (a beacon, soul sand).
+          if (source !== 'tnt' && source.kind === 'wither' && (def.hardness >= 50 || id === BEACON)) continue;
           // The blast sets other TNT off rather than breaking it.
           if (id === B.TNT) {
             this.primeTnt(bx, by, bz, 0.3 + rand() * 0.9);
@@ -2203,20 +2320,24 @@ export class Realm {
           }
           this.settleAround(bx, by, bz, true);
           if (IS_LOG[id]) this.treeCut(bx, by, bz, true);
+          // (A blast that only breaks things, the Wither cutting its way, shows each block that went and makes no sound.)
+          if (harm <= 0 && rand() < 0.5) this.emitNear(bx, by, bz, { t: 'burst', id, x: bx, y: by, z: bz, count: 6 }, 48);
         }
-    for (let i = 0; i < 10; i++) {
-      const bx = cx + Math.floor(rand() * 5) - 2;
-      const by = cy + Math.floor(rand() * 4) - 1;
-      const bz = cz + Math.floor(rand() * 5) - 2;
-      this.emitNear(bx, by, bz, { t: 'burst', id: B.STONE, x: bx, y: by, z: bz, count: 8 }, 64);
+    if (harm > 0) {
+      for (let i = 0; i < 10; i++) {
+        const bx = cx + Math.floor(rand() * 5) - 2;
+        const by = cy + Math.floor(rand() * 4) - 1;
+        const bz = cz + Math.floor(rand() * 5) - 2;
+        this.emitNear(bx, by, bz, { t: 'burst', id: B.STONE, x: bx, y: by, z: bz, count: 8 }, 64);
+      }
     }
     for (const p of this.players) {
       const b = p.body;
       const dPlayer = Math.hypot(b.x - x, b.y + 0.9 - y, b.z - z);
-      if (dPlayer < BLAST_HEARING * 1.5) p.emit({ t: 'explode', vol: Math.max(0.15, 1 - dPlayer / BLAST_HEARING) });
-      p.hurtByExplosion(x, y, z, radius, source === 'tnt' ? 'tnt' : source.kind);
+      if (harm > 0 && dPlayer < BLAST_HEARING * 1.5) p.emit({ t: 'explode', vol: Math.max(0.15, 1 - dPlayer / BLAST_HEARING) });
+      if (harm > 0) p.hurtByExplosion(x, y, z, radius, source === 'tnt' ? 'tnt' : source.kind, harm);
     }
-    this.mobs.explosionDamage(x, y, z, radius, this.mobEvents, source === 'tnt' ? undefined : source);
+    this.mobs.explosionDamage(x, y, z, radius, this.mobEvents, source === 'tnt' ? undefined : source, harm);
   }
 
   // ---- persistence ---------------------------------------------------------

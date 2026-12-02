@@ -69,7 +69,8 @@ export const BASH_ANIM = 0.5;
 import { canStayAt, growColumn, growFruit, growVine, isBubbleBloom, isKelp, isSeaPlant, isTillable, isYoungCrop, lookDir, placementFor, placesUpper, ripeCrop, stemFruit } from './plants';
 import { seatDrop } from './shapes';
 import { FLUID_KIND, FLUID_WATER, isFluid, isFluidSource, popsOffInWater } from './fluids';
-import { IS_LIQUID, IS_LOG, IS_SOLID, cakeId, cakeInfo } from './blocks';
+import { BEACON, IS_LIQUID, IS_LOG, IS_SOLID, SOUL_SAND, WIGHT_SKULL, cakeId, cakeInfo } from './blocks';
+import { allowedChoice, beaconLevel } from './beacon';
 import { isRail, railPlaced } from './rails';
 import { type Rider, type Vehicle, type VehicleKind } from './vehicles';
 import { raycast, type RayHit } from './raycast';
@@ -115,6 +116,9 @@ const STILL_SPEED = 0.3;
 export const REACH = 5;
 /** How far from a sign (blocks, from the eye to its middle) its writing may be changed: a little more than the reach, for the lag between the click and the words. */
 const SIGN_REACH = REACH + 3;
+/** How near a player must stand to set a beacon, and what switching one on takes (the first of these in the bags is used). */
+const BEACON_REACH = REACH + 3;
+const BEACON_PAY: readonly number[] = [I.IRON_INGOT, I.GOLD_INGOT, I.DIAMOND, I.EMERALD];
 /** How far a blow reaches, and how far beside a mob's body or head it still lands: what the screen showed a moment ago is not exactly where the mob is now (it walks, and the picture is a tick or two behind). */
 const MELEE_REACH = 4;
 /** A dagger's combo: this many stabs, each within this many seconds of the last, and the last hits half as hard again. */
@@ -132,7 +136,7 @@ export const STEP = 1 / 60;
 /** Seconds between two Healing potions. */
 const HEAL_COOLDOWN = 12;
 /** How long a status from a monster's blow lasts when it does not say (poison: 7 s, 12 on hardcore), and how much of its damage a weakened player does. */
-const AFFLICT_SECONDS: Record<MobEffect, number> = { poison: 7, root: 1.6, slow: 3, weak: 6, burn: 4 };
+const AFFLICT_SECONDS: Record<MobEffect, number> = { poison: 7, root: 1.6, slow: 3, weak: 6, burn: 4, wither: 6 };
 const WEAK_DAMAGE = 0.6;
 /** Chance that one use of an anvil wears it down a step. */
 export const ANVIL_WEAR_CHANCE = 0.12;
@@ -814,6 +818,9 @@ export class Player implements EffectOwner {
       case 'sign':
         this.signCommand(c);
         return;
+      case 'beacon':
+        this.beaconCommand(c);
+        return;
       case 'party': {
         const reply = this.realm.parties.run(this, c.a, c.name);
         if (reply) this.emit({ t: 'toast', text: reply });
@@ -949,6 +956,10 @@ export class Player implements EffectOwner {
       this.editSign(hit.x, hit.y, hit.z);
       return;
     }
+    if (hit.id === BEACON) {
+      this.openBeacon(hit.x, hit.y, hit.z);
+      return;
+    }
     if (isBed(hit.id)) {
       this.useBed(hit);
       return;
@@ -996,6 +1007,48 @@ export class Player implements EffectOwner {
     if (Math.hypot(e.x - (c.x + 0.5), e.y - (c.y + 0.5), e.z - (c.z + 0.5)) > SIGN_REACH) return;
     if (this.placeLocked(c.x, c.y, c.z, true, 'place')) return;
     this.blockEntities.setSign(c.x, c.y, c.z, c.lines);
+  }
+
+  /** Right-click a beacon: its window opens with the layers it has and what it gives now. Anyone who may use the block can read it. */
+  private openBeacon(x: number, y: number, z: number): void {
+    if (this.spectating || this.vitals.dead || this.world.getBlock(x, y, z) !== BEACON) return;
+    this.blockEntities.addBeacon(x, y, z);
+    const choice = this.blockEntities.beaconAt(x, y, z) ?? { primary: '', secondary: '' };
+    this.emit({ t: 'beaconView', view: { x, y, z, level: beaconLevel(this.world, x, y, z), primary: choice.primary, secondary: choice.secondary } });
+  }
+
+  /** What was chosen in a beacon's window: kept when the layers allow it and the beacon is paid for (an iron ingot, a gold ingot, a diamond or an emerald; a creative hero pays nothing). */
+  private beaconCommand(c: Extract<Command, { t: 'beacon' }>): void {
+    if (this.spectating || this.vitals.dead || this.world.getBlock(c.x, c.y, c.z) !== BEACON) return;
+    const e = this.eye();
+    if (Math.hypot(e.x - (c.x + 0.5), e.y - (c.y + 0.5), e.z - (c.z + 0.5)) > BEACON_REACH) return;
+    if (this.placeLocked(c.x, c.y, c.z, true, 'place')) return;
+    const level = beaconLevel(this.world, c.x, c.y, c.z);
+    const choice = allowedChoice(level, c.primary, c.secondary);
+    if (!choice || !choice.primary) return;
+    const now = this.blockEntities.beaconAt(c.x, c.y, c.z);
+    if (now && now.primary === choice.primary && now.secondary === choice.secondary) return;
+    if (this.mode !== 'creative') {
+      const pay = BEACON_PAY.find((id) => this.inventory.countOf(id) > 0);
+      if (pay === undefined) {
+        this.emit({ t: 'toast', text: 'A beacon takes an iron ingot, a gold ingot, a diamond or an emerald.' });
+        return;
+      }
+      this.inventory.remove(pay, 1);
+      this.emit({ t: 'inv' });
+    }
+    this.blockEntities.setBeacon(c.x, c.y, c.z, choice);
+    const second = choice.secondary ? (choice.secondary === choice.primary ? ' II' : ` and ${POTION_LABEL[choice.secondary]}`) : '';
+    this.emit({ t: 'toast', text: `The beacon hums: ${POTION_LABEL[choice.primary]}${second}` });
+    this.realm.pulseBeacons();
+  }
+
+  /** A beacon's gift: the effect for this long and this strong (a stronger one at work stays, the same one is only made longer). */
+  grantPotionFx(effect: PotionEffect, seconds: number, power: number): void {
+    if (this.vitals.dead || this.spectating || seconds <= 0) return;
+    const cur = this.potionFx.get(effect);
+    if (cur && cur.power > power) return;
+    this.potionFx.set(effect, { left: cur && cur.power === power ? Math.max(cur.left, seconds) : seconds, power });
   }
 
   /** Open one of the standard screens without a block (tests, hotkeys). */
@@ -1585,6 +1638,9 @@ export class Player implements EffectOwner {
       this.emit({ t: 'inv' });
     }
     this.questEvent({ t: 'place', block: item.block });
+    if (spot.id === BEACON) this.blockEntities.addBeacon(spot.x, spot.y, spot.z);
+    // Three wight skulls on a T of soul sand are the Wither's call (the realm looks, and may refuse).
+    if (spot.id === WIGHT_SKULL || spot.id === SOUL_SAND) this.realm.tryWakeWither(this, spot.x, spot.y, spot.z);
     return true;
   }
 
@@ -2042,6 +2098,9 @@ export class Player implements EffectOwner {
   slowTime = 0;
   slowMul = 1;
   weakTime = 0;
+  /** Withering (the Wither's blow): seconds left of losing health every second, which can kill, armor or not. */
+  witherTime = 0;
+  private witherTick = 0;
   /**
    * Seconds of clear sight left (Night Vision or Conduit Power). While this is above zero the water
    * barely fogs the eyes. A potion or a conduit sets it; nothing in the world does yet.
@@ -2112,6 +2171,7 @@ export class Player implements EffectOwner {
       this.slowMul = this.slowTime > 0 ? Math.min(this.slowMul, power) : power;
       this.slowTime = Math.max(this.slowTime, seconds);
     } else if (effect === 'weak') this.weakTime = Math.max(this.weakTime, seconds);
+    else if (effect === 'wither') this.witherTime = Math.max(this.witherTime, seconds);
     else this.catchFire(seconds);
   }
 
@@ -2172,14 +2232,15 @@ export class Player implements EffectOwner {
     this.vitals.damage(amount * (this.hardcore ? HARD_DAMAGE : 1), 'anvil');
   }
 
-  hurtByExplosion(x: number, y: number, z: number, radius: number, source: MobKind | 'tnt'): void {
+  /** `harm` is the share of a full blast's damage this one does (a skull of the Wither is a fraction of a creeper's). */
+  hurtByExplosion(x: number, y: number, z: number, radius: number, source: MobKind | 'tnt', harm = 1): void {
     const b = this.body;
     const dPlayer = Math.hypot(b.x - x, b.y + 0.9 - y, b.z - z);
     if (this.mode !== 'survival' || this.spectating || dPlayer >= radius * 2 || this.vitals.dead) return;
     if (this.cls && this.cls.immuneLeft > 0) return;
     const f = 1 - dPlayer / (radius * 2);
     // The original's formula (exposure ignored): about 43 points at the centre of a creeper blast on Normal, 17 halfway out.
-    const blast = Math.floor(((f * f + f) / 2) * 7 * radius * 2 + 1) * (this.hardcore ? HARD_DAMAGE : 1);
+    const blast = Math.floor(((f * f + f) / 2) * 7 * radius * 2 + 1) * harm * (this.hardcore ? HARD_DAMAGE : 1);
     const raw = this.cls ? this.cls.mitigate(blast) : blast;
     const hp = this.vitals.health;
     // A raised shield stops the blast's damage when it comes from the front (the push still happens).
@@ -2189,9 +2250,10 @@ export class Player implements EffectOwner {
       this.killedBy = source;
     }
     const len = dPlayer || 1;
-    b.vx = ((b.x - x) / len) * 12 * f;
-    b.vz = ((b.z - z) / len) * 12 * f;
-    b.vy = 6 * f + 2;
+    const push = Math.max(0.4, Math.min(1, harm));
+    b.vx = ((b.x - x) / len) * 12 * f * push;
+    b.vz = ((b.z - z) / len) * 12 * f * push;
+    b.vy = (6 * f + 2) * push;
   }
 
   /** The mob under the crosshair, if it is closer than any block in the way. */
@@ -5250,7 +5312,7 @@ export class Player implements EffectOwner {
     this.vitals.respawn();
     this.onFire = 0;
     this.poison = 0;
-    this.rootTime = this.slowTime = this.weakTime = 0;
+    this.rootTime = this.slowTime = this.weakTime = this.witherTime = 0;
     if (!this.respawnAtBed()) this.respawn();
     this.screen = 'none';
     this.lastHealth = this.vitals.health;
@@ -5548,7 +5610,7 @@ export class Player implements EffectOwner {
       this.poison = 0;
       this.foodSick = 0;
       this.onFire = 0;
-      this.rootTime = this.slowTime = this.weakTime = 0;
+      this.rootTime = this.slowTime = this.weakTime = this.witherTime = 0;
       this.potionFx.clear();
       this.healCool = 0;
       this.waterSight = 0;
@@ -5562,6 +5624,15 @@ export class Player implements EffectOwner {
     }
     if (this.weakTime > 0) this.weakTime = Math.max(0, this.weakTime - STEP);
     if (this.waterSight > 0) this.waterSight = Math.max(0, this.waterSight - STEP);
+    if (this.witherTime > 0) {
+      this.witherTime = Math.max(0, this.witherTime - STEP);
+      this.witherTick += STEP;
+      if (this.witherTick >= 1) {
+        this.witherTick = 0;
+        this.killedBy = 'wither';
+        this.vitals.damage(1, 'generic');
+      }
+    } else this.witherTick = 0;
     if (this.poison > 0) {
       this.poison = Math.max(0, this.poison - STEP);
       this.poisonTick += STEP;

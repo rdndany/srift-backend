@@ -138,6 +138,53 @@ describe('the monsters of the Gilded Tide', () => {
     expect(imp.fleeTimer).toBe(0);
   });
 
+  it('keep to the ground round where they hid, well inside the leash, however long they wander', () => {
+    const world = { getBlock: (_x: number, y: number) => (y < 0 ? B.STONE : y === 0 ? B.GRASS : B.AIR) };
+    const player = { x: 30.5, y: 1, z: 0.5, alive: true, invulnerable: false };
+    const rand = mulberry32(11);
+    const env: MobEnv = { world, player, daylight: 1, rand };
+    const events: MobEvents = { hurtPlayer: () => {}, explode: () => {}, sound: () => {}, drop: () => {} };
+    const mgr = new MobManager(rand);
+    const imp = mgr.spawn('gilt_imp', 0.5, 1, 0.5);
+    imp.bound = true;
+    let far = 0;
+    for (let i = 0; i < 20 * 60 * 5; i++) {
+      mgr.update(1 / 20, env, events);
+      far = Math.max(far, Math.hypot(imp.body.x - imp.spawnX, imp.body.z - imp.spawnZ));
+    }
+    expect(far).toBeGreaterThan(3);
+    expect(far).toBeLessThan(40);
+  });
+
+  it('fight back when the first blow finds them far from where they hid, and do not run home', () => {
+    const world = { getBlock: (_x: number, y: number) => (y < 0 ? B.STONE : y === 0 ? B.GRASS : B.AIR) };
+    const player = { x: 80.5, y: 1, z: 0.5, alive: true, invulnerable: false };
+    const rand = mulberry32(5);
+    const env: MobEnv = { world, player, daylight: 1, rand };
+    const hits: string[] = [];
+    const events: MobEvents = { hurtPlayer: (_a, _kx, _kz, source) => hits.push(source), explode: () => {}, sound: () => {}, drop: () => {} };
+    const mgr = new MobManager(rand);
+    const imp = mgr.spawn('gilt_imp', 0.5, 1, 0.5);
+    imp.bound = true;
+    // Carried far from its hiding place (a push, a fall, a long walk before the tether was there).
+    imp.body.x = 75.5;
+    expect(mgr.damage(imp, 4, 1, 0, events, true, false, true)).toBe(false);
+    expect(imp.health).toBeLessThan(imp.maxHealth);
+    expect(imp.spawnX).toBeCloseTo(75.5, 1);
+    for (let i = 0; i < 10; i++) mgr.update(1 / 20, env, events);
+    expect(imp.aggro).toBe(true);
+    expect(imp.evade).toBe(false);
+    expect(imp.health).toBeLessThan(imp.maxHealth);
+    // It goes for the one who hit it, and a second blow still lands.
+    const hp = imp.health;
+    expect(mgr.damage(imp, 2, 1, 0, events, true, false, true)).toBe(false);
+    expect(imp.health).toBeLessThan(hp);
+    player.x = imp.body.x + 0.7;
+    player.z = imp.body.z;
+    for (let i = 0; i < 40; i++) mgr.update(1 / 20, env, events);
+    expect(hits).toContain('gilt_imp');
+  });
+
   it('are not kept in a save', () => {
     const mgr = new MobManager(mulberry32(1));
     const imp = mgr.spawn('gilt_imp', 4.5, 1, 4.5);

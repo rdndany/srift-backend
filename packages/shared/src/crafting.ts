@@ -1,4 +1,4 @@
-import { B, BB, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
+import { B, BB, BEACON, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
 import { ARMOR_MATERIALS, type ArmorMaterial } from './armor';
 import { BEYOND_SHAPES } from './beyondBlocks';
 import { I, armorId, bagId, bedItemId, companionItemId, dyeId, getItem, necklaceId, ringId, toolId, wingItemId } from './items';
@@ -93,6 +93,16 @@ shaped(bagId(4), 1, ['LDL', 'LSL', 'LLL'], { S: I.STRING, L: I.LEATHER, D: I.DIA
 DYE_NAMES.forEach((_, c) => shaped(bedItemId(c), 1, ['WWW', 'PPP'], { W: woolId(c), P: B.PLANKS }));
 shaped(B.RAIL_X, 16, ['I I', 'ISI', 'I I'], { I: I.IRON_INGOT, S: I.STICK });
 shaped(B.WOOL, 1, ['SS', 'SS'], { S: I.STRING });
+// ---- the Wither and the Beacon ----
+// Soul sand is sand with the dust of a crypt wight worked in; a wight skull and the Wither are in `wither.ts`.
+shapeless(SOUL_SAND, 1, [B.SAND, I.SOUL_DUST]);
+// A beacon: a nether star in a cage of glass on a plate of obsidian.
+shaped(BEACON, 1, ['GGG', 'GSG', 'OOO'], { G: B.GLASS, S: I.NETHER_STAR, O: B.OBSIDIAN });
+// The blocks a beacon's pyramid is made of, and back to ingots again.
+for (const [block, ingot] of [[IRON_BLOCK, I.IRON_INGOT], [GOLD_BLOCK, I.GOLD_INGOT], [DIAMOND_BLOCK, I.DIAMOND], [EMERALD_BLOCK, I.EMERALD]] as const) {
+  shaped(block, 1, ['III', 'III', 'III'], { I: ingot });
+  shapeless(ingot, 9, [block]);
+}
 
 // ---- building blocks ----
 shaped(B.STONE_BRICKS, 4, ['SS', 'SS'], { S: B.STONE });

@@ -571,6 +571,8 @@ export function meshBoxes(id: number, at: Neighbours, column?: Around): readonly
   const sign = signInfo(id);
   if (sign) return signBoxes(sign.wall, sign.facing);
   if (potInfo(id)) return potBoxes();
+  // A skull: a small cube of bone standing on the ground.
+  if (BLOCKS[id].shape === 'skull') return [[4 / 16, 0, 4 / 16, 12 / 16, 8 / 16, 12 / 16]];
   const chest = chestInfo(id);
   if (chest) return chestBoxes(chest.dir, chest.half);
   const lever = leverInfo(id);

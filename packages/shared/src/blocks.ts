@@ -288,6 +288,26 @@ export const BLOCK_TILES = [
   ...Object.keys(DRESS_TILE_RGB),
   ...Object.keys(CONNECT_TILE_RGB),
   ...Object.keys(beyondTiles()),
+  // Tiles a block is cut from must stay under 1000 (the terrain shader reads 1000 and up as leaf fuzz), so the lantern, chain and sea-plant
+  // tiles live here and not among the items, and the blocks of the Wither and the Beacon follow them.
+  'lantern',
+  'lantern_hang',
+  'soul_lantern',
+  'soul_lantern_hang',
+  'lantern_top',
+  'soul_lantern_top',
+  'chain',
+  'coral_fan_yellow',
+  'coral_fan_red',
+  'bubble_bloom',
+  'soul_sand',
+  'wight_skull',
+  'beacon_top',
+  'beacon_side',
+  'iron_block',
+  'gold_block',
+  'diamond_block',
+  'emerald_block',
 ];
 
 /** The compass sprite has one picture per needle position (the first is plain `compass`); the needle turns clockwise. */
@@ -412,14 +432,7 @@ export const ITEM_TILES = [
   'horn_fenrir_blue',
   'horn_fenrir_gold',
   ...OUTFIT_CLASSES.flatMap((c) => ARMOR_SLOTS.map((slot) => `outfit_${c}_${slot}`)),
-  // lanterns and chains: the side views the mesh is cut from, the lid, and the pictures for the inventory
-  'lantern',
-  'lantern_hang',
-  'soul_lantern',
-  'soul_lantern_hang',
-  'lantern_top',
-  'soul_lantern_top',
-  'chain',
+  // lanterns and chains: the pictures for the inventory (the side views the mesh is cut from are block tiles, see `BLOCK_TILES`)
   'lantern_item',
   'soul_lantern_item',
   'chain_item',
@@ -472,9 +485,6 @@ export const ITEM_TILES = [
   // the relics of the Hollow King (see hollowKingData.ts)
   ...Object.values(HK_ITEM_NAMES),
   'cinderbolt_crossbow_frame',
-  'coral_fan_yellow',
-  'coral_fan_red',
-  'bubble_bloom',
   'diver_helm',
   'oxygen',
   'empty_bottle',
@@ -512,6 +522,10 @@ export const ITEM_TILES = [
   'potion_jewels_large',
   // the horn of the plain mount the world gives (see `MOUNTS`)
   'horn_wolf',
+  // the Wither and what it needs (see `wither.ts`): a star from the boss, dust from the crypt wight, the skull as it is carried
+  'nether_star',
+  'soul_dust',
+  'wight_skull_item',
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */
@@ -838,7 +852,7 @@ function bedFootBase(color: number): number {
 export type RenderClass = 'opaque' | 'cutout' | 'translucent';
 
 /** How a block is meshed. Everything except 'cube' is non-opaque and drawn with alpha testing. */
-export type BlockShape = 'cube' | 'cross' | 'crop' | 'torch' | 'flat' | 'bed' | 'slab' | 'stair' | 'door' | 'trapdoor' | 'ladder' | 'fence' | 'gate' | 'pane' | 'table' | 'lever' | 'button' | 'plate' | 'lantern' | 'chain' | 'cocoa' | 'cake' | 'campfire' | 'wall' | 'candle' | 'banner' | 'sign' | 'pot' | 'chest';
+export type BlockShape = 'cube' | 'cross' | 'crop' | 'torch' | 'flat' | 'bed' | 'slab' | 'stair' | 'door' | 'trapdoor' | 'ladder' | 'fence' | 'gate' | 'pane' | 'table' | 'lever' | 'button' | 'plate' | 'lantern' | 'chain' | 'cocoa' | 'cake' | 'campfire' | 'wall' | 'candle' | 'banner' | 'sign' | 'pot' | 'chest' | 'skull';
 
 export const MAX_LIGHT = 15;
 
@@ -2208,6 +2222,27 @@ export const BUBBLE_BLOOM = connectId++;
 DEFS.push(def(CORAL_FAN_YELLOW, 'coral_fan_yellow', 'coral_fan_yellow', 'coral_fan_yellow', 'coral_fan_yellow', { ...plant('grass'), liquid: true, replaceable: false }));
 DEFS.push(def(CORAL_FAN_RED, 'coral_fan_red', 'coral_fan_red', 'coral_fan_red', 'coral_fan_red', { ...plant('grass'), liquid: true, replaceable: false }));
 DEFS.push(def(BUBBLE_BLOOM, 'bubble_bloom', 'bubble_bloom', 'bubble_bloom', 'bubble_bloom', { ...plant('grass'), liquid: true, replaceable: false }));
+
+// The blocks of the Wither and of the Beacon (see wither.ts and beacon.ts). Placed after every run so no older id moves.
+/** The sand of the crypts: four of it, in a T, with three wight skulls on top, wake the Wither. */
+export const SOUL_SAND = connectId++;
+/** The skull a crypt wight sometimes leaves. A small block that stands on the ground. */
+export const WIGHT_SKULL = connectId++;
+/** A block of light above a pyramid of metal blocks (see beacon.ts). */
+export const BEACON = connectId++;
+export const IRON_BLOCK = connectId++;
+export const GOLD_BLOCK = connectId++;
+export const DIAMOND_BLOCK = connectId++;
+export const EMERALD_BLOCK = connectId++;
+DEFS.push(def(SOUL_SAND, 'soul_sand', 'soul_sand', 'soul_sand', 'soul_sand', { hardness: 0.5, tool: 'shovel', sound: 'sand' }));
+DEFS.push(def(WIGHT_SKULL, 'wight_skull', 'wight_skull', 'wight_skull', 'wight_skull', { opaque: false, render: 'cutout', shape: 'skull', hardness: 1, sound: 'stone' }));
+DEFS.push(def(BEACON, 'beacon', 'beacon_top', 'obsidian', 'beacon_side', { hardness: 3, light: 15, sound: 'glass' }));
+DEFS.push(def(IRON_BLOCK, 'iron_block', 'iron_block', 'iron_block', 'iron_block', { hardness: 5, tool: 'pickaxe', harvest: 2, sound: 'stone' }));
+DEFS.push(def(GOLD_BLOCK, 'gold_block', 'gold_block', 'gold_block', 'gold_block', { hardness: 3, tool: 'pickaxe', harvest: 2, sound: 'stone' }));
+DEFS.push(def(DIAMOND_BLOCK, 'diamond_block', 'diamond_block', 'diamond_block', 'diamond_block', { hardness: 5, tool: 'pickaxe', harvest: 3, sound: 'stone' }));
+DEFS.push(def(EMERALD_BLOCK, 'emerald_block', 'emerald_block', 'emerald_block', 'emerald_block', { hardness: 5, tool: 'pickaxe', harvest: 3, sound: 'stone' }));
+/** The four kinds of block a beacon's pyramid can be built of. */
+export const isBeaconBase = (id: number): boolean => id === IRON_BLOCK || id === GOLD_BLOCK || id === DIAMOND_BLOCK || id === EMERALD_BLOCK;
 if (connectId >= BLOCK_COUNT) throw new Error('The World Beyond ran past the block id limit');
 
 export function chestId(dir: number, half: number): number {
@@ -2498,7 +2533,7 @@ export const isAnvil = (id: number): boolean => id === B.ANVIL || id === B.ANVIL
 
 /** Blocks with a right-click interface (GUI) rather than placing a block against them. */
 export function isInteractive(id: number): boolean {
-  return signInfo(id) !== null || id === B.CRAFTING_TABLE || id === B.FURNACE || isChest(id) || id === B.ENCHANTING_TABLE || isAnvil(id) || id === B.GRINDSTONE || isBed(id) || isSwitchable(id) || leverInfo(id) !== null || buttonInfo(id) !== null;
+  return signInfo(id) !== null || id === BEACON || id === B.CRAFTING_TABLE || id === B.FURNACE || isChest(id) || id === B.ENCHANTING_TABLE || isAnvil(id) || id === B.GRINDSTONE || isBed(id) || isSwitchable(id) || leverInfo(id) !== null || buttonInfo(id) !== null;
 }
 
 /** Doors, trapdoors and fence gates open and close when used. */

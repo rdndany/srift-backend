@@ -147,7 +147,7 @@ describe('crafting armor', () => {
 
   it('a boots pattern also works shifted, and nonsense makes nothing', () => {
     expect(findRecipe(grid(['M M', 'M M', '   '], I.IRON_INGOT), 3, 3)?.result.id).toBe(armorId(3, 'iron'));
-    expect(findRecipe(grid(['MMM', 'MMM', 'MMM'], I.IRON_INGOT), 3, 3)).toBeNull();
+    expect(findRecipe(grid(['MMM', 'MMM', 'MM '], I.IRON_INGOT), 3, 3)).toBeNull();
     expect(findRecipe(grid(['MMM', '   ', '   '], I.LEATHER), 3, 3)).toBeNull();
   });
 });

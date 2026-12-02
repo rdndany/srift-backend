@@ -158,6 +158,8 @@ export function canStayAt(id: number, world: BlockReader, x: number, y: number, 
     return IS_SOLID[world.getBlock(x + dx, y + dy, z + dz)] === 1;
   }
   if (plateInfo(id)) return IS_SOLID[world.getBlock(x, y - 1, z)] === 1;
+  // A skull stands on something solid.
+  if (BLOCKS[id].shape === 'skull') return IS_SOLID[world.getBlock(x, y - 1, z)] === 1;
   const lantern = lanternInfo(id);
   if (lantern) {
     // Standing: on a solid block. Hanging: from a solid block or a chain above it.

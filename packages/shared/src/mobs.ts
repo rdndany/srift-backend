@@ -1,4 +1,4 @@
-import { B, GROVE, IS_LEAVES, IS_LIQUID, IS_SOLID, LIGHT_EMIT, campfireInfo, doorInfo, woolId } from './blocks';
+import { B, GROVE, IS_LEAVES, IS_LIQUID, IS_SOLID, LIGHT_EMIT, WIGHT_SKULL, campfireInfo, doorInfo, woolId } from './blocks';
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT } from './chunk';
 import { coinsForKill } from './economy';
 import { isLavaId } from './fluids';
@@ -76,6 +76,10 @@ export type MobKind =
   | 'gilt_colossus'
   /** Kept as a spawnable boss for cheats and tests; the Gilded Tide no longer brings him (see `GILDED_KINDS`). */
   | 'aurelion'
+  /** A restless dead thing of the deep caves: it leaves soul dust and, now and then, a skull. Three skulls on four blocks of soul sand wake the Wither (see wither.ts). */
+  | 'crypt_wight'
+  /** The three-headed boss that three wight skulls on a T of soul sand call up. It flies, throws skulls that explode, and leaves a nether star (see `thinkWither`). */
+  | 'wither'
   /** A quest giver of the Adventure mode: it stands where it was put, cannot be hurt, and its variant says which person it is (see `NPCS`). */
   | 'npc'
   /** A training dummy: stands where it was put, takes any hit without dying, and mends itself. Never saved. */
@@ -102,7 +106,7 @@ export type GildedKind = (typeof GILDED_KINDS)[number];
 export const isGildedKind = (kind: string): kind is GildedKind => (GILDED_KINDS as readonly string[]).includes(kind);
 
 /** What a monster's blow can leave on a player besides the damage (see `Player.afflict`). */
-export type MobEffect = 'poison' | 'root' | 'slow' | 'weak' | 'burn';
+export type MobEffect = 'poison' | 'root' | 'slow' | 'weak' | 'burn' | 'wither';
 /** One effect or several: a blow that is not stopped leaves all of them (a lurker's roots and its poison). */
 export type MobEffects = MobEffect | readonly MobEffect[];
 
@@ -745,6 +749,49 @@ export const MOBS: Record<MobKind, MobDef> = {
     drops: (r) => [{ id: I.AURELION_CODEX, count: between(r, 6, 9) }],
     xp: () => 250,
   },
+  crypt_wight: {
+    kind: 'crypt_wight',
+    name: 'crypt wight',
+    width: 0.7,
+    height: 2,
+    health: 32,
+    speed: 1.5,
+    runSpeed: 3,
+    hostile: true,
+    burnsInDaylight: false,
+    detect: 20,
+    melee: { damage: 4, cooldown: 1.1, reach: 1.25, effect: 'wither' },
+    behaves: 'zombie',
+    drops: (r) => {
+      const out: Drop[] = [{ id: I.SOUL_DUST, count: between(r, 1, 2) }];
+      const bones = between(r, 0, 2);
+      if (bones > 0) out.push({ id: I.BONE, count: bones });
+      // The skull is the rare part: three of them are what the Wither is called with.
+      if (r() < WIGHT_SKULL_CHANCE) out.push({ id: WIGHT_SKULL, count: 1 });
+      return out;
+    },
+    xp: () => 14,
+  },
+  wither: {
+    kind: 'wither',
+    name: 'The Wither',
+    width: 1.1,
+    height: 3.4,
+    // Plain units, like every mob (a zombie is 20): it is as tough as a boss that takes a party.
+    health: 300,
+    speed: 2.6,
+    runSpeed: 4.6,
+    hostile: true,
+    burnsInDaylight: false,
+    detect: 52,
+    melee: null,
+    flying: true,
+    persistent: true,
+    boss: true,
+    fireImmune: true,
+    drops: (r) => (r() < WITHER_STAR_CHANCE ? [{ id: I.NETHER_STAR, count: 1 }] : []),
+    xp: () => 500,
+  },
   stray: {
     kind: 'stray',
     name: 'stray',
@@ -925,6 +972,34 @@ const ENDERMAN_TELEPORT_RANGE = 16;
 const VILLAGER_LEASH = 14;
 /** A quest giver turns to look at a player this close. */
 const NPC_NOTICE = 7;
+
+// ---- the Wither (see `thinkWither`; plain units, seconds, blocks, blocks/s) ----------------------------------------------------------
+/** The chance a crypt wight leaves a wight skull, and the chance the Wither leaves a nether star. */
+export const WIGHT_SKULL_CHANCE = 0.3;
+export const WITHER_STAR_CHANCE = 0.85;
+/** How long it takes to rise (it cannot be hurt and grows from a third of its health to all of it), and what it does when it is done. */
+export const WITHER_AWAKEN = 9;
+export const WITHER_AWAKEN_BLAST = 4.2;
+/** The skulls it throws: flight speed, the blow, the size of the blast where one lands, and how hard that blast hurts (a share of a creeper's). The rare blue one is slow and breaks more. */
+export const WITHER_SKULL_SPEED = 13;
+export const WITHER_BLUE_SPEED = 8.5;
+export const WITHER_SKULL_DAMAGE = 5;
+export const WITHER_SKULL_BLAST = 1.7;
+export const WITHER_BLUE_BLAST = 2.7;
+export const WITHER_BLUE_CHANCE = 0.18;
+/** Seconds between throws (a volley of three when it is armoured). */
+export const WITHER_THROW = 1.7;
+export const WITHER_THROW_ARMORED = 1.15;
+/** The nova: players this close are thrown back and withered, after a short wind-up. */
+export const WITHER_NOVA_RANGE = 7;
+export const WITHER_NOVA_WINDUP = 1.3;
+export const WITHER_NOVA_COOLDOWN = 15;
+export const WITHER_NOVA_DAMAGE = 8;
+/** Below this share of its health it is armoured (arrows glance off), faster, and calls two wights. */
+export const WITHER_ARMOR_AT = 0.5;
+/** Nobody within this far for this long and it dissolves (it is never kept in a save). */
+export const WITHER_LONELY_RANGE = 90;
+export const WITHER_LONELY_SECONDS = 40;
 
 // ---- the Hollow Deep: how each of its monsters fights (seconds, blocks, blocks/s) -------------------------------------------------
 /** Moss lurker: it lies still until somebody comes this close (or it is hurt), and its blow roots for `root` seconds and poisons. */
@@ -1127,7 +1202,8 @@ export interface MobEvents {
   ignite?(x: number, y: number, z: number): boolean;
   /** Something is shown where a monster of the Hollow Deep did it (spore burst, healing beam to `x2,y2,z2`, summoning, a blink...). */
   fx?(kind: MobFx, x: number, y: number, z: number, x2?: number, y2?: number, z2?: number): void;
-  explode(x: number, y: number, z: number, radius: number, source: Mob): void;
+  /** A blast that breaks blocks (outside protected places) and hurts what is near it: `harm` is the share of a full blast's damage (1 when left out; 0 only breaks things, quietly). */
+  explode(x: number, y: number, z: number, radius: number, source: Mob, harm?: number): void;
   sound(kind: 'say' | 'hurt' | 'death' | 'hiss' | 'shoot' | 'teleport' | 'yes' | 'no', mob: Mob): void;
   /** A villager opens or closes a door (the lower half is at y). Returns false when it could not (somebody is in the way). */
   door?(x: number, y: number, z: number, open: boolean): boolean;
@@ -1346,6 +1422,9 @@ function leashOf(m: Mob): number {
   return Math.max(40, m.def.detect + (m.def.boss ? 28 : 18));
 }
 
+/** How much of the leash an idle monster or golden creature may wander from where it was born (a fraction of `leashOf`). */
+const WANDER_TETHER = 0.65;
+
 /** Monsters, bosses and the golden creatures keep a grudge. Farm animals do not: a hit makes them run, and that is all. */
 function holdsThreat(m: Mob): boolean {
   return m.def.hostile || m.def.boss === true || isGildedKind(m.kind);
@@ -1503,8 +1582,11 @@ export class Mob {
   /** `casting` is `castKind` for this many more seconds (the drawn pose of a throw, a blink or a heal). */
   castT = 0;
   castKind = 1;
-  /** A priest that has called its skeletons. */
+  /** A priest that has called its skeletons; the Wither once it has begun to rise. */
   summoned = false;
+  /** The Wither: seconds nobody was near (it dissolves after a while), and whether it has called its court of wights. */
+  lonely = 0;
+  court = false;
   /** Where a guard was put: a flyer that has nobody to hunt hovers around it. Set by the first step as a guard. */
   post: { x: number; y: number; z: number } | null = null;
   /** The velocity a flier is steering toward (blocks/s); null: it drifts at random (bats). */
@@ -1567,6 +1649,16 @@ export class Mob {
   /** A knight's shield is up (it is not charging or recovering from a charge): blows from the front are cut down. */
   get guarding(): boolean {
     return this.def.kind === 'ashen_knight' && !this.dead && this.phase < 2;
+  }
+
+  /** The Wither is still rising: it cannot be hurt yet. */
+  get awakening(): boolean {
+    return this.def.kind === 'wither' && !this.dead && this.phase === 1;
+  }
+
+  /** The Wither is below half its health: it is armoured, and arrows glance off it. */
+  get armored(): boolean {
+    return this.def.kind === 'wither' && !this.dead && this.phase !== 1 && this.health <= this.maxHealth * WITHER_ARMOR_AT;
   }
 
   aabb(): { min: [number, number, number]; max: [number, number, number] } {
@@ -1670,7 +1762,7 @@ export class MobManager {
     const out: MobSave[] = [];
     for (const m of this.mobs) {
       // Villagers are kept by the realm, with their trades, in the world's state.
-      if (m.dead || out.length >= limit || m.kind === 'villager' || m.kind === 'npc' || m.kind === 'dummy' || m.rift !== 0 || isHollowDeepKind(m.kind) || isGildedKind(m.kind)) continue;
+      if (m.dead || out.length >= limit || m.kind === 'villager' || m.kind === 'npc' || m.kind === 'dummy' || m.kind === 'wither' || m.rift !== 0 || isHollowDeepKind(m.kind) || isGildedKind(m.kind)) continue;
       if (Math.hypot(m.body.x - cx, m.body.z - cz) > radius) continue;
       out.push({
         kind: m.kind,
@@ -1694,7 +1786,7 @@ export class MobManager {
     if (!Array.isArray(list)) return 0;
     let n = 0;
     for (const e of list as Partial<MobSave>[]) {
-      if (!e || !(e.kind! in MOBS) || e.kind === 'villager' || e.kind === 'npc' || e.kind === 'dummy' || isHollowDeepKind(e.kind!) || isGildedKind(e.kind!) || ![e.x, e.y, e.z].every((v) => Number.isFinite(v))) continue;
+      if (!e || !(e.kind! in MOBS) || e.kind === 'villager' || e.kind === 'npc' || e.kind === 'dummy' || e.kind === 'wither' || isHollowDeepKind(e.kind!) || isGildedKind(e.kind!) || ![e.x, e.y, e.z].every((v) => Number.isFinite(v))) continue;
       const size = SLIME_SIZES.includes(e.size as 1 | 2 | 4) ? e.size : 1;
       const m = this.spawn(e.kind as MobKind, e.x!, e.y!, e.z!, {
         size,
@@ -1786,6 +1878,12 @@ export class MobManager {
     if (mob.evade && byPlayer) return false;
     if (byPlayer) {
       mob.sincePlayerHit = 0;
+      // A golden creature that has been knocked or has strayed far from where it hid takes the place of the first blow as home: the
+      // leash is measured from there, so a hit never counts as being pulled too far.
+      if (!mob.aggro && isGildedKind(mob.kind) && Math.hypot(mob.body.x - mob.spawnX, mob.body.z - mob.spawnZ) > leashOf(mob) * WANDER_TETHER) {
+        mob.spawnX = mob.body.x;
+        mob.spawnZ = mob.body.z;
+      }
       mob.aggro = true;
       if (hit?.by != null) mob.lastHitBy = hit.by;
     }
@@ -2312,7 +2410,7 @@ export class MobManager {
 
   /** In a fight and farther from where it spawned than it will follow. */
   private pastLeash(m: Mob, player: MobPlayer, dist: number): boolean {
-    if (m.evade || m.dead || !holdsThreat(m)) return false;
+    if (m.evade || m.dead || !holdsThreat(m) || m.kind === 'wither') return false;
     if (Math.hypot(m.body.x - m.spawnX, m.body.z - m.spawnZ) <= leashOf(m)) return false;
     return m.aggro || m.threat.size > 0 || (m.def.hostile && player.alive && !player.invulnerable && dist <= m.def.detect);
   }
@@ -2386,6 +2484,12 @@ export class MobManager {
     }
     if (m.kind === 'armor_stand') {
       m.yaw = m.homeYaw;
+      return;
+    }
+
+    // The Wither answers to nobody's leash: it rises, then hunts whoever is near (see `thinkWither`).
+    if (m.kind === 'wither') {
+      this.thinkWither(m, env, events, dt, dist, canTarget);
       return;
     }
 
@@ -2744,14 +2848,18 @@ export class MobManager {
       m.wanderYaw = env.rand() * Math.PI * 2;
     }
     // A patrol keeps to a few blocks round its post: past the edge it turns back, and near the edge it does not set off outwards.
-    if (m.patrol > 0) {
-      const hx = m.homeX - m.body.x;
-      const hz = m.homeZ - m.body.z;
+    // A monster or a golden creature with no post keeps to the ground round where it was born, well inside the leash: if it drifted
+    // out past the leash, the first blow to it would count as being pulled too far, and it would drop the fight and run home.
+    const tethered = m.patrol <= 0 && !m.def.boss && holdsThreat(m);
+    const reach = m.patrol > 0 ? m.patrol : tethered ? leashOf(m) * WANDER_TETHER : 0;
+    if (reach > 0) {
+      const hx = (tethered ? m.spawnX : m.homeX) - m.body.x;
+      const hz = (tethered ? m.spawnZ : m.homeZ) - m.body.z;
       const away = Math.hypot(hx, hz);
-      if (away > m.patrol) {
+      if (away > reach) {
         m.wandering = true;
         m.wanderYaw = Math.atan2(-hx, -hz);
-      } else if (m.wanderTimer > 0 && away > m.patrol * 0.6) {
+      } else if (m.wanderTimer > 0 && away > reach * 0.6) {
         const home = Math.atan2(-hx, -hz);
         const turn = Math.atan2(Math.sin(m.wanderYaw - home), Math.cos(m.wanderYaw - home));
         if (Math.abs(turn) > Math.PI / 2) m.wanderYaw = home + turn * 0.3;
@@ -3372,6 +3480,209 @@ export class MobManager {
     void dist;
   }
 
+  // ---- the Wither -------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The Wither rises first (`WITHER_AWAKEN` seconds without a scratch, growing from a third of its health to all of it, ending in a blast), then it
+   * hunts: it hangs above its prey out of reach of the sword, throws skulls that explode where they land (one in six is the slow blue kind that
+   * breaks more), and cuts a way through whatever stands between them. Players that come too close are thrown back by a nova. Below half its
+   * health it is armoured (arrows glance off), faster, throws three at a time, and calls two crypt wights. It is not tied to where it rose and
+   * leaves with nothing when nobody has been near for a long time.
+   */
+  private thinkWither(m: Mob, env: MobEnv, events: MobEvents, dt: number, dist: number, canTarget: boolean): void {
+    const b = m.body;
+    const p = env.player;
+    if (!m.summoned) {
+      m.summoned = true;
+      m.phase = 1;
+      m.phaseTime = WITHER_AWAKEN;
+      m.health = Math.min(m.health, m.maxHealth / 3);
+      m.ward = 1;
+      m.aimY = b.y + 1.6;
+      m.skillCd = WITHER_NOVA_COOLDOWN * 0.4;
+      m.shootCooldown = 1.5;
+    }
+    if (m.fleeTimer > 0) m.fleeTimer = 0;
+
+    if (m.phase === 1) {
+      m.phaseTime -= dt;
+      m.casting = 1;
+      m.health = Math.min(m.maxHealth, m.health + (m.maxHealth * (2 / 3) * dt) / WITHER_AWAKEN);
+      this.steer(m, b.x, m.aimY + m.height / 2, b.z, 0.9, dt);
+      if (m.phaseTime <= 0) {
+        m.phase = 0;
+        m.casting = 0;
+        m.ward = 0;
+        m.health = m.maxHealth;
+        events.explode(b.x, b.y + m.height * 0.5, b.z, WITHER_AWAKEN_BLAST, m, 0.55);
+        events.fx?.('slam', b.x, b.y, b.z);
+        events.sound('hiss', m);
+      }
+      return;
+    }
+
+    // Nobody near for long: it is gone, and leaves nothing.
+    if (dist > WITHER_LONELY_RANGE) {
+      m.lonely += dt;
+      if (m.lonely > WITHER_LONELY_SECONDS) {
+        m.noDrops = true;
+        this.kill(m, events, false);
+        return;
+      }
+    } else m.lonely = 0;
+
+    if (!canTarget) {
+      m.casting = 0;
+      m.phase = 0;
+      this.steer(m, b.x, b.y + m.height / 2, b.z, 0, dt);
+      return;
+    }
+
+    const armored = m.armored;
+    const cy = b.y + m.height * 0.5;
+    const dy = p.y + 1.0 - cy;
+    const dist3 = Math.hypot(p.x - b.x, dy, p.z - b.z);
+    const los = this.hasLineOfSight(m, env);
+    this.face(m, p.x, p.z);
+    const haste = (armored ? 1.35 : 1) * m.hasteMul;
+
+    // Half its health gone: it calls two wights to its side.
+    if (armored && !m.court) {
+      m.court = true;
+      this.callWights(m, env, events);
+    }
+
+    // It cuts through whatever is in the way (nothing in a protected place, and nothing of the toughest stone).
+    m.repathTimer -= dt;
+    if (m.repathTimer <= 0) {
+      m.repathTimer = 1;
+      events.explode(b.x, cy, b.z, 1.9, m, 0);
+    }
+
+    // The nova: it gathers, holding still, and then throws back whoever is close.
+    if (m.phase === 3) {
+      m.phaseTime -= dt;
+      m.casting = 1;
+      this.steer(m, b.x, cy, b.z, 0, dt);
+      if (m.phaseTime <= 0) {
+        m.phase = 0;
+        m.casting = 0;
+        m.skillCd = WITHER_NOVA_COOLDOWN * (armored ? 0.7 : 1);
+        this.witherNova(m, env, events);
+      }
+      return;
+    }
+    if (m.skillCd <= 0 && los && dist3 <= WITHER_NOVA_RANGE - 1) {
+      m.phase = 3;
+      m.phaseTime = WITHER_NOVA_WINDUP;
+      m.casting = 1;
+      events.sound('hiss', m);
+      events.fx?.('summon', b.x, cy, b.z);
+      return;
+    }
+
+    m.strafeTimer -= dt;
+    if (m.strafeTimer <= 0) {
+      m.strafeTimer = 1.4 + env.rand() * 1.8;
+      m.strafeDir = env.rand() < 0.5 ? -1 : 1;
+    }
+    // Armoured, it closes in; whole, it hangs above its prey out of reach of a sword.
+    const hover = p.y + (armored ? 1.9 : 3.4) + Math.sin(m.age * 1.3 + m.id) * 0.6;
+    const near = armored ? 3.2 : 6.5;
+    const far = armored ? 7 : 13;
+    const fast = m.def.runSpeed * haste;
+    const away = Math.atan2(b.x - p.x, b.z - p.z);
+    if (!los || dist3 > far) {
+      this.steer(m, p.x, hover, p.z, fast, dt);
+    } else if (dist3 < near) {
+      this.steer(m, b.x + Math.sin(away) * 3, hover + 0.5, b.z + Math.cos(away) * 3, fast, dt);
+    } else {
+      const side = away + (Math.PI / 2) * m.strafeDir;
+      this.steer(m, b.x + Math.sin(side) * 3, hover, b.z + Math.cos(side) * 3, m.def.speed * haste, dt);
+    }
+
+    if (los && dist3 <= 40 && m.shootCooldown <= 0) {
+      m.shootCooldown = (armored ? WITHER_THROW_ARMORED : WITHER_THROW) + env.rand() * 0.4;
+      m.castT = 0.3;
+      m.castKind = 3;
+      m.casting = 3;
+      m.attackTime = 0;
+      if (armored) for (const spread of [-0.2, 0, 0.2]) this.throwSkull(m, env, events, spread);
+      else this.throwSkull(m, env, events, 0);
+    }
+  }
+
+  /** One skull from one of the three heads, at the player (a yaw's `spread` to the side of them). */
+  private throwSkull(m: Mob, env: MobEnv, events: MobEvents, spread: number): void {
+    const p = env.player;
+    const b = m.body;
+    const head = Math.floor(env.rand() * 3) - 1;
+    const side = m.yaw + Math.PI / 2;
+    const ox = b.x - Math.sin(m.yaw) * 0.5 + Math.sin(side) * 0.75 * head;
+    const oy = b.y + m.height * 0.82;
+    const oz = b.z - Math.cos(m.yaw) * 0.5 + Math.cos(side) * 0.75 * head;
+    const dx = p.x - ox;
+    const dy = p.y + 1.0 - oy;
+    const dz = p.z - oz;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const blue = env.rand() < WITHER_BLUE_CHANCE;
+    const speed = blue ? WITHER_BLUE_SPEED : WITHER_SKULL_SPEED;
+    const c = Math.cos(spread);
+    const s = Math.sin(spread);
+    const vx = ((dx * c - dz * s) / len) * speed;
+    const vz = ((dx * s + dz * c) / len) * speed;
+    const a = new Arrow(ox, oy, oz, vx, (dy / len) * speed, vz, WITHER_SKULL_DAMAGE * m.damageMul * (blue ? 1.4 : 1));
+    a.gravity = 0;
+    // (5 and 6 for the renderer: a wand's and a staff's bolts already use 3 and 4.)
+    a.spell = blue ? 6 : 5;
+    a.source = 'wither';
+    a.effect = 'wither';
+    const radius = blue ? WITHER_BLUE_BLAST : WITHER_SKULL_BLAST;
+    const harm = blue ? 0.5 : 0.3;
+    // Where it lands it explodes: on a wall or the ground (stopped a hair short of it), or on whoever it hits.
+    a.impact = (x, y, z) => events.explode(x - a.vx * 0.03, y - a.vy * 0.03, z - a.vz * 0.03, radius, m, harm);
+    a.onPlayer = (_p, x, y, z) => events.explode(x, y, z, radius, m, harm);
+    this.arrows.push(a);
+    events.sound('shoot', m);
+  }
+
+  /** The nova: everyone within its range is thrown back and withered, and the ground round it is torn up. */
+  private witherNova(m: Mob, env: MobEnv, events: MobEvents): void {
+    const b = m.body;
+    const cy = b.y + m.height * 0.5;
+    for (const pl of env.players && env.players.length > 0 ? env.players : [env.player]) {
+      if (!pl.alive || pl.invulnerable) continue;
+      const dx = pl.x - b.x;
+      const dz = pl.z - b.z;
+      if (Math.hypot(dx, pl.y + 0.9 - cy, dz) > WITHER_NOVA_RANGE) continue;
+      const len = Math.hypot(dx, dz) || 1;
+      events.hurtPlayer(WITHER_NOVA_DAMAGE * m.damageMul, dx / len, dz / len, 'wither', pl, 'wither');
+    }
+    events.fx?.('slam', b.x, b.y, b.z);
+    events.explode(b.x, cy, b.z, 2.4, m, 0);
+    m.attackTime = 0;
+  }
+
+  /** Two crypt wights come out of the dark round the player the Wither is fighting. */
+  private callWights(m: Mob, env: MobEnv, events: MobEvents): void {
+    const p = env.player;
+    for (let i = 0; i < 2; i++) {
+      for (let tries = 0; tries < 14; tries++) {
+        const a = env.rand() * Math.PI * 2;
+        const r = 3 + env.rand() * 3;
+        const gx = Math.floor(p.x + Math.cos(a) * r);
+        const gz = Math.floor(p.z + Math.sin(a) * r);
+        const gy = [0, 1, -1, 2, -2].map((d) => Math.floor(p.y) + d).find((y) => standingOn(env.world, gx, y, gz) !== 0);
+        if (gy === undefined) continue;
+        const w = this.spawn('crypt_wight', gx + 0.5, gy, gz + 0.5);
+        w.aggro = true;
+        events.fx?.('summon', gx + 0.5, gy + 1, gz + 0.5);
+        break;
+      }
+    }
+    events.sound('say', m);
+  }
+
   private throwFireball(m: Mob, env: MobEnv, events: MobEvents): void {
     const p = env.player;
     const b = m.body;
@@ -3833,6 +4144,11 @@ export class MobManager {
         events.pearl?.(a.x, a.y, a.z, a.pearl);
         return true;
       }
+      // An armoured Wither (below half its health) turns every arrow aside.
+      if (best && best.mob.armored) {
+        events.fx?.('block', a.x + (sx / len) * best.t, a.y + (sy / len) * best.t, a.z + (sz / len) * best.t);
+        return true;
+      }
       if (best) {
         // Endermen blink out of the way of nearly every arrow, taking nothing, and then come for the archer.
         if (best.mob.kind === 'enderman' && env.rand() < 0.9) {
@@ -3896,11 +4212,12 @@ export class MobManager {
   }
 
   /** Apply an explosion to mobs near it (the world/player parts are handled by the caller). */
-  explosionDamage(x: number, y: number, z: number, radius: number, events: MobEvents, except?: Mob): void {
+  explosionDamage(x: number, y: number, z: number, radius: number, events: MobEvents, except?: Mob, harm = 1): void {
+    if (harm <= 0) return;
     for (const m of this.mobs) {
       if (m === except || m.dead) continue;
       const d = Math.hypot(m.body.x - x, m.body.y + m.height / 2 - y, m.body.z - z);
-      if (d < radius * 2) this.damage(m, (1 - d / (radius * 2)) * 20, m.body.x - x, m.body.z - z, events, true);
+      if (d < radius * 2) this.damage(m, (1 - d / (radius * 2)) * 20 * harm, m.body.x - x, m.body.z - z, events, true);
     }
   }
 }
@@ -3962,7 +4279,10 @@ const PASSIVE_SAND: Pool = [['rabbit', 4], ['camel', 1.5], ['armadillo', 2]];
 const WATER_SURFACE: Pool = [['squid', 3], ['glow_squid', 1], ['cod', 3], ['salmon', 2], ['tropical_fish', 1], ['pufferfish', 1], ['dolphin', 1], ['tadpole', 1]];
 const WATER_CAVE: Pool = [['axolotl', 3], ['glow_squid', 2], ['cod', 1]];
 const WATER_KINDS: readonly MobKind[] = ['squid', 'glow_squid', 'cod', 'salmon', 'tropical_fish', 'pufferfish', 'dolphin', 'tadpole', 'axolotl'];
-const HOSTILE_CAVE: Pool = [['zombie', 3], ['skeleton', 3], ['creeper', 2], ['spider', 3], ['enderman', 0.4]];
+const HOSTILE_CAVE: Pool = [['zombie', 3], ['skeleton', 3], ['creeper', 2], ['spider', 3], ['enderman', 0.4], ['crypt_wight', 1.2]];
+/** Crypt wights are born only deep in the rock (below this height), and no more than this many near a player. */
+const WIGHT_DEPTH = SEA_LEVEL - 8;
+const WIGHT_CAP = 3;
 const HOSTILE_DESERT: Pool = [['husk', 4], ['skeleton', 1], ['creeper', 2], ['spider', 2], ['enderman', 0.5]];
 const HOSTILE_SNOW: Pool = [['stray', 4], ['zombie', 1], ['creeper', 2], ['spider', 2], ['enderman', 0.5]];
 const HOSTILE_LAND: Pool = [['zombie', 3], ['skeleton', 2], ['creeper', 2], ['spider', 2], ['enderman', 0.6]];
@@ -4050,6 +4370,11 @@ export class MobSpawner {
       const pool = !exposed ? HOSTILE_CAVE : isSandGround(below) ? HOSTILE_DESERT : isSnowGround(below) ? HOSTILE_SNOW : HOSTILE_LAND;
       const kind = draw(rand, pool);
       if (kind === 'enderman' && manager.countKind('enderman', player.x, player.z, 64) >= 2) return [];
+      // The wights keep to the deep caves; up near the surface the draw falls to a zombie.
+      if (kind === 'crypt_wight') {
+        if (found > WIGHT_DEPTH) return [manager.spawn('zombie', x + 0.5, found, z + 0.5)];
+        if (manager.countKind('crypt_wight', player.x, player.z, 64) >= WIGHT_CAP) return [];
+      }
       return [manager.spawn(kind, x + 0.5, found, z + 0.5)];
     }
 

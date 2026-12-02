@@ -87,6 +87,8 @@ const RANK: Record<MobKind, readonly [MobTier, number]> = {
   gilt_drake: ['rare', 11],
   gilt_colossus: ['epic', 13],
   aurelion: ['epic', 16],
+  crypt_wight: ['rare', 12],
+  wither: ['epic', 20],
   npc: ['common', 1],
   dummy: ['common', 1],
   armor_stand: ['common', 1],

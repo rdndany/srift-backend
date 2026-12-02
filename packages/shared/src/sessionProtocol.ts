@@ -1,6 +1,7 @@
 import { ABILITY_SLOTS, type AbilityId } from './abilities';
 import { AUCTION_CATEGORIES, AUCTION_HOURS, AUCTION_SORTS, cleanQuery, type AuctionCommand, type AuctionHours, type AuctionView } from './auction';
 import type { SoundKind } from './blocks';
+import type { BeaconWindowView } from './beacon';
 import type { BountyTier, BountyView } from './bounties';
 import { parseLandCommand, type LandCommand, type LandEvent } from './landProtocol';
 import { cleanSignLines } from './signText';
@@ -118,7 +119,9 @@ export type Command =
   | { t: 'stat'; stat: AttrKey; n: number }
   | { t: 'statReset' }
   /** Write on the sign at x, y, z (the four lines typed in its editor, or none to leave it as it is). The server cleans the text and says whether the player may write there. */
-  | { t: 'sign'; x: number; y: number; z: number; lines: string[] };
+  | { t: 'sign'; x: number; y: number; z: number; lines: string[] }
+  /** Set the beacon at x, y, z to give `primary` (and, with four layers, `secondary`): an effect name from `BEACON_EFFECTS`, or empty. The server checks the layers and takes the payment (and answers with a word, and the beam changing colour). */
+  | { t: 'beacon'; x: number; y: number; z: number; primary: string; secondary: string };
 
 /** What a class player's interface needs to know about their class (sent with every snapshot, so a cooldown on the bar is the server's). */
 export interface ClassView {
@@ -229,6 +232,8 @@ export type SessionEvent =
   | { t: 'land'; e: LandEvent }
   /** A sign was used (or just put up) by somebody who may write on it: open its editor, with the four lines it has now. */
   | { t: 'signEdit'; x: number; y: number; z: number; lines: string[] }
+  /** A beacon was used (or set): open its window with what it has and gives now. */
+  | { t: 'beaconView'; view: BeaconWindowView }
   | { t: 'equip' }
   /** Something was enchanted at the altar (`glyph` and its new `rank`, `fail` when the roll failed, or `erase` for one taken off) or repaired at the anvil. */
   | { t: 'enchant'; anvil?: boolean; glyph?: number; rank?: number; erase?: boolean; fail?: boolean }
@@ -441,6 +446,15 @@ export function parseSessionMessage(raw: unknown): SessionMessage | null {
       if (Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000 || y < 0 || y > 4096) return null;
       const lines = cleanSignLines(raw.lines);
       return lines ? { t: 'sign', x, y, z, lines } : null;
+    }
+    case 'beacon': {
+      const x = num(raw.x);
+      const y = num(raw.y);
+      const z = num(raw.z);
+      if (x === null || y === null || z === null || !Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return null;
+      if (Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000 || y < 0 || y > 4096) return null;
+      if (typeof raw.primary !== 'string' || typeof raw.secondary !== 'string' || raw.primary.length > 16 || raw.secondary.length > 16) return null;
+      return { t: 'beacon', x, y, z, primary: raw.primary, secondary: raw.secondary };
     }
     case 'anvilName':
       if (raw.name === null) return { t: 'anvilName', name: null };

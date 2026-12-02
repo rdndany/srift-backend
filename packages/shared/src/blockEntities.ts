@@ -1,4 +1,5 @@
-import { B, campfireInfo, isChest, signInfo } from './blocks';
+import { B, BEACON, campfireInfo, isChest, signInfo } from './blocks';
+import { isBeaconEffect, type BeaconChoice } from './beacon';
 import { cleanSignLines, isBlankSign } from './signText';
 import { Campfire, type CampfireFoodView } from './campfire';
 import { Container, cloneStack, makeStack, type ItemStack } from './inventory';
@@ -15,6 +16,8 @@ export class BlockEntities {
   private campfires = new Map<string, Campfire>();
   /** What is written on the signs (four lines each), by position. A sign with nothing written has no entry. */
   private signs = new Map<string, string[]>();
+  /** The beacons that have been set down, and what each was switched on to give (nothing until a player chooses). */
+  private beacons = new Map<string, BeaconChoice>();
   /** Goes up every time any sign's text changes (a sign written, wiped or broken): a connection that has seen this number has seen every sign. */
   signRev = 0;
   /**
@@ -48,7 +51,7 @@ export class BlockEntities {
   }
 
   /**
-   * Two single chests become one double chest. The right half keeps slots 0–26 and the left half slots 27–53,
+   * Two single chests become one double chest. The right half keeps slots 0â€“26 and the left half slots 27â€“53,
    * and both positions return that same container. The old containers are emptied so nothing is left in them.
    */
   joinChests(rx: number, ry: number, rz: number, lx: number, ly: number, lz: number): void {
@@ -135,6 +138,32 @@ export class BlockEntities {
     return [...this.signs.keys()].map((k) => k.split(',').map(Number) as [number, number, number]);
   }
 
+  /** A beacon has been set down (it gives nothing until it is switched on). */
+  addBeacon(x: number, y: number, z: number): void {
+    const k = key(x, y, z);
+    if (!this.beacons.has(k)) this.beacons.set(k, { primary: '', secondary: '' });
+  }
+
+  beaconAt(x: number, y: number, z: number): BeaconChoice | null {
+    return this.beacons.get(key(x, y, z)) ?? null;
+  }
+
+  setBeacon(x: number, y: number, z: number, choice: BeaconChoice): void {
+    this.beacons.set(key(x, y, z), { primary: choice.primary, secondary: choice.secondary });
+  }
+
+  forgetBeacon(x: number, y: number, z: number): void {
+    this.beacons.delete(key(x, y, z));
+  }
+
+  /** Every beacon set down, with what it gives. */
+  beaconList(): { x: number; y: number; z: number; choice: BeaconChoice }[] {
+    return [...this.beacons].map(([k, choice]) => {
+      const [x, y, z] = k.split(',').map(Number);
+      return { x, y, z, choice };
+    });
+  }
+
   /** Campfires that have food on them. Does not create an empty one. */
   foods(): CampfireFoodView[] {
     const out: CampfireFoodView[] = [];
@@ -180,6 +209,10 @@ export class BlockEntities {
       this.forgetSign(x, y, z);
       return [];
     }
+    if (id === BEACON) {
+      this.beacons.delete(k);
+      return [];
+    }
     if (campfireInfo(id)) {
       const c = this.campfires.get(k);
       this.campfires.delete(k);
@@ -197,6 +230,7 @@ export class BlockEntities {
     for (const m of [this.chests, this.furnaces, this.campfires]) for (const k of [...m.keys()]) if (gone(k)) m.delete(k);
     for (const k of [...this.pair.keys()]) if (gone(k)) this.pair.delete(k);
     for (const k of [...this.rolled]) if (gone(k)) this.rolled.delete(k);
+    for (const k of [...this.beacons.keys()]) if (gone(k)) this.beacons.delete(k);
     for (const k of [...this.signs.keys()]) {
       if (!gone(k)) continue;
       this.signs.delete(k);
@@ -246,16 +280,17 @@ export class BlockEntities {
     for (const [k, f] of this.furnaces) if (!f.container.isEmpty()) furnaces[k] = f.toJSON();
     const campfires: Record<string, unknown> = {};
     for (const [k, c] of this.campfires) if (c.busy) campfires[k] = c.toJSON();
-    const out: { chests: Record<string, unknown>; furnaces: Record<string, unknown>; rolled?: string[]; campfires?: Record<string, unknown>; chestPairs?: Record<string, string>; signs?: Record<string, string[]> } = { chests, furnaces };
+    const out: { chests: Record<string, unknown>; furnaces: Record<string, unknown>; rolled?: string[]; campfires?: Record<string, unknown>; chestPairs?: Record<string, string>; signs?: Record<string, string[]>; beacons?: Record<string, BeaconChoice> } = { chests, furnaces };
     if (Object.keys(chestPairs).length > 0) out.chestPairs = chestPairs;
     if (this.rolled.size > 0) out.rolled = [...this.rolled];
     if (Object.keys(campfires).length > 0) out.campfires = campfires;
     if (this.signs.size > 0) out.signs = Object.fromEntries(this.signs);
+    if (this.beacons.size > 0) out.beacons = Object.fromEntries(this.beacons);
     return out;
   }
 
   loadJSON(data: unknown): void {
-    const d = data as { chests?: Record<string, unknown>; furnaces?: Record<string, unknown>; rolled?: string[]; campfires?: Record<string, unknown>; chestPairs?: Record<string, string>; signs?: Record<string, unknown> } | null;
+    const d = data as { chests?: Record<string, unknown>; furnaces?: Record<string, unknown>; rolled?: string[]; campfires?: Record<string, unknown>; chestPairs?: Record<string, string>; signs?: Record<string, unknown>; beacons?: Record<string, unknown> } | null;
     if (!d || typeof d !== 'object') return;
     for (const k of Array.isArray(d.rolled) ? d.rolled : []) if (typeof k === 'string') this.rolled.add(k);
     const linked = new Set<string>();
@@ -285,6 +320,11 @@ export class BlockEntities {
       if (!/^-?\d+,-?\d+,-?\d+$/.test(k)) continue;
       const lines = cleanSignLines(v);
       if (lines && !isBlankSign(lines)) this.signs.set(k, lines);
+    }
+    for (const [k, v] of Object.entries(d.beacons ?? {})) {
+      if (!/^-?\d+,-?\d+,-?\d+$/.test(k) || !v || typeof v !== 'object') continue;
+      const r = v as { primary?: unknown; secondary?: unknown };
+      this.beacons.set(k, { primary: isBeaconEffect(r.primary) ? r.primary : '', secondary: isBeaconEffect(r.secondary) ? r.secondary : '' });
     }
     for (const [k, v] of Object.entries(d.campfires ?? {})) {
       const c = new Campfire();

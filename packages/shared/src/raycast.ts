@@ -19,7 +19,7 @@ export interface RayHit {
 }
 
 /** Blocks that only fill part of their cell are hit where they actually are, so you can look through a gap. */
-const SHAPED = new Set(['slab', 'stair', 'door', 'trapdoor', 'ladder', 'fence', 'gate', 'pane', 'bed', 'lantern', 'chain', 'cake', 'campfire', 'wall', 'sign', 'pot']);
+const SHAPED = new Set(['slab', 'stair', 'door', 'trapdoor', 'ladder', 'fence', 'gate', 'pane', 'bed', 'lantern', 'chain', 'cake', 'campfire', 'wall', 'sign', 'pot', 'skull']);
 
 /** Where a ray first meets one of these cell-local boxes, or null. `t` is distance along the ray. */
 function hitBoxes(
