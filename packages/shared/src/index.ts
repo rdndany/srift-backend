@@ -93,6 +93,8 @@ export * from './abilityEffects';
 export * from './boss';
 export * from './beacon';
 export * from './wither';
+export * from './paleHouse';
+export * from './simplePaleHouse';
 export * from './rift';
 export * from './invasion';
 export * from './dungeonView';

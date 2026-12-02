@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { I, mulberry32, parseNetClientMessage, type NetServerMessage } from '@solrift/shared';
+import { BLOCKS, I, mulberry32, parseNetClientMessage, type NetServerMessage } from '@solrift/shared';
 import { isAdminIdentity, parseIdList, type AdminEvent } from './admin';
 import { GameRoom, type RoomOptions } from './room';
 import { MemoryRoomStore } from './roomStore';
@@ -252,6 +252,30 @@ describe('the admin tools', () => {
     other.join('stranger', null, OTHER_WALLET);
     other.say('/spawn aurelion');
     expect(other.last()).toBe('Unknown command: /spawn');
+  });
+
+  it('builds the cottage in front of the admin, and only for an admin', () => {
+    const { room, owner, events } = setup();
+    const p = room.player(owner.id!)!;
+    p.teleport(10.5, 80, 10.5);
+    owner.say('/build pale_oak_house');
+    expect(owner.last()).toBe('Admin mode is off. Type /admin on.');
+    owner.say('/admin on');
+    owner.say('/build castle_of_cheese');
+    expect(owner.last()).toContain('Buildings: pale_oak_house');
+    p.yaw = Math.PI; // faces +z, so the house stands in front of the admin, doorstep first
+    const before = room.world.getBlock(10, 80, 18);
+    owner.say('/build pale oak house');
+    expect(owner.last()).toContain('pale oak cottage');
+    expect(room.world.getBlock(10, 80, 18)).not.toBe(before);
+    let doors = 0;
+    for (let x = -2; x <= 22; x++) for (let z = 8; z <= 36; z++) for (let y = 79; y <= 84; y++) if (BLOCKS[room.world.getBlock(x, y, z)].name === 'pale_oak_door') doors++;
+    expect(doors).toBe(2);
+    expect(events.filter((e) => e.action === 'build')).toHaveLength(1);
+    const other = new Client(room);
+    other.join('stranger', null, OTHER_WALLET);
+    other.say('/build pale_oak_house');
+    expect(other.last()).toBe('Unknown command: /build');
   });
 
   it('tpto and bring move players', () => {

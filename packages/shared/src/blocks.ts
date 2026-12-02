@@ -308,6 +308,30 @@ export const BLOCK_TILES = [
   'gold_block',
   'diamond_block',
   'emerald_block',
+  // the workshop blocks of the cottage (see `paleHouse.ts`): a barrel, a blast furnace, a cauldron and a brewing stand
+  'barrel_top',
+  'barrel_side',
+  'blast_furnace_top',
+  'blast_furnace_side',
+  'cauldron_top',
+  'cauldron_side',
+  'brewing_stand_top',
+  'brewing_stand_side',
+  // the workstations of the same house: a smoker, a loom, a smithing table, a stonecutter, a composter, scaffolding and a lectern
+  'smoker_top',
+  'smoker_side',
+  'loom_top',
+  'loom_side',
+  'smithing_table_top',
+  'smithing_table_side',
+  'stonecutter_top',
+  'stonecutter_side',
+  'composter_top',
+  'composter_side',
+  'scaffolding_top',
+  'scaffolding_side',
+  'lectern_top',
+  'lectern_side',
 ];
 
 /** The compass sprite has one picture per needle position (the first is plain `compass`); the needle turns clockwise. */
@@ -526,6 +550,9 @@ export const ITEM_TILES = [
   'nether_star',
   'soul_dust',
   'wight_skull_item',
+  // the cauldron and the brewing stand as they are carried
+  'cauldron_item',
+  'brewing_stand_item',
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */
@@ -852,7 +879,7 @@ function bedFootBase(color: number): number {
 export type RenderClass = 'opaque' | 'cutout' | 'translucent';
 
 /** How a block is meshed. Everything except 'cube' is non-opaque and drawn with alpha testing. */
-export type BlockShape = 'cube' | 'cross' | 'crop' | 'torch' | 'flat' | 'bed' | 'slab' | 'stair' | 'door' | 'trapdoor' | 'ladder' | 'fence' | 'gate' | 'pane' | 'table' | 'lever' | 'button' | 'plate' | 'lantern' | 'chain' | 'cocoa' | 'cake' | 'campfire' | 'wall' | 'candle' | 'banner' | 'sign' | 'pot' | 'chest' | 'skull';
+export type BlockShape = 'cube' | 'cross' | 'crop' | 'torch' | 'flat' | 'bed' | 'slab' | 'stair' | 'door' | 'trapdoor' | 'ladder' | 'fence' | 'gate' | 'pane' | 'table' | 'lever' | 'button' | 'plate' | 'lantern' | 'chain' | 'cocoa' | 'cake' | 'campfire' | 'wall' | 'candle' | 'banner' | 'sign' | 'pot' | 'chest' | 'skull' | 'cauldron' | 'brewing_stand';
 
 export const MAX_LIGHT = 15;
 
@@ -2243,6 +2270,42 @@ DEFS.push(def(DIAMOND_BLOCK, 'diamond_block', 'diamond_block', 'diamond_block', 
 DEFS.push(def(EMERALD_BLOCK, 'emerald_block', 'emerald_block', 'emerald_block', 'emerald_block', { hardness: 5, tool: 'pickaxe', harvest: 3, sound: 'stone' }));
 /** The four kinds of block a beacon's pyramid can be built of. */
 export const isBeaconBase = (id: number): boolean => id === IRON_BLOCK || id === GOLD_BLOCK || id === DIAMOND_BLOCK || id === EMERALD_BLOCK;
+
+// The workshop of the pale oak cottage (see paleHouse.ts). Placed after every run so no older id moves.
+/** A cask of staves and iron hoops. */
+export const BARREL = connectId++;
+/** A smelter of dark iron with a glowing grate. */
+export const BLAST_FURNACE = connectId++;
+/** An iron pot on the floor, open at the top. */
+export const CAULDRON = connectId++;
+/** A rod on a stone foot with an arm across the top. */
+export const BREWING_STAND = connectId++;
+DEFS.push(def(BARREL, 'barrel', 'barrel_top', 'barrel_top', 'barrel_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(BLAST_FURNACE, 'blast_furnace', 'blast_furnace_top', 'blast_furnace_top', 'blast_furnace_side', { hardness: 3.5, tool: 'pickaxe', harvest: 1, sound: 'stone' }));
+DEFS.push(def(CAULDRON, 'cauldron', 'cauldron_top', 'cauldron_top', 'cauldron_side', { opaque: false, render: 'cutout', shape: 'cauldron', hardness: 2, tool: 'pickaxe', harvest: 1, sound: 'stone' }));
+DEFS.push(def(BREWING_STAND, 'brewing_stand', 'brewing_stand_top', 'brewing_stand_top', 'brewing_stand_side', { opaque: false, render: 'cutout', shape: 'brewing_stand', hardness: 0.5, tool: 'pickaxe', sound: 'stone' }));
+// The rest of its workstations (see paleHouse.ts and simplePaleHouse.ts).
+/** A smoker: a stone box with a chimney face and a grate. */
+export const SMOKER = connectId++;
+/** A loom: a frame strung with threads. */
+export const LOOM = connectId++;
+/** A smithing table: a dark top with a hammer and tongs, a stone bench. */
+export const SMITHING_TABLE = connectId++;
+/** A stonecutter: a bench with a round saw blade in it. */
+export const STONECUTTER = connectId++;
+/** A composter: a slatted bin of wood. */
+export const COMPOSTER = connectId++;
+/** Scaffolding: a lattice of bamboo poles. */
+export const SCAFFOLDING = connectId++;
+/** A lectern: a bookstand. */
+export const LECTERN = connectId++;
+DEFS.push(def(SMOKER, 'smoker', 'smoker_top', 'smoker_top', 'smoker_side', { hardness: 3.5, tool: 'pickaxe', harvest: 1, sound: 'stone' }));
+DEFS.push(def(LOOM, 'loom', 'loom_top', 'loom_top', 'loom_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(SMITHING_TABLE, 'smithing_table', 'smithing_table_top', 'smithing_table_top', 'smithing_table_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(STONECUTTER, 'stonecutter', 'stonecutter_top', 'stonecutter_top', 'stonecutter_side', { hardness: 3.5, tool: 'pickaxe', harvest: 1, sound: 'stone' }));
+DEFS.push(def(COMPOSTER, 'composter', 'composter_top', 'composter_top', 'composter_side', { hardness: 0.6, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(SCAFFOLDING, 'scaffolding', 'scaffolding_top', 'scaffolding_top', 'scaffolding_side', { hardness: 0, sound: 'wood' }));
+DEFS.push(def(LECTERN, 'lectern', 'lectern_top', 'lectern_top', 'lectern_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
 if (connectId >= BLOCK_COUNT) throw new Error('The World Beyond ran past the block id limit');
 
 export function chestId(dir: number, half: number): number {

@@ -1,4 +1,4 @@
-import { B, BB, BEACON, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
+import { B, BB, BARREL, BEACON, BLAST_FURNACE, BREWING_STAND, CAULDRON, COMPOSTER, LECTERN, LOOM, SCAFFOLDING, SMITHING_TABLE, SMOKER, STONECUTTER, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
 import { ARMOR_MATERIALS, type ArmorMaterial } from './armor';
 import { BEYOND_SHAPES } from './beyondBlocks';
 import { I, armorId, bagId, bedItemId, companionItemId, dyeId, getItem, necklaceId, ringId, toolId, wingItemId } from './items';
@@ -103,6 +103,19 @@ for (const [block, ingot] of [[IRON_BLOCK, I.IRON_INGOT], [GOLD_BLOCK, I.GOLD_IN
   shaped(block, 1, ['III', 'III', 'III'], { I: ingot });
   shapeless(ingot, 9, [block]);
 }
+
+// ---- the workshop of the pale oak cottage ----
+shaped(BARREL, 1, ['PSP', 'P P', 'PSP'], { P: B.PLANKS, S: slabId(0, false) });
+shaped(BLAST_FURNACE, 1, ['III', 'IFI', 'SSS'], { I: I.IRON_INGOT, F: B.FURNACE, S: B.STONE });
+shaped(CAULDRON, 1, ['I I', 'I I', 'III'], { I: I.IRON_INGOT });
+shaped(BREWING_STAND, 1, [' S ', 'CCC'], { S: I.STICK, C: B.COBBLE });
+shaped(SMOKER, 1, [' L ', 'LFL', ' L '], { L: B.LOG, F: B.FURNACE });
+shaped(LOOM, 1, ['SS', 'PP'], { S: I.STRING, P: B.PLANKS });
+shaped(SMITHING_TABLE, 1, ['II', 'PP', 'PP'], { I: I.IRON_INGOT, P: B.PLANKS });
+shaped(STONECUTTER, 1, [' I ', 'SSS'], { I: I.IRON_INGOT, S: B.STONE });
+shaped(COMPOSTER, 1, ['P P', 'P P', 'PPP'], { P: slabId(0, false) });
+shaped(SCAFFOLDING, 6, ['SRS', 'S S', 'S S'], { S: I.STICK, R: I.STRING });
+shaped(LECTERN, 1, ['SSS', ' B ', ' S '], { S: slabId(0, false), B: B.PLANKS });
 
 // ---- building blocks ----
 shaped(B.STONE_BRICKS, 4, ['SS', 'SS'], { S: B.STONE });

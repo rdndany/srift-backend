@@ -104,6 +104,7 @@ import {
   type LandStore,
 } from '@solrift/shared';
 
+import { BUILDINGS, facingOfYaw } from '@solrift/shared';
 import { GROUND_OWNER_SECONDS, GROUND_PICKUP_RANGE, GROUND_SECONDS, cleanQuery, formatNote, type AuctionQuery, type AuctionView, type NoteTier, type SatchelNote, type SatchelView, type TokenMove } from '@solrift/shared';
 import type { RoomStore } from './roomStore';
 import { BANS_KEY, findItem, isAdminIdentity, itemMatches, norm, parseBans, type AdminEvent, type AdminOptions, type Bans } from './admin';
@@ -382,7 +383,7 @@ interface Member {
 }
 
 /** The commands of admin mode (`/admin` itself is handled with them). Anyone else who types one is told it does not exist. */
-const ADMIN_COMMANDS = new Set(['players', 'kick', 'ban', 'unban', 'bans', 'mute', 'unmute', 'tpto', 'bring', 'give', 'announce', 'spawn', 'mobs', 'land']);
+const ADMIN_COMMANDS = new Set(['players', 'kick', 'ban', 'unban', 'bans', 'mute', 'unmute', 'tpto', 'bring', 'give', 'announce', 'spawn', 'mobs', 'land', 'build']);
 /** What a muted player may not say. */
 const CHAT_COMMANDS = new Set(['w', 'whisper', 'tell', 'r', 'reply', 'g', 'p', 'me', 'emote']);
 
@@ -2030,6 +2031,16 @@ export class GameRoom {
       case 'land':
         this.landAdmin(m, args);
         return;
+      case 'build': {
+        // /build <name>: sets a building down in front of the admin (the ground is levelled and the air over it cleared).
+        const building = BUILDINGS[norm(rest)];
+        if (!building) return this.tell(m, `Usage: /build <name>. Buildings: ${Object.keys(BUILDINGS).join(', ')}.`);
+        const b = p.body;
+        building.place(this.world, Math.floor(b.x), Math.floor(b.y) - 1, Math.floor(b.z), facingOfYaw(p.yaw));
+        this.audit(m, 'build', `${norm(rest)} at ${Math.floor(b.x)},${Math.floor(b.y)},${Math.floor(b.z)}`);
+        this.tell(m, `Built ${building.label} in front of you.`);
+        return;
+      }
       case 'announce': {
         const text = rest.slice(0, 200).trim();
         if (!text) return this.tell(m, 'Usage: /announce <text>');

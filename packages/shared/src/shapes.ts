@@ -546,6 +546,34 @@ function potBoxes(): Box[] {
   ];
 }
 
+/** An iron cauldron: four legs, a floor and four walls round a hollow. */
+function cauldronBoxes(): Box[] {
+  const p = 1 / 16;
+  return [
+    // legs
+    [0, 0, 0, 4 * p, 3 * p, 4 * p],
+    [12 * p, 0, 0, 1, 3 * p, 4 * p],
+    [0, 0, 12 * p, 4 * p, 3 * p, 1],
+    [12 * p, 0, 12 * p, 1, 3 * p, 1],
+    // the floor of the pot, then the walls (a hollow of 12 by 12 above it)
+    [2 * p, 3 * p, 2 * p, 14 * p, 4 * p, 14 * p],
+    [0, 4 * p, 0, 2 * p, 1, 1],
+    [14 * p, 4 * p, 0, 1, 1, 1],
+    [2 * p, 4 * p, 0, 14 * p, 1, 2 * p],
+    [2 * p, 4 * p, 14 * p, 14 * p, 1, 1],
+  ];
+}
+
+/** A brewing stand: a foot of stone, a rod and an arm across the top. */
+function brewingStandBoxes(): Box[] {
+  const p = 1 / 16;
+  return [
+    [2 * p, 0, 2 * p, 14 * p, 2 * p, 14 * p],
+    [7 * p, 2 * p, 7 * p, 9 * p, 14 * p, 9 * p],
+    [2 * p, 12 * p, 7 * p, 14 * p, 14 * p, 9 * p],
+  ];
+}
+
 /** What a block looks like: the boxes the mesher draws (empty for blocks that are not box shaped). */
 export function meshBoxes(id: number, at: Neighbours, column?: Around): readonly Box[] {
   const slab = slabInfo(id);
@@ -573,6 +601,8 @@ export function meshBoxes(id: number, at: Neighbours, column?: Around): readonly
   if (potInfo(id)) return potBoxes();
   // A skull: a small cube of bone standing on the ground.
   if (BLOCKS[id].shape === 'skull') return [[4 / 16, 0, 4 / 16, 12 / 16, 8 / 16, 12 / 16]];
+  if (BLOCKS[id].shape === 'cauldron') return cauldronBoxes();
+  if (BLOCKS[id].shape === 'brewing_stand') return brewingStandBoxes();
   const chest = chestInfo(id);
   if (chest) return chestBoxes(chest.dir, chest.half);
   const lever = leverInfo(id);

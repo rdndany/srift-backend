@@ -46,6 +46,8 @@ import {
   TOOL_MATERIALS,
   tileIndex,
   WIGHT_SKULL,
+  CAULDRON,
+  BREWING_STAND,
   type BlockDef,
   type ToolKind,
   type ToolMaterial,
@@ -865,6 +867,8 @@ const ITEM_ICON: Record<number, number> = {
   [B.CHAIN]: tileIndex('chain_item'),
   [DRESS.pot]: tileIndex('flower_pot_item'),
   [WIGHT_SKULL]: tileIndex('wight_skull_item'),
+  [CAULDRON]: tileIndex('cauldron_item'),
+  [BREWING_STAND]: tileIndex('brewing_stand_item'),
 };
 const WOODEN_FUEL = [slabId(0, false), stairId(0, false, 0), trapdoorId(false, false, 0), B.FENCE, gateId(false, 0), ...masonryWoodItems(), ...joineryFuel15()];
 const BLOCK_FUEL: Record<number, number> = {
