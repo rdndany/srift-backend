@@ -3,6 +3,7 @@ import { B } from './blocks';
 import { captureBlueprint, paletteId, placeBlueprint, type BlueprintWorld } from './blueprint';
 import { BLUEPRINTS } from './blueprints';
 import { BUILDINGS } from './paleHouse';
+import { PALE_OAK_STARTER_HOUSE, placePaleOakStarterHouse } from './paleOakStarterHouse';
 import { SIMPLE_PALE_HOUSE, placeSimplePaleOakHouse } from './simplePaleHouse';
 
 /** Hilly ground: the surface steps with x, solid below it. */
@@ -17,12 +18,19 @@ function hills(): BlueprintWorld & { cells: Map<string, number> } {
   };
 }
 
+const GENERATED = [
+  { name: 'simple_pale_oak_house', height: SIMPLE_PALE_HOUSE.height, place: placeSimplePaleOakHouse },
+  { name: 'pale_oak_starter_house', height: PALE_OAK_STARTER_HOUSE.height, place: placePaleOakStarterHouse },
+] as const;
+
 describe('blueprints', () => {
-  it('are in step with the generators that draw them', () => {
-    const fresh = captureBlueprint('simple_pale_oak_house', BLUEPRINTS.simple_pale_oak_house.label, SIMPLE_PALE_HOUSE.height, placeSimplePaleOakHouse);
-    // If this fails the generator changed: run `npx tsx scripts/export-blueprints.ts` to save the new version.
-    expect(JSON.stringify(fresh)).toBe(JSON.stringify(BLUEPRINTS.simple_pale_oak_house));
-  });
+  for (const g of GENERATED) {
+    it(`are in step with the generators that draw them (${g.name})`, () => {
+      const fresh = captureBlueprint(g.name, BLUEPRINTS[g.name].label, g.height, g.place);
+      // If this fails the generator changed: run `npx tsx scripts/export-blueprints.ts` to save the new version.
+      expect(JSON.stringify(fresh)).toBe(JSON.stringify(BLUEPRINTS[g.name]));
+    });
+  }
 
   it('name real blocks, and the same block in a palette only once', () => {
     for (const bp of Object.values(BLUEPRINTS)) {
@@ -32,25 +40,27 @@ describe('blueprints', () => {
     }
   });
 
-  for (const facing of [0, 1, 2, 3]) {
-    it(`place the same blocks as the generator, facing ${facing}, on uneven ground`, () => {
+  for (const g of GENERATED) {
+    for (const facing of [0, 1, 2, 3]) {
+      it(`place the same blocks as the generator (${g.name}), facing ${facing}, on uneven ground`, () => {
+        const a = hills();
+        const b = hills();
+        const lotA = g.place(a, 40, 61, -30, facing);
+        const lotB = placeBlueprint(b, BLUEPRINTS[g.name], 40, 61, -30, facing);
+        expect(lotB).toEqual(lotA);
+        // Every block inside the lot (and the air over it) comes out the same.
+        for (let z = lotA.z0 - 1; z <= lotA.z1 + 1; z++)
+          for (let x = lotA.x0 - 1; x <= lotA.x1 + 1; x++)
+            for (let y = 54; y <= 61 + g.height + 1; y++) expect(b.getBlock(x, y, z)).toBe(a.getBlock(x, y, z));
+      });
+    }
+
+    it(`are what /build puts down (${g.name})`, () => {
       const a = hills();
       const b = hills();
-      const lotA = placeSimplePaleOakHouse(a, 40, 61, -30, facing);
-      const lotB = placeBlueprint(b, BLUEPRINTS.simple_pale_oak_house, 40, 61, -30, facing);
-      expect(lotB).toEqual(lotA);
-      // Every block inside the lot (and the air over it) comes out the same.
-      for (let z = lotA.z0 - 1; z <= lotA.z1 + 1; z++)
-        for (let x = lotA.x0 - 1; x <= lotA.x1 + 1; x++)
-          for (let y = 54; y <= 61 + SIMPLE_PALE_HOUSE.height + 1; y++) expect(b.getBlock(x, y, z)).toBe(a.getBlock(x, y, z));
+      BUILDINGS[g.name].place(a, 0, 61, 0, 2);
+      placeBlueprint(b, BLUEPRINTS[g.name], 0, 61, 0, 2);
+      expect([...a.cells.entries()].sort().join('|')).toBe([...b.cells.entries()].sort().join('|'));
     });
   }
-
-  it('are what /build puts down', () => {
-    const a = hills();
-    const b = hills();
-    BUILDINGS.simple_pale_oak_house.place(a, 0, 61, 0, 2);
-    placeBlueprint(b, BLUEPRINTS.simple_pale_oak_house, 0, 61, 0, 2);
-    expect([...a.cells.entries()].sort().join('|')).toBe([...b.cells.entries()].sort().join('|'));
-  });
 });
