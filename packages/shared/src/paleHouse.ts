@@ -1,6 +1,7 @@
 import { B, BARREL, BED_DIRS, BLAST_FURNACE, BLOCKS, BREWING_STAND, CAULDRON, GROVE, IS_SOLID, bedId, campfireId, chestId, doorId, gateId, idByName, lanternId, trapdoorId } from './blocks';
 import { Lot } from './villageBuilders';
-import { placeSimplePaleOakHouse } from './simplePaleHouse';
+import { placeBlueprint } from './blueprint';
+import { SIMPLE_PALE_OAK_HOUSE_BLUEPRINT } from './blueprints';
 
 /**
  * The pale oak cottage: a small house of pale oak with a deepslate tile roof, a stone brick chimney over a hearth, a covered porch,
@@ -334,5 +335,9 @@ export function facingOfYaw(yaw: number): number {
 /** The buildings the `/build` command knows, by name. */
 export const BUILDINGS: Record<string, { label: string; place: (world: HouseWorld, x: number, groundY: number, z: number, facing: number) => unknown }> = {
   pale_oak_house: { label: 'the pale oak cottage', place: placePaleOakHouse },
-  simple_pale_oak_house: { label: 'the simple pale oak house', place: placeSimplePaleOakHouse },
+  // Placed from its saved blueprint (blueprints/simplePaleOakHouse.ts); placeSimplePaleOakHouse is the generator that blueprint is made from.
+  simple_pale_oak_house: {
+    label: SIMPLE_PALE_OAK_HOUSE_BLUEPRINT.label,
+    place: (world, x, groundY, z, facing) => placeBlueprint(world, SIMPLE_PALE_OAK_HOUSE_BLUEPRINT, x, groundY, z, facing),
+  },
 };

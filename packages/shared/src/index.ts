@@ -95,6 +95,8 @@ export * from './beacon';
 export * from './wither';
 export * from './paleHouse';
 export * from './simplePaleHouse';
+export * from './blueprint';
+export * from './blueprints';
 export * from './rift';
 export * from './invasion';
 export * from './dungeonView';
