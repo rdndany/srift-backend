@@ -332,6 +332,12 @@ export const BLOCK_TILES = [
   'scaffolding_side',
   'lectern_top',
   'lectern_side',
+  // Oak Haven (see `oakHaven.ts`): a beehive, a fletching table and an end rod
+  'beehive_top',
+  'beehive_side',
+  'fletching_table_top',
+  'fletching_table_side',
+  'end_rod',
 ];
 
 /** The compass sprite has one picture per needle position (the first is plain `compass`); the needle turns clockwise. */
@@ -2306,6 +2312,16 @@ DEFS.push(def(STONECUTTER, 'stonecutter', 'stonecutter_top', 'stonecutter_top', 
 DEFS.push(def(COMPOSTER, 'composter', 'composter_top', 'composter_top', 'composter_side', { hardness: 0.6, tool: 'axe', sound: 'wood' }));
 DEFS.push(def(SCAFFOLDING, 'scaffolding', 'scaffolding_top', 'scaffolding_top', 'scaffolding_side', { hardness: 0, sound: 'wood' }));
 DEFS.push(def(LECTERN, 'lectern', 'lectern_top', 'lectern_top', 'lectern_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
+// Oak Haven's workshop wall: a beehive and a fletching table, and the white rods of its bed's canopy.
+/** A beehive: banded wooden slats with an entrance slot and a honey-dark face. */
+export const BEEHIVE = connectId++;
+/** A fletching table: a bench with a feathered shaft and a bow-stave rack. */
+export const FLETCHING_TABLE = connectId++;
+/** An end rod: a thin pale rod on a small foot that glows. */
+export const END_ROD = connectId++;
+DEFS.push(def(BEEHIVE, 'beehive', 'beehive_top', 'beehive_top', 'beehive_side', { hardness: 0.6, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(FLETCHING_TABLE, 'fletching_table', 'fletching_table_top', 'fletching_table_top', 'fletching_table_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
+DEFS.push(def(END_ROD, 'end_rod', 'end_rod', 'end_rod', 'end_rod', { solid: false, opaque: false, render: 'cutout', shape: 'chain', hardness: 0, light: 14, sound: 'glass' }));
 if (connectId >= BLOCK_COUNT) throw new Error('The World Beyond ran past the block id limit');
 
 export function chestId(dir: number, half: number): number {

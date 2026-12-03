@@ -1,4 +1,4 @@
-import { B, BB, BARREL, BEACON, BLAST_FURNACE, BREWING_STAND, CAULDRON, COMPOSTER, LECTERN, LOOM, SCAFFOLDING, SMITHING_TABLE, SMOKER, STONECUTTER, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
+import { B, BB, BARREL, BEACON, BEEHIVE, BLAST_FURNACE, END_ROD, FLETCHING_TABLE, BREWING_STAND, CAULDRON, COMPOSTER, LECTERN, LOOM, SCAFFOLDING, SMITHING_TABLE, SMOKER, STONECUTTER, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
 import { ARMOR_MATERIALS, type ArmorMaterial } from './armor';
 import { BEYOND_SHAPES } from './beyondBlocks';
 import { I, armorId, bagId, bedItemId, companionItemId, dyeId, getItem, necklaceId, ringId, toolId, wingItemId } from './items';
@@ -116,6 +116,10 @@ shaped(STONECUTTER, 1, [' I ', 'SSS'], { I: I.IRON_INGOT, S: B.STONE });
 shaped(COMPOSTER, 1, ['P P', 'P P', 'PPP'], { P: slabId(0, false) });
 shaped(SCAFFOLDING, 6, ['SRS', 'S S', 'S S'], { S: I.STICK, R: I.STRING });
 shaped(LECTERN, 1, ['SSS', ' B ', ' S '], { S: slabId(0, false), B: B.PLANKS });
+// ---- Oak Haven's workshop wall ----
+shaped(BEEHIVE, 1, ['PPP', 'SSS', 'PPP'], { P: B.PLANKS, S: I.STICK });
+shaped(FLETCHING_TABLE, 1, ['FF', 'PP', 'PP'], { F: I.FLINT, P: B.PLANKS });
+shaped(END_ROD, 4, ['T', 'S'], { T: B.TORCH, S: I.STICK });
 
 // ---- building blocks ----
 shaped(B.STONE_BRICKS, 4, ['SS', 'SS'], { S: B.STONE });

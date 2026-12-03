@@ -3,6 +3,7 @@ import { B } from './blocks';
 import { captureBlueprint, paletteId, placeBlueprint, type BlueprintWorld } from './blueprint';
 import { BLUEPRINTS } from './blueprints';
 import { BUILDINGS } from './paleHouse';
+import { OAK_HAVEN, placeOakHaven } from './oakHaven';
 import { PALE_OAK_STARTER_HOUSE, placePaleOakStarterHouse } from './paleOakStarterHouse';
 import { SIMPLE_PALE_HOUSE, placeSimplePaleOakHouse } from './simplePaleHouse';
 
@@ -21,6 +22,7 @@ function hills(): BlueprintWorld & { cells: Map<string, number> } {
 const GENERATED = [
   { name: 'simple_pale_oak_house', height: SIMPLE_PALE_HOUSE.height, place: placeSimplePaleOakHouse },
   { name: 'pale_oak_starter_house', height: PALE_OAK_STARTER_HOUSE.height, place: placePaleOakStarterHouse },
+  { name: 'oak_haven', height: OAK_HAVEN.height, place: placeOakHaven },
 ] as const;
 
 describe('blueprints', () => {

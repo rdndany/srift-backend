@@ -1,7 +1,8 @@
 import { B, BARREL, BED_DIRS, BLAST_FURNACE, BLOCKS, BREWING_STAND, CAULDRON, GROVE, IS_SOLID, bedId, campfireId, chestId, doorId, gateId, idByName, lanternId, trapdoorId } from './blocks';
 import { Lot } from './villageBuilders';
 import { placeBlueprint } from './blueprint';
-import { PALE_OAK_STARTER_HOUSE_BLUEPRINT, SIMPLE_PALE_OAK_HOUSE_BLUEPRINT } from './blueprints';
+import { placePaleTown } from './paleTown';
+import { OAK_HAVEN_BLUEPRINT, PALE_OAK_STARTER_HOUSE_BLUEPRINT, SIMPLE_PALE_OAK_HOUSE_BLUEPRINT } from './blueprints';
 
 /**
  * The pale oak cottage: a small house of pale oak with a deepslate tile roof, a stone brick chimney over a hearth, a covered porch,
@@ -344,5 +345,15 @@ export const BUILDINGS: Record<string, { label: string; place: (world: HouseWorl
   pale_oak_starter_house: {
     label: PALE_OAK_STARTER_HOUSE_BLUEPRINT.label,
     place: (world, x, groundY, z, facing) => placeBlueprint(world, PALE_OAK_STARTER_HOUSE_BLUEPRINT, x, groundY, z, facing),
+  },
+  // Likewise: blueprints/oakHaven.ts, made from placeOakHaven.
+  oak_haven: {
+    label: OAK_HAVEN_BLUEPRINT.label,
+    place: (world, x, groundY, z, facing) => placeBlueprint(world, OAK_HAVEN_BLUEPRINT, x, groundY, z, facing),
+  },
+  // A whole town round the three houses (paleTown.ts): it starts 60 blocks ahead of you, so stand at its south edge and look north across it.
+  pale_town: {
+    label: 'Pale Town',
+    place: (world, x, groundY, z, facing) => placePaleTown(world, x, groundY, z, facing),
   },
 };

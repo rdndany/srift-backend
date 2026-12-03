@@ -96,6 +96,8 @@ export * from './wither';
 export * from './paleHouse';
 export * from './simplePaleHouse';
 export * from './paleOakStarterHouse';
+export * from './oakHaven';
+export * from './paleTown';
 export * from './blueprint';
 export * from './blueprints';
 export * from './rift';

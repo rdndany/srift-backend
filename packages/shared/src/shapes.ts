@@ -2,6 +2,7 @@ import {
   B,
   BED_HEIGHT,
   BLOCKS,
+  END_ROD,
   IS_OPAQUE,
   IS_PARTIAL,
   bedInfo,
@@ -630,6 +631,13 @@ export function meshBoxes(id: number, at: Neighbours, column?: Around): readonly
   }
   const lantern = lanternInfo(id);
   if (lantern) return lanternBoxes(lantern.hanging);
+  if (id === END_ROD) {
+    // A thin rod on a flat foot.
+    return [
+      [7 / 16, 1 / 16, 7 / 16, 9 / 16, 1, 9 / 16],
+      [6 / 16, 0, 6 / 16, 10 / 16, 1 / 16, 10 / 16],
+    ];
+  }
   if (id === B.CHAIN) {
     // Two thin plates crossed, the way links turn a quarter between one and the next.
     return [
