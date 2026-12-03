@@ -56,7 +56,7 @@ Every sign can be written on, as in Minecraft:
 
 ### The server's own territory
 
-Ground nobody can buy or change (Dawnwatch, the outposts, the vaults, the chapel ruin, the landmarks the land keeps free, and places an
+Ground nobody can buy or change (Dawnwatch, the outposts, the vaults, the Ancient Portal, the landmarks the land keeps free, and places an
 administrator reserved with `/land reserve`) has **no visual in the world**: nothing is drawn round it. With the Surveyor in the hand the readout under the
 crosshair says "Server territory" and why it cannot be claimed, and walking in is announced once (and again after a minute away). The server tells each
 client the zones within 220 blocks (`{k:'zones'}`, when the list changes, every few seconds at most, and again on `hello`); the client only uses them for those words:

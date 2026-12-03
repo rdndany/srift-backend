@@ -22,18 +22,15 @@ export interface OutpostDef {
 }
 
 export const OUTPOSTS: readonly OutpostDef[] = [
-  { id: 'ashbrook', name: 'Ashbrook', x: -150, z: 64, half: 30, style: 'oak', ground: 'grass' },
-  { id: 'reedhollow', name: 'Reedhollow', x: 184, z: 49, half: 22, style: 'oak', ground: 'peat' },
-  { id: 'sandmere', name: 'Sandmere', x: -219, z: 219, half: 22, style: 'desert', ground: 'sand' },
-  { id: 'frostgate', name: 'Frostgate', x: 191, z: -191, half: 22, style: 'spruce', ground: 'snow' },
-  { id: 'highmarket', name: 'Highmarket', x: 0, z: 190, half: 40, style: 'oak', ground: 'grass' },
-  { id: 'greykeep', name: 'Greykeep', x: 247, z: 247, half: 48, style: 'oak', ground: 'grass' },
+  { id: 'ashbrook', name: 'Ashbrook', x: -170, z: 64, half: 80, style: 'oak', ground: 'grass' },
+  { id: 'reedhollow', name: 'Reedhollow', x: 178, z: 49, half: 36, style: 'oak', ground: 'peat' },
+  { id: 'sandmere', name: 'Sandmere', x: -212, z: 219, half: 36, style: 'desert', ground: 'sand' },
+  { id: 'frostgate', name: 'Frostgate', x: 191, z: -186, half: 36, style: 'spruce', ground: 'snow' },
+  { id: 'highmarket', name: 'Highmarket', x: 0, z: 190, half: 36, style: 'oak', ground: 'grass' },
+  { id: 'greykeep', name: 'Greykeep', x: 247, z: 247, half: 30, style: 'oak', ground: 'grass' },
 ];
 
 export const outpostById = (id: string): OutpostDef | null => OUTPOSTS.find((o) => o.id === id) ?? null;
-
-/** Greykeep is built north of its plaza (its front faces south): the castle is drawn this far shifted from where it was designed. */
-export const GREYKEEP_SHIFT_Z = 41;
 
 /**
  * A vault is a chamber cut under a levelled square: a ramp goes down into it from the north edge of the square, and two cages in it
@@ -47,24 +44,16 @@ export interface VaultDef {
   mobs: readonly [MobKind, MobKind];
 }
 
-export const VAULT_HALF = 12;
+/** The levelled square of a vault is this far from its middle on every side: room for its chamber and, to the north, the gatehouse and the forecourt. */
+export const VAULT_HALF = 18;
 export const VAULTS: readonly VaultDef[] = [
   { id: 'reed_grotto', x: 246, z: 49, theme: 'flooded', mobs: ['zombie', 'drowned'] },
   { id: 'sand_crypt', x: -281, z: 219, theme: 'crypt', mobs: ['husk', 'skeleton'] },
   { id: 'frost_vault', x: 191, z: -253, theme: 'frozen', mobs: ['stray', 'skeleton'] },
 ];
 
-/**
- * Ashbrook is where every new character wakes. Under its eastern half lies the Undercroft (a cave and a stair); the points of that are
- * drawn from here. The cellar house that the stair climbs to stands in the village's south-west corner.
- */
-export const UNDERCROFT_ORIGIN = { x: -138, z: 64 } as const;
-
-/** The village green of Ashbrook, where somebody who dies or arrives without a story wakes: a square from (x0, z0) measured from the plaza's middle. */
-export const ASHBROOK_GREEN = { x0: -6, z0: 5, size: 12 } as const;
-
-/** The gravel road from Ashbrook to Dawnwatch: it runs east along the village's road, north along x = ROAD_TURN_X, and east again to the west gate. */
-export const ASHBROOK_ROAD_TURN_X = -44;
+/** The gravel road from Ashbrook to Dawnwatch: it runs east from the town's east gate, north along x = ROAD_TURN_X, and east again to the castle of Dawnwatch. */
+export const ASHBROOK_ROAD_TURN_X = -60;
 
 /**
  * The workshop of a village or town: a row of eight benches under a roof (crafting tables and furnaces, so that nobody has to carry their
@@ -76,15 +65,17 @@ export interface WorkshopSpot {
   x0: number;
   zb: number;
   dir: 1 | -1;
+  /** Where the gravel path from the pad ends (a z, from the same middle): the street of the place. Left out: the road through the middle (z = -2 or 2). */
+  road?: number;
 }
 export const WORKSHOPS: Readonly<Record<'dawnwatch' | OutpostId, WorkshopSpot>> = {
-  dawnwatch: { x0: -10, zb: 13, dir: -1 },
-  ashbrook: { x0: 14, zb: -16, dir: 1 },
-  reedhollow: { x0: 4, zb: 14, dir: -1 },
-  sandmere: { x0: 4, zb: 14, dir: -1 },
-  frostgate: { x0: 4, zb: 14, dir: -1 },
-  highmarket: { x0: 8, zb: -16, dir: 1 },
-  greykeep: { x0: 4, zb: 14, dir: -1 },
+  dawnwatch: { x0: -34, zb: 5, dir: 1 },
+  ashbrook: { x0: 3, zb: -13, dir: 1, road: -4 },
+  reedhollow: { x0: 2, zb: -24, dir: 1, road: -16 },
+  sandmere: { x0: 2, zb: -24, dir: 1, road: -16 },
+  frostgate: { x0: 2, zb: -24, dir: 1, road: -16 },
+  highmarket: { x0: 2, zb: -24, dir: 1, road: -16 },
+  greykeep: { x0: -4, zb: -27, dir: 1, road: -21 },
 };
 /** What the eight blocks of a bench are, from the west: four crafting tables and four furnaces, in pairs. */
 export const WORKSHOP_BENCH = ['table', 'furnace', 'furnace', 'table', 'table', 'furnace', 'furnace', 'table'] as const;

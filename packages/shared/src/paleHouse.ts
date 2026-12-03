@@ -2,6 +2,9 @@ import { B, BARREL, BED_DIRS, BLAST_FURNACE, BLOCKS, BREWING_STAND, CAULDRON, GR
 import { Lot } from './villageBuilders';
 import { placeBlueprint } from './blueprint';
 import { placePaleTown } from './paleTown';
+import { placeSurvivalCastle2 } from './survivalCastle2';
+import { placeSmallVillage } from './smallVillage';
+import { placeAncientPortal } from './ancientPortal';
 import { OAK_HAVEN_BLUEPRINT, PALE_OAK_STARTER_HOUSE_BLUEPRINT, SIMPLE_PALE_OAK_HOUSE_BLUEPRINT } from './blueprints';
 
 /**
@@ -350,6 +353,20 @@ export const BUILDINGS: Record<string, { label: string; place: (world: HouseWorl
   oak_haven: {
     label: OAK_HAVEN_BLUEPRINT.label,
     place: (world, x, groundY, z, facing) => placeBlueprint(world, OAK_HAVEN_BLUEPRINT, x, groundY, z, facing),
+  },
+  // The castle of the wbuilds.app guide 'Survival Castle 2' (survivalCastle2.ts).
+  survival_castle_2: {
+    label: 'Survival Castle 2',
+    place: (world, x, groundY, z, facing) => placeSurvivalCastle2(world, x, groundY, z, facing),
+  },
+  // A small walled village after the wbuilds.app guide 'Survival City' (smallVillage.ts): the south gate lies two blocks ahead of you, the village stretches away from you.
+  small_village: {
+    label: 'Small Village',
+    place: (world, x, groundY, z, facing) => placeSmallVillage(world, x, groundY, z, facing),
+  },
+  ancient_portal: {
+    label: 'Ancient Portal',
+    place: placeAncientPortal,
   },
   // A whole town round the three houses (paleTown.ts): it starts 60 blocks ahead of you, so stand at its south edge and look north across it.
   pale_town: {

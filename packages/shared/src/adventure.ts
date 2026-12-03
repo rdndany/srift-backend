@@ -1,17 +1,21 @@
-import { B, IS_LIQUID, IS_SOLID, LEAF_BLOCKS, LOG_BLOCKS, bedId, chestId, doorId, slabId, stairId, woolId } from './blocks';
-import { buildCastle } from './castle';
+import { B, IS_LIQUID, IS_SOLID, LEAF_BLOCKS, LOG_BLOCKS, chestId, stairId, woolId } from './blocks';
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT, blockIndex } from './chunk';
 import type { LootTableName } from './loot';
 import type { MobKind } from './mobs';
 import { hash2 } from './noise';
 import { NPCS, type DummyStation, type NpcStation } from './quests';
-import { Lot, type Put, auctionHouse, farm, house, lampPost, stall, stashHouse, styleFor, tower, waystone, well } from './villageBuilders';
-import { banner, bench, cart, crates, fencedRing, flowerGarden, fountain, hayBale, obelisk, shelter, tree } from './villageDecor';
-import { buildWall } from './villageWall';
+import { Lot, type Put, lampPost } from './villageBuilders';
+import { StampWorld } from './stamp';
+import { placeVaultGate } from './vaultGate';
+import { placeSurvivalCastle2 } from './survivalCastle2';
+import { SMALL_VILLAGE, placeSmallVillage } from './smallVillage';
+import { placeAncientPortal } from './ancientPortal';
+import { PALE_TOWN, placePaleTown } from './paleTown';
+import { CAVE_SITE, CAVE_SPAWNS } from './paleCave';
 import { I } from './items';
 import { DEEP_U, DEEP_V, DEEP_V0, buildHollowDeep, type DeepModel } from './hollowDeep';
 import { BeyondWorldGenerator } from './beyondWorld';
-import { ASHBROOK_GREEN, ASHBROOK_ROAD_TURN_X, CLEARING, GREYKEEP_SHIFT_Z, OUTPOSTS, UNDERCROFT_ORIGIN, VAULTS, VAULT_HALF, WORKSHOPS, WORKSHOP_BENCH, outpostById, type OutpostDef, type VaultDef, type WorkshopSpot } from './outposts';
+import { ASHBROOK_ROAD_TURN_X, CLEARING, OUTPOSTS, VAULTS, VAULT_HALF, WORKSHOPS, WORKSHOP_BENCH, outpostById, type VaultDef, type WorkshopSpot } from './outposts';
 import type { RealmMap, RealmSite } from './beyondRealms';
 import { type Column, type InstanceBoss, type InstanceGate, type InstanceMob, type InstanceRequirement, type ProtectedArea } from './worldgen';
 
@@ -36,68 +40,78 @@ import { type Column, type InstanceBoss, type InstanceGate, type InstanceMob, ty
 /** The seed of the Adventure world: a fixed one, so that everybody finds the same village and the same dungeon. */
 export const ADVENTURE_SEED = 2036;
 /**
- * Which version of the made places (the village, the Undercroft, the chapel) the generator makes. (Version 14 put the Undercroft and the first quests in Ashbrook, a small village of its own, and left Dawnwatch the big city. Version 13 moved the whole Adventure onto the World Beyond, with outposts, vaults and Greykeep out in it; version 12 took Greykeep away: it stands in the
+ * Which version of the made places (the town, the castles, the villages, the portal) the generator makes. (Version 16 gave the three vaults a gatehouse and a forecourt over their ramps, on a wider square. Version 15 replaced every old village, town and castle and the chapel with the new builds (Pale Town with its Undercroft, Survival Castle 2, the Small Village and the Ancient Portal): a saved world gets natural ground back where the old places stood. Version 14 put the Undercroft and the first quests in Ashbrook, a small village of its own, and left Dawnwatch the big city. Version 13 moved the whole Adventure onto the World Beyond, with outposts, vaults and Greykeep out in it; version 12 took Greykeep away: it stands in the
  * castle world now, see castleWorld.ts, and a saved world has its old ground put back, see `mendProtected`.) A saved world keeps the
  * chunks that were ever changed, as they were; a server that finds it saved an older version puts the protected places
  * back (see `WorldGenerator.mendProtected`). Raise it whenever those places are rebuilt.
  */
-export const ADVENTURE_LAYOUT = 14;
+export const ADVENTURE_LAYOUT = 16;
 /** How far the land is slid under the made places (found by a search for good ground; see the generator). */
 export const ADVENTURE_OFFSET_X = -20;
 export const ADVENTURE_OFFSET_Z = 236;
 
-/** Where Greykeep stood, with the flat ground and the skirt that eased it into the land (x and z, inclusive): see `mendProtected`. */
-const FORMER_CASTLE = { x0: -40, x1: 40, z0: -118, z1: -38 } as const;
+/**
+ * Where the old places stood (x and z, inclusive: the plot and the skirt that eased it into the land): the old village, towns and castles are gone, so in a
+ * world that was saved while they stood, that ground goes back to the land as it is now (see `mendProtected`). Nobody could change the places themselves, so
+ * only the plain round them can lose a build.
+ */
+const FORMER_PLACES: readonly { x0: number; x1: number; z0: number; z1: number }[] = [
+  { x0: -40, x1: 40, z0: -118, z1: -38 }, // Greykeep when it stood north of the village
+  { x0: -188, x1: -112, z0: 26, z1: 102 }, // the old Ashbrook
+  { x0: 154, x1: 214, z0: 19, z1: 79 }, // the old Reedhollow
+  { x0: -249, x1: -189, z0: 189, z1: 249 }, // the old Sandmere
+  { x0: 161, x1: 221, z0: -221, z1: -161 }, // the old Frostgate
+  { x0: -48, x1: 48, z0: 142, z1: 238 }, // the old Highmarket
+  { x0: 191, x1: 303, z0: 171, z1: 283 }, // the old Greykeep
+  { x0: -121, x1: -43, z0: 62, z1: 66 }, // the old road from Ashbrook, east
+  { x0: -46, x1: -42, z0: -2, z1: 66 }, // north
+  { x0: -46, x1: -38, z0: -2, z1: 2 }, // and east again to the old west gate
+];
 
 /** Dawnwatch is levelled over x and z from -HUB_HALF up to HUB_HALF - 1, with a skirt that eases it into the land. */
 export const HUB_HALF = 38;
-/** The training yard (in blocks, inclusive): a fenced sand floor in the north-east of the village, gate to the south, three dummies at the back. */
-export const YARD = { x0: 16, z0: -22, x1: 26, z1: -12 } as const;
+/** The training yard (in blocks, inclusive): a fenced sand floor east of the castle, gate to the south, three dummies at the back. */
+export const YARD = { x0: 24, z0: -2, x1: 34, z1: 8 } as const;
 export const DUMMY_SPOTS: readonly { x: number; z: number }[] = [
-  { x: 18.5, z: -19.5 },
-  { x: 21.5, z: -19.5 },
-  { x: 24.5, z: -19.5 },
+  { x: 26.5, z: 0.5 },
+  { x: 29.5, z: 0.5 },
+  { x: 32.5, z: 0.5 },
 ];
 const HUB_SKIRT = 10;
+/** How much air the levelling clears over a castle's ground (its tallest spire is 51 blocks high). */
+const CASTLE_AIR = 56;
+/** The castle's anchor (see placeSurvivalCastle2): turned to face south, its plan is 41 by 37 blocks round the middle of its plot with this anchor. */
+const CASTLE_ANCHOR = { x: 10, z: 8 } as const;
+/** The Small Village's anchor, which puts its plan 69 across and 52 deep from the middle of the plot to 17 blocks short of its north edge... */
+const VILLAGE_ANCHOR = { x: -1, z: 35 } as const;
+/** Pale Town is drawn around a point this far ahead (north) of its anchor (see placePaleTown). */
+const PALE_TOWN_AHEAD = 70;
+/** The Ancient Portal's anchor, so that its frame stands across the road on the middle of the plot. */
+const PORTAL_ANCHOR = { x: -5, z: 0 } as const;
 const VAULT_NAMES: Record<VaultDef['id'], string> = { reed_grotto: 'The Reed Grotto', sand_crypt: 'The Sand Crypt', frost_vault: 'The Frost Vault' };
 /** The Landing, where everybody arrives: a SPAWN_SIZE x SPAWN_SIZE square of paving, from (x0, z0). */
 export const SPAWN_SIZE = 12;
 export const SPAWN_X0 = -6;
-export const SPAWN_Z0 = 20;
-/** The dungeon's chapel stands here; the road from the village ends at its gate. */
+export const SPAWN_Z0 = 22;
+/** The dungeon's portal stands here; the road from the village ends in front of it. */
 export const DUNGEON_X = 92;
 export const DUNGEON_Z = 0;
 const RUIN_HALF = 6;
+/** How far east of its middle Pale Town (Ashbrook) ends: the road to Dawnwatch starts there, outside the wall of the town. */
+const ASHBROOK_GATE_X = PALE_TOWN.halfX;
 const RUIN_SKIRT = 6;
 /**
- * The Undercroft: a cave under Ashbrook, the small village where every new character wakes (the hunters found them half dead in the
- * forest and carried them down here). Its floor lies this far under the village's ground; a long stair climbs from its west end to a
- * stone house in the south-west of the village. The points below are drawn round `UNDERCROFT_ORIGIN`.
+ * The Undercroft: the cave under Ashbrook (Pale Town, see paleCave.ts) where every new character wakes (the hunters found them half dead in
+ * the forest and carried them down here). Its floor lies this far under the town's ground; a long stair climbs from its east end to the cellar
+ * house by the north lane.
  */
-const UX = UNDERCROFT_ORIGIN.x;
-const UZ = UNDERCROFT_ORIGIN.z;
-export const UNDERCROFT_DEPTH = 17;
+export const UNDERCROFT_DEPTH = -CAVE_SITE.floor;
 /** How many blocks under its ground a town (and an outpost, and the chapel) is protected: below that the rock and its caves are the land's. */
 export const PROTECTED_DEPTH = 5;
 /** The vaults have their chambers under them (down to 14 blocks): protected as deep as that. */
 const VAULT_PROTECTED_DEPTH = 16;
-/** The chambers of the cave: ellipses (middle and radii, in blocks), whose roofs arch from 3 up to 7 blocks above the floor. */
-const CAVE_BLOBS: readonly { x: number; z: number; rx: number; rz: number }[] = [
-  { x: UX - 4, z: UZ + 12, rx: 10, rz: 7 },
-  { x: UX + 2, z: UZ + 22, rx: 7, rz: 6 },
-  { x: UX + 10, z: UZ + 10, rx: 6, rz: 5 },
-];
-/** Where the stair meets the cave: a short hall, flat and 4 high. */
-const CAVE_HALL = { x0: UX - 16, x1: UX - 12, z0: UZ + 11, z1: UZ + 13 };
-/** The cave lies inside this box (x and z, inclusive). */
-const CAVE_BOX = { x0: UX - 17, x1: UX + 17, z0: UZ + 4, z1: UZ + 29 };
-/** The cellar house over the stair: its outer walls (inclusive). The stair runs east to west under it, three wide (z 11..13), one step down for every block. */
-export const CELLAR_HOUSE = { x0: UX - 35, x1: UX - 28, z0: UZ + 9, z1: UZ + 15 } as const;
-/** The block where the stair starts (x of its first step) and the z of its middle. */
-const STAIR_X0 = CELLAR_HOUSE.x0 + 2;
-const STAIR_Z = UZ + 12;
-/** Twelve places to wake up on, in front of the healer. */
-export const UNDERCROFT_SPAWNS: readonly { x: number; z: number }[] = [-6.5, -4.5, -2.5, -0.5].flatMap((x) => [10.5, 12.5, 14.5].map((z) => ({ x: UX + x, z: UZ + z })));
+/** Twelve places to wake up on, in front of the healer (in the world: the plan's spots measured from the middle of Ashbrook). */
+export const UNDERCROFT_SPAWNS: readonly { x: number; z: number }[] = CAVE_SPAWNS.map((s: { x: number; z: number }) => ({ x: s.x + (outpostById('ashbrook')?.x ?? 0), z: s.z + (outpostById('ashbrook')?.z ?? 0) }));
 /** The experience level the Hollow Cellar asks for. */
 export const DUNGEON_MIN_LEVEL = 5;
 
@@ -124,8 +138,8 @@ export function instanceFootprint(x: number, z: number): { x0: number; z0: numbe
 }
 /** The floor of the camp at the top of the dungeon (the caves go down from it). */
 export const INSTANCE_FLOOR = 150;
-/** The portal in the chapel stands here (its centre), facing along x. */
-const PORTAL_X = DUNGEON_X;
+/** The Ancient Portal stands here (the middle of its frame), across the road (along z); the way out of the dungeon puts you on this spot, in front of it. */
+const PORTAL_EXIT = { x: DUNGEON_X - 3.5, z: DUNGEON_Z + 1 } as const;
 
 /** Which way things face, as in `BED_DIRS`: 0 = +x, 1 = -x, 2 = +z, 3 = -z. */
 const DIRS: readonly [number, number][] = [
@@ -160,6 +174,7 @@ interface Op {
 }
 
 const key = (x: number, z: number): string => `${x},${z}`;
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 const chunkOf = (x: number, z: number): string => `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
@@ -189,6 +204,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
   private readonly outpostY = new Map<string, number>();
   private readonly vaultY = new Map<string, number>();
   private clearingY = 0;
+  /** The free blocks of Ashbrook's plaza where somebody who falls is put back on their feet (see `spawnFor`). */
+  private greens: { x: number; z: number }[] = [];
   private readonly outpostPlots = new Map<string, Plot>();
   private readonly vaultPlots: Plot[] = [];
   /** What each vault cage makes, by the cage block. */
@@ -230,8 +247,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     this.hubY = clamp(median(heights([-30, -15, 0, 15, 30], [-30, -15, 0, 15, 30])), SEA_LEVEL + 2, SEA_LEVEL + 22);
     this.ruinY = clamp(median(heights([DUNGEON_X - 4, DUNGEON_X, DUNGEON_X + 4], [DUNGEON_Z - 4, DUNGEON_Z, DUNGEON_Z + 4])), SEA_LEVEL + 2, SEA_LEVEL + 40);
     this.plots = [
-      { cx: 0, cz: 0, half: HUB_HALF, skirt: HUB_SKIRT, g: this.hubY },
-      { cx: DUNGEON_X, cz: DUNGEON_Z, half: RUIN_HALF + 3, skirt: RUIN_SKIRT, g: this.ruinY },
+      { cx: 0, cz: 0, half: HUB_HALF, skirt: HUB_SKIRT, g: this.hubY, air: CASTLE_AIR },
+      { cx: DUNGEON_X, cz: DUNGEON_Z, half: RUIN_HALF + 3, skirt: RUIN_SKIRT, g: this.ruinY, air: 14 },
     ];
     // The outposts, the vaults and the clearing: each is levelled at the median height of the land it covers.
     const spread = (cx: number, cz: number, half: number): number[] => [-0.6, -0.3, 0, 0.3, 0.6].map((t) => Math.round(t * half));
@@ -240,10 +257,9 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
       return clamp(median(heights(s.map((d) => cx + d), s.map((d) => cz + d))), lo, hi);
     };
     for (const o of OUTPOSTS) {
-      const grey = o.id === 'greykeep';
-      const pcz = grey ? o.z - 20 : o.z;
-      const g = groundOf(o.x, pcz, o.half, SEA_LEVEL + 2, SEA_LEVEL + 30);
-      const plot: Plot = { cx: o.x, cz: pcz, half: o.half, skirt: 8, g, ...(grey ? { air: 46 } : {}) };
+      const g = groundOf(o.x, o.z, o.half, SEA_LEVEL + 2, SEA_LEVEL + 30);
+      const air = o.id === 'greykeep' ? CASTLE_AIR : o.id === 'ashbrook' ? PALE_TOWN.height + 6 : SMALL_VILLAGE.height + 6;
+      const plot: Plot = { cx: o.x, cz: o.z, half: o.half, skirt: 8, g, air };
       this.outpostY.set(o.id, g);
       this.outpostPlots.set(o.id, plot);
       this.plots.push(plot);
@@ -260,12 +276,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     this.clearingY = groundOf(CLEARING.x, CLEARING.z, CLEARING.r, SEA_LEVEL + 2, SEA_LEVEL + 40);
     this.plots.push({ cx: CLEARING.x, cz: CLEARING.z, half: CLEARING.r, skirt: 6, g: this.clearingY });
 
-    this.buildVillage();
-    this.buildCellarHouse();
-    this.buildUndercroft();
-    this.scatterGreens();
-    this.buildRuin();
-    this.buildOutposts();
+    this.buildPlaces();
     // The dungeon: a cave system, built once and copied into every instance's chunks.
     this.deep = buildHollowDeep(seed, INSTANCE_FLOOR);
     for (const c of this.deep.chests) this.chests.set(`${INSTANCE_X0 + c.u},${c.y},${this.roomZ + c.v}`, c.table);
@@ -291,7 +302,6 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     if (this.instanceAt(ox, oz) >= 0) return this.instanceChunk(this.instanceAt(ox, oz), ox, oz);
     const blocks = super.generateChunk(cx, cz);
     for (const plot of this.plots) this.level(blocks, plot, ox, oz);
-    this.carveUndercroft(blocks, ox, oz);
     const vox = this.voxels.get(`${cx},${cz}`);
     if (vox) {
       for (let i = 0; i < vox.length; i += 4) {
@@ -310,15 +320,17 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
   }
 
   /**
-   * Whoever comes back to life (and anybody who arrives without a story: a creative character) is put on the green of Ashbrook, each on a
-   * different block: the slot is the n-th arrival, and the steps of 37 visit all 144 blocks (37 and 144 share no factor) before any is used twice.
+   * Whoever comes back to life (and anybody who arrives without a story: a creative character) is put on the plaza of Ashbrook, each on a
+   * different free block: the slot is the n-th arrival, and the steps visit every block before any is used twice.
    * (Dawnwatch has a Landing of its own, a paved square that nobody is born on: see `landingFor`.)
    */
   override spawnFor(slot: number): { x: number; y: number; z: number } {
-    const o = outpostById('ashbrook')!;
-    const n = ASHBROOK_GREEN.size;
-    const cell = ((Math.floor(slot) % (n * n)) * 37 + 5) % (n * n);
-    return { x: o.x + ASHBROOK_GREEN.x0 + (cell % n) + 0.5, y: this.startY + 1, z: o.z + ASHBROOK_GREEN.z0 + Math.floor(cell / n) + 0.5 };
+    const n = this.greens.length;
+    // A step that shares no factor with the number of spots visits every one before any is used twice.
+    let step = 37;
+    while (gcd(step, n) !== 1) step++;
+    const cell = this.greens[((Math.floor(slot) % n) * step + 5) % n];
+    return { x: cell.x + 0.5, y: this.startY + 1, z: cell.z + 0.5 };
   }
 
   /** The n-th spot on the Landing, the paved square at the south gate of Dawnwatch where the road from the south comes in (see `SPAWN_X0`). */
@@ -364,9 +376,13 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     const bz = Math.floor(z);
     if (this.instanceAt(bx, bz) >= 0) return 'hollow_cellar';
     const inVillage = bx >= -HUB_HALF && bx < HUB_HALF && bz >= -HUB_HALF && bz < HUB_HALF;
-    // Ashbrook: below its ground (the cave and the stair down to it; the first step on the stair is already in the village) is the Undercroft.
+    // Ashbrook: below its ground inside the Undercroft's box (the cave and the stair down to it; the first step on the stair is already in the town) is the Undercroft.
     const ash = this.outpostPlots.get('ashbrook');
-    if (ash && this.inPlot(ash, bx, bz, 4)) return y < ash.g + 0.75 ? 'undercroft' : 'ashbrook';
+    if (ash && this.inPlot(ash, bx, bz, 4)) {
+      const c = CAVE_SITE;
+      const inCave = bx >= ash.cx + c.box.x0 && bx <= ash.cx + c.box.x1 && bz >= ash.cz + c.box.z0 && bz <= ash.cz + c.box.z1;
+      return inCave && y < ash.g + 0.75 ? 'undercroft' : 'ashbrook';
+    }
     if (bx >= YARD.x0 && bx <= YARD.x1 && bz >= YARD.z0 && bz <= YARD.z1) return 'training_yard';
     if (inVillage) return 'dawnwatch';
     for (const v of VAULTS) if (this.inVault(v, bx, y, bz)) return v.id;
@@ -421,9 +437,9 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     return { x: INSTANCE_X0 + e.u + 0.5, y: e.y, z: this.roomZ + slot * INSTANCE_STRIDE + e.v + 0.5, yaw: e.yaw };
   }
 
-  /** Just outside the chapel's portal, facing back down the road (-x). */
+  /** Just outside the Ancient Portal, facing back down the road (-x). */
   override instanceExit(): { x: number; y: number; z: number; yaw: number } {
-    return { x: PORTAL_X - 3.5, y: this.ruinY + 1, z: DUNGEON_Z + 0.5, yaw: Math.PI / 2 };
+    return { x: PORTAL_EXIT.x, y: this.ruinY + 1, z: PORTAL_EXIT.z, yaw: Math.PI / 2 };
   }
 
   /** The Hollow King waits in the Molten Heart, the lowest cavern, in front of his obsidian throne, facing the way in (+x). */
@@ -534,8 +550,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
   }
 
   /**
-   * Besides the protected places: the ground Greykeep stood on (the castle and the flat land and skirt round it) goes back to the land as
-   * it is now, in a world that was saved while the castle was there. Nobody could change the castle, so only the plain round it can lose a build.
+   * Besides the protected places: the ground the old places stood on (see `FORMER_PLACES`) goes back to the land as it is now.
    */
   override mendProtected(cx: number, cz: number, data: Uint16Array): boolean {
     let mended = super.mendProtected(cx, cz, data);
@@ -544,7 +559,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
         const x = cx * CHUNK_SIZE + lx;
         const z = cz * CHUNK_SIZE + lz;
-        if (x < FORMER_CASTLE.x0 || x > FORMER_CASTLE.x1 || z < FORMER_CASTLE.z0 || z > FORMER_CASTLE.z1) continue;
+        if (!FORMER_PLACES.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)) continue;
         fresh ??= this.generateChunk(cx, cz);
         for (let y = 0; y < WORLD_HEIGHT; y++) {
           const i = blockIndex(lx, y, lz);
@@ -598,14 +613,14 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     this.strip(blocks, ox, oz, HUB_HALF, DUNGEON_X - RUIN_HALF - 1, DUNGEON_Z - 1, DUNGEON_Z + 1);
   }
 
-  /** The gravel road from Ashbrook to the west gate of Dawnwatch: east along the village's road, north, and east again (three wide, over whatever the land is). */
+  /** The gravel road from Ashbrook to Dawnwatch: east from the town's east gate, north, and east again to the castle (three wide, over whatever the land is). */
   private ashbrookRoad(blocks: Uint16Array, ox: number, oz: number): void {
     const o = outpostById('ashbrook')!;
-    const east = o.x + o.half;
+    const gate = o.x + ASHBROOK_GATE_X;
     const tx = ASHBROOK_ROAD_TURN_X;
-    this.strip(blocks, ox, oz, east - 1, tx + 1, o.z - 1, o.z + 1);
+    this.strip(blocks, ox, oz, gate, tx + 1, o.z - 1, o.z + 1);
     this.strip(blocks, ox, oz, tx - 1, tx + 1, 0 - 1, o.z + 1);
-    this.strip(blocks, ox, oz, tx - 1, -HUB_HALF, -1, 1);
+    this.strip(blocks, ox, oz, tx - 1, -20, -1, 1);
   }
 
   /** A strip of gravel over the rectangle [x0..x1] x [z0..z1]: whatever the land is there, with the trees cleared. */
@@ -695,76 +710,6 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     }
   }
 
-  /** Dawnwatch: a waystone in a plaza, two roads, a hall, a forge, a lodge, a guard tower, an inn, a cottage, a farm and market stalls. */
-  private buildVillage(): void {
-    const put = this.vox(this.hubY);
-    let n = 0;
-    const road = (): number => (hash2(this.seed + 40, n++, 7) < 0.12 ? B.COBBLE : B.GRAVEL);
-
-    // The roads: north to the hall, south to the Landing, and east and west through the plaza.
-    this.pave(-1, -11, 1, 19, road);
-    this.pave(-HUB_HALF + 1, -1, HUB_HALF - 1, 1, road);
-    // The plaza, in rings of stone brick and cobblestone, with the waystone in the middle.
-    for (let r = 0; r <= 4; r++) {
-      for (let z = -r; z <= r; z++) {
-        for (let x = -r; x <= r; x++) if (Math.max(Math.abs(x), Math.abs(z)) === r) this.paint.set(key(x, z), r === 4 ? B.STONE_BRICKS : B.COBBLE);
-      }
-    }
-    waystone(put);
-    // The Landing: stone brick with a border of cobblestone.
-    for (let z = SPAWN_Z0; z < SPAWN_Z0 + SPAWN_SIZE; z++) {
-      for (let x = SPAWN_X0; x < SPAWN_X0 + SPAWN_SIZE; x++) {
-        const edge = x === SPAWN_X0 || x === SPAWN_X0 + SPAWN_SIZE - 1 || z === SPAWN_Z0 || z === SPAWN_Z0 + SPAWN_SIZE - 1;
-        this.paint.set(key(x, z), edge ? B.COBBLE : (x + z) % 2 === 0 ? B.STONE_BRICKS : B.STONE);
-      }
-    }
-    for (const [x, z] of [[SPAWN_X0 - 1, SPAWN_Z0 - 1], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 - 1], [SPAWN_X0 - 1, SPAWN_Z0 + SPAWN_SIZE], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 + SPAWN_SIZE]]) lampPost(put, x, z);
-
-    const rand = (salt: number): (() => number) => {
-      let i = 0;
-      return () => hash2(this.seed + salt, i++, salt);
-    };
-    // North side of the east-west road: the doors face south (+z), and a path runs from each down to the road.
-    const northPath = (xa: number, xb: number, zFront: number): void => this.pave(xa + ((xb - xa) >> 1), zFront + 1, xa + ((xb - xa) >> 1), -2, B.GRAVEL);
-    northPath(8, 14, -6);
-    northPath(-13, -9, -5);
-    northPath(24, 28, -4);
-    northPath(-27, -19, -7);
-    house(this.lot(-3, -17, 3, -12, 2, put), 'large', styleFor('oak', rand(1)), rand(2));
-    house(this.lot(8, -10, 14, -6, 2, put), 'smithy', styleFor('oak', rand(3)), rand(4));
-    house(this.lot(-13, -9, -9, -5, 2, put), 'small', styleFor('oak', rand(5)), rand(6));
-    tower(this.lot(24, -8, 28, -4, 2, put));
-    farm(this.lot(-27, -13, -19, -7, 2, put), rand(11));
-    // South side: the doors face north (-z).
-    const southPath = (xa: number, xb: number, zFront: number): void => this.pave(xa + ((xb - xa) >> 1), 2, xa + ((xb - xa) >> 1), zFront - 1, B.GRAVEL);
-    southPath(8, 14, 4);
-    southPath(-13, -9, 4);
-    house(this.lot(8, 4, 14, 9, 3, put), 'large', styleFor('oak', rand(7)), rand(8));
-    house(this.lot(-13, 4, -9, 8, 3, put), 'small', styleFor('oak', rand(9)), rand(10));
-    stall(this.lot(17, 4, 21, 6, 3, put), rand(12));
-    stall(this.lot(-21, 4, -17, 6, 3, put), rand(13));
-    // More stalls for the other merchants: weapons on the north side of the road, bows and wands on the south.
-    stall(this.lot(24, 4, 28, 6, 3, put), rand(14));
-    stall(this.lot(-28, 4, -24, 6, 3, put), rand(15));
-    stall(this.lot(15, -8, 19, -6, 2, put), rand(16));
-
-    this.buildYard(put);
-
-    // Lamp posts along the roads.
-    for (const z of [-6, 9, 14]) {
-      lampPost(put, -2, z);
-      lampPost(put, 2, z);
-    }
-    for (const x of [-30, -22, -16, 6, 16, 22, 32]) {
-      lampPost(put, x, -2);
-      lampPost(put, x, 2);
-    }
-
-    this.buildDistricts(put, rand, road);
-    buildWall(put, (x, z) => hash2(this.seed + 95, x, z));
-    this.workshop(WORKSHOPS.dawnwatch, put, (x0, z0, x1, z1, b) => this.pave(x0, z0, x1, z1, b));
-  }
-
   /**
    * A workshop: eight benches in a row (crafting tables and furnaces, see `WORKSHOP_BENCH`) under a plank roof on four posts, on a cobblestone pad
    * with a gravel path to the road. Every village and town has one, so the quests never ask anybody to make a table or a furnace of their own.
@@ -776,8 +721,18 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     const zlo = Math.min(zb, zf);
     const zhi = Math.max(zb, zf);
     pv(x0 - 1, zlo, x0 + 8, zhi, B.COBBLE);
-    const toRoad = dir > 0 ? -2 : 2;
-    pv(x0 + 3, Math.min(zf + dir, toRoad), x0 + 3, Math.max(zf + dir, toRoad), B.GRAVEL);
+    const toRoad = w.road ?? (dir > 0 ? -2 : 2);
+    const pathZ0 = Math.min(zf + dir, toRoad);
+    const pathZ1 = Math.max(zf + dir, toRoad);
+    pv(x0 + 3, pathZ0, x0 + 3, pathZ1, B.GRAVEL);
+    // The ground of a made place is laid by the place itself, which comes first: the pad and the path go over it, and what grew on the pad goes.
+    for (let z = zlo; z <= zhi; z++) {
+      for (let x = x0 - 1; x <= x0 + 8; x++) {
+        put(x, 0, z, B.COBBLE);
+        for (let dy = 1; dy <= 5; dy++) put(x, dy, z, B.AIR);
+      }
+    }
+    for (let z = pathZ0; z <= pathZ1; z++) put(x0 + 3, 0, z, B.GRAVEL);
     WORKSHOP_BENCH.forEach((kind, i) => put(x0 + i, 1, zb, kind === 'table' ? B.CRAFTING_TABLE : B.FURNACE));
     for (const x of [x0, x0 + 7]) {
       for (let dy = 2; dy <= 3; dy++) put(x, dy, zb, B.FENCE);
@@ -785,208 +740,6 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     }
     for (let z = zlo; z <= zhi; z++) for (let x = x0 - 1; x <= x0 + 8; x++) put(x, 4, z, B.PLANKS);
     for (const x of [x0 - 1, x0 + 8]) for (const z of [zlo, zhi]) put(x, 5, z, B.TORCH);
-  }
-
-  /**
-   * What fills the ground between the first buildings, in the way of an MMO's starting town: the Elder's garden behind the
-   * hall (fountain, flower beds, benches) up to the sealed north gate; an orchard in the north-west; a lane of houses and the
-   * Watch road in the north-east; a market square with a well in the south-east, a paddock and a field below it; and a pond
-   * with flower beds in the south-west. The ground that is left over is dressed by `scatterGreens`.
-   */
-  private buildDistricts(put: (x: number, dy: number, z: number, id: number) => void, rand: (salt: number) => () => number, road: () => number): void {
-    let n = 0;
-    const mix = (): number => (hash2(this.seed + 96, n++, 3) < 0.45 ? B.COBBLE : B.STONE_BRICKS);
-    const wood = (salt: number): (() => number) => rand(salt);
-
-    // ---- the Elder's garden: from the hall's back to the north gate -----------------------------------
-    this.pave(-1, -35, 1, -18, mix);
-    this.pave(-4, -32, 4, -24, mix);
-    fountain(put, 0, -28);
-    // Four flower beds in hedges, benches facing the fountain, birches, lamps and braziers.
-    flowerGarden(put, -9, -34, -5, -30, 'E', wood(21));
-    flowerGarden(put, 5, -34, 9, -30, 'W', wood(22));
-    flowerGarden(put, -9, -26, -5, -22, 'E', wood(23));
-    flowerGarden(put, 5, -26, 9, -22, 'W', wood(24));
-    for (const z of [-31, -26]) {
-      bench(put, -4, z, 1, false);
-      bench(put, 4, z, 0, false);
-    }
-    for (const [x, z] of [[-12, -33], [12, -33], [-12, -22], [12, -22]]) tree(put, x, z, 'birch', 5);
-    for (const [x, z] of [[-3, -34], [3, -34], [-3, -22], [3, -22]]) lampPost(put, x, z);
-    obelisk(put, -4, -36);
-    obelisk(put, 4, -36);
-    // ---- the orchard (north-west), fenced, with a path through it --------------------------------------
-    const O = { x0: -33, z0: -33, x1: -14, z1: -16 };
-    fencedRing(put, O.x0, O.z0, O.x1, O.z1, [{ x: O.x1, z: -28 }]);
-    this.pave(-24, -32, -24, -17, B.GRAVEL);
-    this.pave(O.x0 + 1, -28, -5, -28, B.GRAVEL);
-    let t = 0;
-    for (const z of [-31, -23, -19]) {
-      for (const x of [-30, -27, -21, -18]) {
-        const h = hash2(this.seed + 97, x, z);
-        tree(put, x + (z === -23 ? 1 : 0), z, h < 0.8 ? 'oak' : 'birch', 4 + (t++ % 2));
-      }
-    }
-    bench(put, -23, -30, 2, true);
-    bench(put, -29, -25, 3, true);
-
-    // ---- the lane and the Watch road (north-east) ---------------------------------------------------------
-    this.pave(4, -27, 34, -25, road);
-    this.pave(29, -24, 31, -2, road);
-    house(this.lot(13, -34, 19, -29, 2, put), 'large', styleFor('spruce', rand(31)), rand(32));
-    house(this.lot(21, -33, 25, -29, 2, put), 'small', styleFor('oak', rand(33)), rand(34));
-    house(this.lot(27, -33, 31, -29, 2, put), 'small', styleFor('spruce', rand(35)), rand(36));
-    for (const x of [16, 23, 29]) this.pave(x, -28, x, -28, B.GRAVEL);
-    for (const x of [8, 17, 26]) lampPost(put, x, -24);
-    for (const z of [-8, -16, -22]) lampPost(put, 32, z);
-    for (const z of [-14, -20]) lampPost(put, 28, z);
-    hayBale(put, 12, -23, 2);
-    hayBale(put, 13, -23);
-    crates(put, 32, -23, 2);
-    crates(put, 33, -23, 1);
-
-    // ---- the market square (south-east) --------------------------------------------------------------------
-    this.pave(2, 15, 9, 17, road);
-    for (let z = 11; z <= 19; z++) {
-      for (let x = 10; x <= 31; x++) {
-        const edge = x === 10 || x === 31 || z === 11 || z === 19;
-        this.paint.set(key(x, z), edge ? B.STONE_BRICKS : (x + z) % 3 === 0 ? B.COBBLE : road());
-      }
-    }
-    well(this.lot(19, 14, 21, 16, 2, put));
-    stall(this.lot(11, 11, 15, 13, 2, put), rand(41));
-    stall(this.lot(26, 11, 30, 13, 2, put), rand(42));
-    stall(this.lot(11, 17, 15, 19, 3, put), rand(43));
-    // The Auction House: the south-east stall, wider than the others (its Auctioneer is in NPCS).
-    auctionHouse(this.lot(24, 17, 30, 19, 3, put), rand(44));
-    // The Stash: the stall in the middle of the north side (its Stashkeeper is in NPCS).
-    stashHouse(this.lot(17, 11, 21, 13, 2, put), rand(45));
-    cart(put, 23, 15, true);
-    crates(put, 17, 17, 2);
-    crates(put, 16, 17, 1);
-    banner(put, 10, 15, 14);
-    banner(put, 31, 15, 11);
-    for (const [x, z] of [[17, 14], [23, 18], [17, 18]]) lampPost(put, x, z);
-
-    // ---- the paddock and the field (south) -----------------------------------------------------------------
-    this.pave(17, 20, 17, 22, B.GRAVEL);
-    fencedRing(put, 12, 23, 22, 33, [{ x: 17, z: 23 }]);
-    shelter(put, 13, 28, 18, 32);
-    hayBale(put, 20, 31, 2);
-    hayBale(put, 21, 31);
-    hayBale(put, 20, 25);
-    this.pave(29, 20, 29, 23, B.GRAVEL);
-    farm(this.lot(25, 24, 33, 32, 3, put), rand(51));
-    lampPost(put, 16, 22);
-    lampPost(put, 18, 22);
-    lampPost(put, 28, 22);
-    lampPost(put, 30, 22);
-
-    // ---- the pond and its beds (south-west) ------------------------------------------------------------------
-    const PX = -25;
-    const PZ = 28;
-    for (let z = PZ - 7; z <= PZ + 7; z++) {
-      for (let x = PX - 10; x <= PX + 10; x++) {
-        const d = Math.hypot((x + 0.5 - PX) / 6.5, (z + 0.5 - PZ) / 4.5);
-        if (d < 1) {
-          this.paint.set(key(x, z), B.SAND);
-          put(x, 0, z, B.WATER);
-          put(x, -1, z, B.WATER);
-          put(x, -2, z, B.SAND);
-        } else if (d < 1.35 && hash2(this.seed + 98, x, z) < 0.85) this.paint.set(key(x, z), B.SAND);
-      }
-    }
-    this.pave(-16, 25, -7, 26, road);
-    flowerGarden(put, -26, 11, -22, 15, 'S', wood(61));
-    flowerGarden(put, -19, 11, -15, 15, 'S', wood(62));
-    bench(put, -18, 27, 0, false);
-    bench(put, -32, 27, 1, false);
-    bench(put, -25, 21, 3, true);
-    tree(put, -33, 22, 'oak', 5);
-    tree(put, -31, 34, 'oak', 5);
-    tree(put, -16, 33, 'birch', 5);
-    tree(put, -17, 21, 'oak', 4);
-    lampPost(put, -17, 24);
-    lampPost(put, -17, 27);
-
-    // ---- the gates: a paved way through each, and an apron inside ------------------------------------------
-    this.pave(-1, SPAWN_Z0 + SPAWN_SIZE, 1, HUB_HALF - 1, road);
-    this.pave(-3, HUB_HALF - 4, 3, HUB_HALF - 1, mix);
-    this.pave(HUB_HALF - 7, -2, HUB_HALF - 1, 2, mix);
-    this.pave(-HUB_HALF, -2, -HUB_HALF + 6, 2, mix);
-    this.pave(-1, -HUB_HALF, 1, -HUB_HALF + 2, mix);
-  }
-
-  /**
-   * The ground nobody built on: bare patches and worn edges along the paths, flowers, tall grass, shrubs, rocks and a few
-   * trees, scattered by a hash. It keeps clear of everything made (so doors, NPCs, the Landing and the dummies stay as they
-   * were) and is why the village's grass is no longer one flat green.
-   */
-  private scatterGreens(): void {
-    const put = this.vox(this.hubY);
-    const taken = new Set<string>();
-    for (const list of this.voxels.values()) {
-      for (let i = 0; i < list.length; i += 4) if (list[i + 1] >= this.hubY) taken.add(key(list[i], list[i + 2]));
-    }
-    for (const k of this.paint.keys()) taken.add(k);
-    const reserve = (x: number, z: number, r: number): void => {
-      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) taken.add(key(Math.round(x) + dx, Math.round(z) + dz));
-    };
-    for (const npc of NPCS) if (!npc.cellar && !npc.place && !npc.dungeon && !npc.isle) reserve(Math.floor(npc.x), Math.floor(npc.z), 2);
-    for (const d of DUMMY_SPOTS) reserve(Math.floor(d.x), Math.floor(d.z), 2);
-    // The Landing is the spawn: keep its surroundings plain.
-    for (let z = SPAWN_Z0 - 2; z < SPAWN_Z0 + SPAWN_SIZE + 2; z++) for (let x = SPAWN_X0 - 2; x < SPAWN_X0 + SPAWN_SIZE + 2; x++) taken.add(key(x, z));
-
-    const smooth = (t: number): number => t * t * (3 - 2 * t);
-    const noise = (x: number, z: number, scale: number, salt: number): number => {
-      const fx = x / scale;
-      const fz = z / scale;
-      const ix = Math.floor(fx);
-      const iz = Math.floor(fz);
-      const tx = smooth(fx - ix);
-      const tz = smooth(fz - iz);
-      const a = hash2(this.seed + salt, ix, iz);
-      const b = hash2(this.seed + salt, ix + 1, iz);
-      const c = hash2(this.seed + salt, ix, iz + 1);
-      const d = hash2(this.seed + salt, ix + 1, iz + 1);
-      return a + (b - a) * tx + (c - a + (a - b - c + d) * tx) * tz;
-    };
-    const paved = new Set(this.paint.keys());
-    const free = (x: number, z: number): boolean => !taken.has(key(x, z));
-
-    const lim = HUB_HALF - 4;
-    for (let z = -lim; z <= lim; z++) {
-      for (let x = -lim; x <= lim; x++) {
-        if (!free(x, z)) continue;
-        const r = hash2(this.seed + 90, x, z);
-        const nearPath = paved.has(key(x + 1, z)) || paved.has(key(x - 1, z)) || paved.has(key(x, z + 1)) || paved.has(key(x, z - 1));
-        // Bare earth: wide soft patches, and a worn edge to the paths.
-        if (noise(x, z, 7, 91) > 0.7 || (nearPath && r < 0.3)) {
-          this.paint.set(key(x, z), noise(x, z, 3, 92) > 0.6 ? B.GRAVEL : B.DIRT);
-          if (r > 0.9) put(x, 1, z, B.COBBLE);
-          continue;
-        }
-        // Meadows of flowers, where a second noise is high.
-        const meadow = noise(x, z, 9, 93);
-        if (r < 0.04 + (meadow > 0.62 ? 0.22 : 0)) put(x, 1, z, hash2(this.seed + 94, x, z) < 0.5 ? B.ROSE : B.DANDELION);
-        else if (r < 0.2 + (meadow < 0.35 ? 0.1 : 0)) put(x, 1, z, B.TALL_GRASS);
-        else if (r < 0.215) {
-          put(x, 1, z, B.LEAVES);
-          if (hash2(this.seed + 99, x, z) < 0.35) put(x, 2, z, B.LEAVES);
-        } else if (r < 0.225) put(x, 1, z, hash2(this.seed + 99, z, x) < 0.4 ? B.MOSSY_COBBLE : B.COBBLE);
-      }
-    }
-    // A few trees on the open ground, away from everything.
-    for (let z = -lim; z <= lim; z++) {
-      for (let x = -lim; x <= lim; x++) {
-        if (hash2(this.seed + 100, x, z) > 0.0045) continue;
-        let clear = true;
-        for (let dz = -3; dz <= 3 && clear; dz++) for (let dx = -3; dx <= 3; dx++) if (!free(x + dx, z + dz) || this.paint.has(key(x + dx, z + dz))) { clear = false; break; }
-        if (!clear) continue;
-        tree(put, x, z, hash2(this.seed + 101, x, z) < 0.7 ? 'oak' : 'birch', 4 + (hash2(this.seed + 102, x, z) < 0.5 ? 1 : 0));
-        reserve(x, z, 4);
-      }
-    }
   }
 
   /**
@@ -1034,174 +787,6 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
 
   // ---- the Undercroft ---------------------------------------------------------------------------
 
-  /** The cellar house, a small stone house in the south-west of Ashbrook: its door faces the road, and a stair goes down through its floor. */
-  private buildCellarHouse(): void {
-    const put = this.vox(this.startY);
-    const { x0, x1, z0, z1 } = CELLAR_HOUSE;
-    const doorX = x0 + 1;
-    this.pave(doorX, UZ + 2, doorX, z0 - 1, B.GRAVEL);
-    for (let z = z0; z <= z1; z++) {
-      for (let x = x0; x <= x1; x++) {
-        const edge = x === x0 || x === x1 || z === z0 || z === z1;
-        const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
-        put(x, 0, z, B.STONE_BRICKS);
-        if (edge) for (let dy = 1; dy <= 3; dy++) put(x, dy, z, corner ? B.LOG : dy === 1 ? B.STONE_BRICKS : B.COBBLE);
-        put(x, 4, z, B.STONE_BRICKS);
-        if (edge) put(x, 5, z, slabId(1, false));
-      }
-    }
-    put(doorX, 1, z0, doorId(false, false, 3));
-    put(doorX, 2, z0, doorId(true, false, 3));
-    // Torches on the long walls, inside, and a lamp post on each side of the door.
-    for (const x of [x0 + 3, x0 + 6]) {
-      put(x, 2, z0 + 1, B.TORCH_NZ);
-      put(x, 2, z1 - 1, B.TORCH_PZ);
-    }
-    lampPost(put, doorX - 1, z0 - 1);
-    lampPost(put, doorX + 1, z0 - 1);
-  }
-
-  /**
-   * The stair from the cellar house down to the Undercroft, cut in the rock: three wide, a stone-brick step for every block
-   * it goes west to east, four blocks of headroom, and a torch on a post every fourth step. (The cave itself is carved by
-   * `carveUndercroft`, chunk by chunk; what stands in it is planned here.)
-   */
-  private buildUndercroft(): void {
-    const hy = this.startY;
-    const fy = this.undercroftY;
-    const step = stairId(4, false, 1);
-    for (let k = 0; k < UNDERCROFT_DEPTH; k++) {
-      const x = STAIR_X0 + k;
-      const y = hy - k;
-      // Rock round the cut (only where there is none), the air in it, and the step: the first five lie under the house, whose floor is open there.
-      this.box(x, y - 1, STAIR_Z - 2, x, Math.min(y + 5, hy - 1), STAIR_Z + 2, B.STONE, 'fill');
-      const top = k < 5 ? hy : y + 4;
-      if (y + 1 <= top) this.box(x, y + 1, STAIR_Z - 1, x, top, STAIR_Z + 1, B.AIR);
-      this.box(x, y, STAIR_Z - 1, x, y, STAIR_Z + 1, step);
-      if (k >= 6 && k % 4 === 3) {
-        const z = STAIR_Z + (k % 8 === 3 ? -1 : 1);
-        this.box(x, y + 1, z, x, y + 1, z, B.COBBLE);
-        this.box(x, y + 2, z, x, y + 2, z, B.TORCH);
-      }
-    }
-
-    // What stands in the cave (always inside it: see `caveTop`). Its places are written from the middle of the Undercroft's own frame (UX, UZ).
-    const base = this.vox(fy);
-    const put = (x: number, dy: number, z: number, id: number): void => base(UX + x, dy, UZ + z, id);
-    const inside = (x: number, z: number, height = 3): boolean => this.caveTop(UX + x, UZ + z) >= height;
-    // Three cots along the north wall, their heads to it.
-    for (const x of [-8, -5, -2]) {
-      if (inside(x, 7) && inside(x, 8)) {
-        put(x, 1, 8, bedId(false, 3));
-        put(x, 1, 7, bedId(true, 3));
-      }
-    }
-    // The healer's shelves and workbench against the south side.
-    for (const x of [-8, -7, -6, -5]) {
-      for (const dy of [1, 2]) if (inside(x, 17)) put(x, dy, 17, B.BOOKSHELF);
-    }
-    put(-4, 1, 17, B.CRAFTING_TABLE);
-    put(-3, 1, 17, B.FURNACE);
-    // Lamps: a cobblestone post with a torch on it.
-    for (const [x, z] of [[-12, 8], [-12, 16], [0, 7], [1, 16], [2, 22], [-3, 24], [8, 12], [12, 13], [5, 20]]) {
-      if (inside(x, z)) {
-        put(x, 1, z, B.COBBLE);
-        put(x, 2, z, B.TORCH);
-      }
-    }
-    // A few stalagmites in the far chambers (the near one stays clear, where people wake up).
-    for (let z = CAVE_BOX.z0 - UZ; z <= CAVE_BOX.z1 - UZ; z++) {
-      for (let x = CAVE_BOX.x0 - UX; x <= CAVE_BOX.x1 - UX; x++) {
-        if (x <= 2 && z >= 6 && z <= 19) continue;
-        const h = hash2(this.seed + 81, UX + x, UZ + z);
-        if (h < 0.03 && inside(x, z, 4)) for (let dy = 1; dy <= 1 + Math.floor(h * 100) % 2; dy++) put(x, dy, z, B.MOSSY_COBBLE);
-      }
-    }
-  }
-
-  /** How many blocks of air there are over the floor of the cave in this column (0: solid rock). */
-  private caveTop(x: number, z: number): number {
-    let top = 0;
-    for (const b of CAVE_BLOBS) {
-      const dx = (x + 0.5 - b.x) / b.rx;
-      const dz = (z + 0.5 - b.z) / b.rz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < 1) top = Math.max(top, 3 + Math.floor(3.5 * (1 - d2) + hash2(this.seed + 80, x, z) * 0.9));
-    }
-    if (x >= CAVE_HALL.x0 && x <= CAVE_HALL.x1 && z >= CAVE_HALL.z0 && z <= CAVE_HALL.z1) top = Math.max(top, 4);
-    return top;
-  }
-
-  /** Cut the cave into the rock of a chunk: air over a floor of mossy stone, rock all round it, and now and then a glowing stone in the roof. */
-  private carveUndercroft(blocks: Uint16Array, ox: number, oz: number): void {
-    if (ox + CHUNK_SIZE <= CAVE_BOX.x0 || ox > CAVE_BOX.x1 || oz + CHUNK_SIZE <= CAVE_BOX.z0 || oz > CAVE_BOX.z1) return;
-    const fy = this.undercroftY;
-    const rock = (lx: number, y: number, lz: number): void => {
-      const i = blockIndex(lx, y, lz);
-      if (!IS_SOLID[blocks[i]]) blocks[i] = B.STONE;
-    };
-    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-        const wx = ox + lx;
-        const wz = oz + lz;
-        if (wx < CAVE_BOX.x0 || wx > CAVE_BOX.x1 || wz < CAVE_BOX.z0 || wz > CAVE_BOX.z1) continue;
-        const top = this.caveTop(wx, wz);
-        // The tallest roof of the columns round this one (and its own): the rock must close every air block of theirs.
-        let near = top;
-        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) near = Math.max(near, this.caveTop(wx + dx, wz + dz));
-        if (top > 0) {
-          rock(lx, fy - 1, lz);
-          const roll = hash2(this.seed + 82, wx, wz);
-          blocks[blockIndex(lx, fy, lz)] = roll < 0.3 ? B.COBBLE : roll < 0.55 ? B.MOSSY_COBBLE : roll < 0.7 ? B.GRAVEL : B.STONE;
-          for (let y = fy + 1; y <= fy + top; y++) blocks[blockIndex(lx, y, lz)] = B.AIR;
-          if (hash2(this.seed + 83, wx, wz) < 0.015) blocks[blockIndex(lx, fy + top + 1, lz)] = B.GLOWSTONE;
-          for (let y = fy + top + 1; y <= fy + near + 1; y++) rock(lx, y, lz);
-          continue;
-        }
-        for (let y = fy; near > 0 && y <= fy + near + 1; y++) rock(lx, y, lz);
-      }
-    }
-  }
-
-  /** The chapel on the surface: a broken ring of stone brick round a portal to the dungeon. */
-  private buildRuin(): void {
-    const g = this.ruinY;
-    const put = this.vox(g);
-    const cx = DUNGEON_X;
-    const cz = DUNGEON_Z;
-    const h = RUIN_HALF;
-    for (let dz = -h; dz <= h; dz++) {
-      for (let dx = -h; dx <= h; dx++) {
-        const x = cx + dx;
-        const z = cz + dz;
-        const r = Math.max(Math.abs(dx), Math.abs(dz));
-        const roll = hash2(this.seed + 50, x, z);
-        put(x, 0, z, r === h ? B.STONE_BRICKS : roll < 0.45 ? B.MOSSY_COBBLE : roll < 0.8 ? B.COBBLE : B.STONE_BRICKS);
-        if (r === h) {
-          const gate = dx === -h && Math.abs(dz) <= 1;
-          const corner = Math.abs(dx) === h && Math.abs(dz) === h;
-          const tall = corner ? 5 : Math.abs(dx) === h && Math.abs(dz) === 2 ? 4 : 1 + Math.floor(hash2(this.seed + 51, x, z) * 3);
-          if (!gate) for (let y = 1; y <= tall; y++) put(x, y, z, y > 1 && hash2(this.seed + 52, x + y, z) < 0.25 ? B.MOSSY_COBBLE : B.STONE_BRICKS);
-          if (corner) put(x, 6, z, B.TORCH);
-        } else if (roll > 0.93 && !(dx < 0 && Math.abs(dz) <= 1)) {
-          put(x, 1, z, B.COBBLE);
-        }
-      }
-    }
-    // The gate: a lintel over the way in, with a torch on each post.
-    for (const dz of [-2, 2]) put(cx - h, 5, cz + dz, B.TORCH);
-    for (let dz = -2; dz <= 2; dz++) put(cx - h, 4, cz + dz, B.STONE_BRICKS);
-    // The portal in the middle: a frame of obsidian, 3 wide and 3 high inside, across the way in (the gate is west).
-    for (const dz of [-3, 3]) put(cx, 0, cz + dz, B.STONE_BRICKS);
-    for (let dz = -2; dz <= 2; dz++) {
-      const post = Math.abs(dz) === 2;
-      put(cx, 0, cz + dz, B.OBSIDIAN);
-      for (let y = 1; y <= 3; y++) put(cx, y, cz + dz, post ? B.OBSIDIAN : B.PORTAL);
-      put(cx, 4, cz + dz, B.OBSIDIAN);
-    }
-    for (const dz of [-3, 3]) put(cx - 1, 1, cz + dz, B.TORCH);
-  }
-
   // ---- the outposts, the vaults and the clearing -------------------------------------------------
 
   /** Is the block inside this plot's square, widened by `margin`? */
@@ -1223,203 +808,81 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     return id === 'clearing' ? this.clearingY : (this.outpostY.get(id) ?? this.vaultY.get(id) ?? null);
   }
 
-  private buildOutposts(): void {
-    for (const o of OUTPOSTS) this.buildOutpost(o);
+  /** Sets a made place down: `draw` writes its blocks into a scratch world that stands on `ground`, and the generator lays them over the chunks it makes. */
+  private stamp(ground: number, draw: (w: StampWorld) => void): StampWorld {
+    const w = new StampWorld(ground);
+    draw(w);
+    w.each((x, y, z, id) => {
+      if (y < 1 || y >= WORLD_HEIGHT) return;
+      const k = chunkOf(x, z);
+      let list = this.voxels.get(k);
+      if (!list) this.voxels.set(k, (list = []));
+      list.push(x, y, z, id);
+    });
+    return w;
+  }
+
+  /**
+   * Every made place of the land is one of the builds of the game: Dawnwatch and Greykeep are the Survival Castle 2 (one in the middle of
+   * the world, with the Landing and the training yard beside it, one at the south-east corner), Ashbrook is Pale Town with its Undercroft, the
+   * four other outposts are the Small Village and the dungeon's way in is the Ancient Portal. Each is drawn so that the middle of its plan is
+   * the middle of its plot. The vaults and the clearing stay as they were.
+   */
+  private buildPlaces(): void {
+    const hub = this.hubY;
+    // The castle: its front (the porch and the path) faces south, where the Landing is.
+    this.stamp(hub, (w) => placeSurvivalCastle2(w, CASTLE_ANCHOR.x, hub, CASTLE_ANCHOR.z, 3));
+    const hubPut = this.vox(hub);
+    // The Landing: stone brick with a border of cobblestone.
+    for (let z = SPAWN_Z0; z < SPAWN_Z0 + SPAWN_SIZE; z++) {
+      for (let x = SPAWN_X0; x < SPAWN_X0 + SPAWN_SIZE; x++) {
+        const edge = x === SPAWN_X0 || x === SPAWN_X0 + SPAWN_SIZE - 1 || z === SPAWN_Z0 || z === SPAWN_Z0 + SPAWN_SIZE - 1;
+        this.paint.set(key(x, z), edge ? B.COBBLE : (x + z) % 2 === 0 ? B.STONE_BRICKS : B.STONE);
+      }
+    }
+    for (const [x, z] of [[SPAWN_X0 - 1, SPAWN_Z0 - 1], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 - 1], [SPAWN_X0 - 1, SPAWN_Z0 + SPAWN_SIZE], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 + SPAWN_SIZE]]) lampPost(hubPut, x, z);
+    this.buildYard(hubPut);
+    this.workshop(WORKSHOPS.dawnwatch, hubPut, (x0, z0, x1, z1, b) => this.pave(x0, z0, x1, z1, b));
+
+    for (const o of OUTPOSTS) {
+      const g = this.outpostY.get(o.id) ?? hub;
+      const base = this.vox(g);
+      const put: Put = (x, dy, z, id) => base(o.x + x, dy, o.z + z, id);
+      const pv = (x0: number, z0: number, x1: number, z1: number, b: number | (() => number)): void => this.pave(o.x + x0, o.z + z0, o.x + x1, o.z + z1, b);
+      if (o.id === 'ashbrook') {
+        // Pale Town: the plaza (the middle of the plan) is the middle of the plot, and the Undercroft lies under its north-west.
+        const w = this.stamp(g, (sw) => placePaleTown(sw, o.x, g, o.z + PALE_TOWN_AHEAD, 3));
+        this.greens = this.plazaCells(w, g, o.x, o.z);
+      } else if (o.id === 'greykeep') {
+        this.stamp(g, (w) => placeSurvivalCastle2(w, o.x + CASTLE_ANCHOR.x, g, o.z + CASTLE_ANCHOR.z, 3));
+      } else {
+        this.stamp(g, (w) => placeSmallVillage(w, o.x + VILLAGE_ANCHOR.x, g, o.z + VILLAGE_ANCHOR.z, 3));
+      }
+      this.workshop(WORKSHOPS[o.id], put, pv);
+    }
+
+    // The Ancient Portal across the end of the road: its frame stands on x = DUNGEON_X.
+    this.stamp(this.ruinY, (w) => placeAncientPortal(w, DUNGEON_X + PORTAL_ANCHOR.x, this.ruinY, DUNGEON_Z + PORTAL_ANCHOR.z, 0));
+
     for (const v of VAULTS) this.buildVault(v);
     this.buildClearing();
   }
 
-  /**
-   * An outpost: a plaza with a waystone, two roads through it and what its people need. Reedhollow has ponds and reeds, Sandmere a well and
-   * cacti on sand, Frostgate a palisade and a tower in the snow, Highmarket a palisade wall with gates and a lane of houses, and Greykeep the
-   * castle behind its bridge. (Their people stand in `NPCS`, measured from the middle of the plaza.)
-   */
-  private buildOutpost(o: OutpostDef): void {
-    const g = this.outpostY.get(o.id) ?? this.hubY;
-    const base = this.vox(g);
-    const { x: cx, z: cz } = o;
-    const put: Put = (x, dy, z, id) => base(cx + x, dy, cz + z, id);
-    const pv = (x0: number, z0: number, x1: number, z1: number, b: number | (() => number)): void => this.pave(cx + x0, cz + z0, cx + x1, cz + z1, b);
-    const lot = (x0: number, z0: number, x1: number, z1: number, front: number): Lot => this.lot(cx + x0, cz + z0, cx + x1, cz + z1, front, base);
-    let salt = 0;
-    const rand = (): (() => number) => {
-      const s = ++salt * 31 + cx;
-      let i = 0;
-      return () => hash2(this.seed + s, i++, cz + s);
-    };
-    const grey = o.id === 'greykeep';
-
-    // The ground: every kind of country has its own earth.
-    if (!grey) {
-      for (let z = -o.half; z < o.half; z++) {
-        for (let x = -o.half; x < o.half; x++) {
-          const r = hash2(this.seed + 120, cx + x, cz + z);
-          const b = o.ground === 'peat' ? (r < 0.2 ? B.PODZOL : r < 0.3 ? B.COARSE_DIRT : 0) : o.ground === 'sand' ? (r < 0.12 ? B.SANDSTONE : B.SAND) : o.ground === 'snow' ? (r < 0.12 ? B.SNOW_BLOCK : B.SNOW) : 0;
-          if (b) this.paint.set(key(cx + x, cz + z), b);
-        }
+  /** The free, open blocks of the plaza (and the streets round it) of Pale Town, nearest the middle first: where somebody who falls, or arrives without a story, is put back on their feet. */
+  private plazaCells(w: StampWorld, g: number, cx: number, cz: number): { x: number; z: number }[] {
+    const out: { x: number; z: number; d: number }[] = [];
+    for (let dz = -20; dz <= 20; dz++) {
+      for (let dx = -26; dx <= 26; dx++) {
+        const x = cx + dx;
+        const z = cz + dz;
+        let open = true;
+        for (let nz = -1; nz <= 1 && open; nz++) for (let nx = -1; nx <= 1 && open; nx++) for (let y = g + 1; y <= g + 2 && open; y++) if (w.getBlock(x + nx, y, z + nz) !== B.AIR) open = false;
+        const ground = w.getBlock(x, g, z);
+        if (open && ground !== B.GRASS && IS_SOLID[ground] === 1) out.push({ x, z, d: Math.hypot(dx, dz) });
       }
     }
-    // The roads.
-    let n = 0;
-    const road = (): number => (hash2(this.seed + 121, n++, cx) < 0.12 ? B.COBBLE : B.GRAVEL);
-    if (grey) {
-      pv(-16, -1, 16, 1, road);
-      pv(-1, -6, 1, 16, road);
-    } else {
-      const reach = o.id === 'highmarket' ? 37 : o.half - 1;
-      pv(-reach, -1, reach, 1, road);
-      pv(-1, -reach, 1, reach, road);
-    }
-    // The plaza, in rings of stone brick and cobblestone, with the waystone in the middle.
-    for (let r = 0; r <= 4; r++) {
-      for (let z = -r; z <= r; z++) {
-        for (let x = -r; x <= r; x++) if (Math.max(Math.abs(x), Math.abs(z)) === r) this.paint.set(key(cx + x, cz + z), r === 4 ? B.STONE_BRICKS : B.COBBLE);
-      }
-    }
-    waystone(put);
-    for (const [x, z] of [[-7, -2], [7, -2], [-7, 2], [7, 2]]) lampPost(put, x, z);
-
-    const north = (x0: number, z0: number, x1: number, z1: number, kind: 'large' | 'small' | 'smithy'): void => {
-      const mid = x0 + ((x1 - x0) >> 1);
-      pv(mid, z1 + 1, mid, -2, B.GRAVEL);
-      house(lot(x0, z0, x1, z1, 2), kind, styleFor(o.style, rand()), rand());
-    };
-    const south = (x0: number, z0: number, x1: number, z1: number, kind: 'large' | 'small' | 'smithy'): void => {
-      const mid = x0 + ((x1 - x0) >> 1);
-      pv(mid, 2, mid, z0 - 1, B.GRAVEL);
-      house(lot(x0, z0, x1, z1, 3), kind, styleFor(o.style, rand()), rand());
-    };
-    const pond = (px: number, pz: number, rx: number, rz: number, bed: number, rim: number): void => {
-      for (let z = Math.floor(pz - rz - 3); z <= pz + rz + 3; z++) {
-        for (let x = Math.floor(px - rx - 3); x <= px + rx + 3; x++) {
-          const d = Math.hypot((x + 0.5 - px) / rx, (z + 0.5 - pz) / rz);
-          const r = hash2(this.seed + 122, cx + x, cz + z);
-          if (d < 1) {
-            this.paint.set(key(cx + x, cz + z), bed);
-            put(x, 0, z, B.WATER);
-            put(x, -1, z, B.WATER);
-            put(x, -2, z, B.CLAY);
-            if (d < 0.8 && r < 0.12) put(x, 1, z, B.LILY_PAD);
-          } else if (d < 1.3 && r < 0.85) {
-            this.paint.set(key(cx + x, cz + z), rim);
-            if (d < 1.15 && r < 0.3 && o.id === 'reedhollow') for (let dy = 1; dy <= 2 + (r < 0.1 ? 1 : 0); dy++) put(x, dy, z, B.SUGAR_CANE);
-          }
-        }
-      }
-    };
-
-    if (grey) {
-      // The castle: drawn where it was designed, shifted so that its bridge ends at the plaza.
-      const dz = cz + GREYKEEP_SHIFT_Z;
-      buildCastle(
-        g,
-        (x0, y0, z0, x1, y1, z1, id) => this.box(x0 + cx, y0, z0 + dz, x1 + cx, y1, z1 + dz, id),
-        (x, y, z, id, table) => {
-          this.box(x + cx, y, z + dz, x + cx, y, z + dz, id);
-          this.chests.set(`${x + cx},${y},${z + dz}`, table);
-        },
-      );
-      this.workshop(WORKSHOPS.greykeep, put, pv);
-      return;
-    }
-
-    if (o.id === 'ashbrook') {
-      // The reeve's hall and the smithy north of the road, the inn and a cottage south of it, a farm, and the green. (The cellar house is built apart: see buildCellarHouse.)
-      north(-14, -12, -8, -7, 'large');
-      north(6, -11, 12, -7, 'smithy');
-      south(8, 5, 14, 10, 'large');
-      south(-13, 5, -9, 9, 'small');
-      farm(lot(-27, -13, -19, -7, 2), rand());
-      pv(-23, -6, -23, -2, B.GRAVEL);
-      hayBale(put, 17, -6, 2);
-      crates(put, 17, 4, 2);
-      cart(put, 22, -9, false);
-      for (const [x, z] of [[-27, 21], [25, -14], [26, 18], [-27, -20], [14, 22]]) tree(put, x, z, 'oak', 4 + (Math.abs(x + z) % 2));
-      for (const x of [-28, 22, 16, -16]) {
-        lampPost(put, x, -2);
-        lampPost(put, x, 2);
-      }
-      // The green: a border of cobblestone round the grass where somebody who falls is put back on their feet.
-      const { x0, z0, size } = ASHBROOK_GREEN;
-      for (let i = 0; i < size; i++) {
-        for (const [x, z] of [[x0 + i, z0], [x0 + i, z0 + size - 1], [x0, z0 + i], [x0 + size - 1, z0 + i]]) {
-          if (!this.paint.has(key(cx + x, cz + z))) this.paint.set(key(cx + x, cz + z), B.COBBLE);
-        }
-      }
-      this.workshop(WORKSHOPS.ashbrook, put, pv);
-      return;
-    }
-
-    // Four houses round the plaza and two stalls, as in every village.
-    north(-14, -12, -8, -7, 'large');
-    north(7, -11, 11, -7, 'small');
-    south(8, 5, 14, 10, 'large');
-    south(-13, 5, -9, 9, 'small');
-    stall(lot(-20, 5, -16, 7, 3), rand());
-    stall(lot(14, -8, 18, -6, 2), rand());
-    for (const x of [-30, -22, -16, 16, 22, 30]) {
-      if (Math.abs(x) >= o.half - 1) continue;
-      lampPost(put, x, -2);
-      lampPost(put, x, 2);
-    }
-
-    if (o.id === 'reedhollow') {
-      // Reeds and two ponds, the water that gives the village its name.
-      pond(-14, 16, 6.5, 4.5, B.COARSE_DIRT, B.PODZOL);
-      pond(15, -17, 5.5, 3.5, B.COARSE_DIRT, B.PODZOL);
-      for (const [x, z] of [[-20, -12], [20, 12], [-19, -19], [19, 19]]) tree(put, x, z, 'oak', 5);
-      hayBale(put, 18, 4, 2);
-      crates(put, -6, 8, 1);
-    } else if (o.id === 'sandmere') {
-      // A well at the edge of the plaza, a caravan and cacti on the sand.
-      well(lot(-19, -12, -17, -10, 2));
-      cart(put, 19, -12, true);
-      crates(put, 20, 6, 2);
-      crates(put, 21, 6, 1);
-      hayBale(put, -6, 9, 2);
-      for (const [x, z] of [[-20, -16], [20, 14], [-21, 12], [14, 19], [19, -20]]) {
-        for (let dy = 1; dy <= 2 + (Math.abs(x + z) % 2); dy++) put(x, dy, z, B.CACTUS);
-      }
-      for (const [x, z] of [[-18, 16], [-4, 18], [6, -16], [18, 16]]) put(x, 1, z, B.DEAD_BUSH);
-    } else if (o.id === 'frostgate') {
-      // A palisade of spruce logs with a gate on each side, and a watch tower inside it.
-      tower(lot(-18, -18, -14, -14, 2));
-      pv(-16, -13, -16, -2, B.GRAVEL);
-      const H = 20;
-      for (let u = -H; u <= H; u++) {
-        for (const [x, z] of [[u, -H], [u, H], [-H, u], [H, u]]) {
-          if (Math.abs(u) <= 1) continue;
-          const corner = Math.abs(x) === H && Math.abs(z) === H;
-          put(x, 0, z, B.COBBLE);
-          for (let y = 1; y <= 3; y++) put(x, y, z, B.SPRUCE_LOG);
-          put(x, 4, z, B.FENCE);
-          if (corner) put(x, 5, z, B.TORCH);
-        }
-      }
-      for (const [x, z] of [[-2, -H], [2, -H], [-2, H], [2, H], [-H, -2], [-H, 2], [H, -2], [H, 2]]) lampPost(put, x, z);
-      pond(-12, 14, 5, 3.5, B.PACKED_ICE, B.SNOW_BLOCK);
-      crates(put, -6, 8, 2);
-    } else if (o.id === 'highmarket') {
-      // The town: a wall with gates, a lane of houses on each side and a market of stalls.
-      buildWall(put, (x, z) => hash2(this.seed + 95, x, z));
-      north(-32, -14, -26, -9, 'large');
-      north(15, -12, 21, -7, 'large');
-      north(24, -11, 28, -7, 'small');
-      south(-32, 5, -26, 10, 'large');
-      south(18, 5, 22, 9, 'small');
-      south(26, 5, 30, 9, 'small');
-      stall(lot(-26, -8, -22, -6, 2), rand());
-      stall(lot(-26, 5, -22, 7, 3), rand());
-      stall(lot(-6, -8, -2, -6, 2), rand());
-      stall(lot(2, 12, 6, 14, 3), rand());
-      stall(lot(-6, 12, -2, 14, 3), rand());
-      fountain(put, 0, -14);
-      pv(-5, -17, 5, -11, B.STONE_BRICKS);
-      for (const [x, z] of [[-4, -12], [4, -12], [-4, -16], [4, -16]]) lampPost(put, x, z);
-      banner(put, -33, -3, 14);
-      banner(put, 33, -3, 14);
-    }
-    this.workshop(WORKSHOPS[o.id], put, pv);
+    out.sort((a, b) => a.d - b.d || a.z - b.z || a.x - b.x);
+    return out.slice(0, 144).map(({ x, z }) => ({ x, z }));
   }
 
   /**
@@ -1452,13 +915,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
       this.box(vx - 1, y + 1, z, vx + 1, y + 4, z, B.AIR);
       this.box(vx - 1, y, z, vx + 1, y, z, stairId(4, false, 3));
     }
-    // A gate of stone brick over the top of the ramp, with a torch on each post.
-    for (const dx of [-2, 2]) {
-      this.box(vx + dx, g + 1, vz - 11, vx + dx, g + 4, vz - 11, B.STONE_BRICKS);
-      this.box(vx + dx, g + 6, vz - 11, vx + dx, g + 6, vz - 11, B.TORCH);
-    }
-    this.box(vx - 2, g + 5, vz - 11, vx + 2, g + 5, vz - 11, B.STONE_BRICKS);
-    this.pave(vx - 3, vz - 12, vx + 3, vz - 9, B.COBBLE);
+    // The gatehouse over the top of the ramp, with its forecourt (see `placeVaultGate`): the generator lays it under the ops, which cut the ramp's air through it.
+    this.stamp(g, (w) => placeVaultGate(w, vx, g, vz - 11, v.theme === 'crypt' ? 'crypt' : v.theme === 'frozen' ? 'frozen' : 'flooded'));
 
     // Pillars with a torch on each, and what the place is: a black pool with a causeway, a row of tombs, or ice.
     for (const px of [vx - 7, vx + 7]) {

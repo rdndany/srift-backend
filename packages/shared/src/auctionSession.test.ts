@@ -50,13 +50,13 @@ const toasts = (events: SessionEvent[]): string[] => events.flatMap((e) => (e.t 
 const search = (over: Partial<Extract<Command, { a: 'search' }>> = {}): Command => ({ t: 'auction', a: 'search', q: '', cat: 'all', sort: 'ending', desc: false, page: 0, ...over });
 
 describe('the Auctioneer of Dawnwatch', () => {
-  it('stands in the market square, behind the counter of his house, on open ground', () => {
+  it('stands on the path to the castle gate, in the market of Dawnwatch, on open ground', () => {
     const n = NPCS.find((x) => x.id === AUCTIONEER)!;
     expect(n).toBeDefined();
-    expect(n.x).toBeGreaterThan(10);
-    expect(n.x).toBeLessThan(31);
-    expect(n.z).toBeGreaterThan(11);
-    expect(n.z).toBeLessThan(19);
+    expect(n.x).toBeGreaterThan(-4);
+    expect(n.x).toBeLessThan(2);
+    expect(n.z).toBeGreaterThan(0);
+    expect(n.z).toBeLessThan(15);
     const st = generator.npcStations().find((x) => x.npc.id === AUCTIONEER)!;
     const world = new HeadlessWorld(generator);
     expect(world.getBlock(Math.floor(st.x), st.y - 1, Math.floor(st.z))).not.toBe(B.AIR);
@@ -212,7 +212,7 @@ describe('the Auctioneer of Dawnwatch', () => {
     const s = make();
     run(s, 1.5);
     talkTo(s, AUCTIONEER);
-    s.teleport(0, generator.hubY + 1, 0, 0, 0);
+    s.teleport(0.5, generator.hubY + 1, 34.5, 0, 0);
     run(s, 0.5);
     expect(s.screen).toBe('none');
     s.drainEvents();

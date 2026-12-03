@@ -98,6 +98,7 @@ export * from './simplePaleHouse';
 export * from './paleOakStarterHouse';
 export * from './oakHaven';
 export * from './paleTown';
+export { CAVE_SITE, CAVE_SPAWNS } from './paleCave';
 export * from './blueprint';
 export * from './blueprints';
 export * from './rift';

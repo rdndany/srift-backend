@@ -7,8 +7,6 @@ import {
   CLEARING,
   DUNGEON_X,
   DUNGEON_Z,
-  GREYKEEP,
-  GREYKEEP_SHIFT_Z,
   IS_SOLID,
   NPCS,
   OUTPOSTS,
@@ -19,6 +17,7 @@ import {
   ZONES,
   blockIndex,
   chestId,
+  lanternId,
   makeGenerator,
 } from './index';
 
@@ -40,8 +39,8 @@ describe('the outposts', () => {
       const g = gen.groundAt(o.id);
       expect(g, o.id).not.toBeNull();
       expect(g!, `${o.id} is above the sea`).toBeGreaterThanOrEqual(SEA_LEVEL + 2);
-      expect(solid(o.x, g!, o.z), `${o.id} ground`).toBe(true);
-      expect(solid(o.x + 6, g!, o.z + 6), `${o.id} ground beside`).toBe(true);
+      expect(solid(o.x + 8, g!, o.z), `${o.id} ground`).toBe(true);
+      expect(solid(o.x - 8, g!, o.z), `${o.id} ground beside`).toBe(true);
       expect(gen.zoneAt(o.x + 0.5, g! + 1, o.z + 0.5), o.id).toBe(o.id);
       expect(gen.safeFromMonsters(o.x, o.z), `${o.id} is safe`).toBe(true);
       expect(gen.isProtected(o.x, g! + 1, o.z), `${o.id} is protected`).toBe(true);
@@ -61,15 +60,19 @@ describe('the outposts', () => {
     expect(NPCS.filter((n) => n.place).length).toBeGreaterThanOrEqual(10);
   });
 
-  it('give Greykeep a gate that can be walked through', () => {
+  it('give Greykeep, like Dawnwatch, a castle with a path to its gate that can be walked', () => {
     const o = OUTPOSTS.find((p) => p.id === 'greykeep')!;
     const g = gen.groundAt('greykeep')!;
-    const gx = o.x + GREYKEEP.gate.x;
-    const gz = o.z + GREYKEEP_SHIFT_Z + GREYKEEP.gate.z;
-    for (let dy = 1; dy <= 4; dy++) expect(blockAt(gx, g + dy, gz), `gate at height ${dy}`).toBe(B.AIR);
-    expect(solid(gx, g, gz)).toBe(true);
-    // The bridge ends at the plaza.
-    expect(solid(o.x, g, o.z - 4)).toBe(true);
+    // The castle faces south: its path runs from the gate (z 15) up to the porch (z -4), four wide, over the middle of the plot.
+    for (const [cx, cz, y] of [[o.x, o.z, g], [0, 0, gen.hubY]] as const) {
+      for (let dz = -3; dz <= 14; dz++) {
+        for (const dx of [-3, -2, -1, 0]) {
+          expect(solid(cx + dx, y, cz + dz), `path ground ${dx},${dz}`).toBe(true);
+          expect(solid(cx + dx, y + 1, cz + dz), `path room ${dx},${dz}`).toBe(false);
+          expect(solid(cx + dx, y + 2, cz + dz), `path head room ${dx},${dz}`).toBe(false);
+        }
+      }
+    }
   });
 
   it('are far enough from each other, and from the village and the chapel', () => {
@@ -113,6 +116,31 @@ describe('the vaults', () => {
       expect(gen.zoneAt(v.x + 0.5, g + 1, v.z + 5.5)).not.toBe(v.id);
       // Nobody digs the cages out.
       expect(gen.isProtected(v.x - 5, g - 11, v.z + 5)).toBe(true);
+    });
+  }
+
+  for (const v of VAULTS) {
+    it(`${v.id}: a gatehouse with two towers stands over the ramp, and the way in from the forecourt is open`, () => {
+      const g = gen.groundAt(v.id)!;
+      const ez = v.z - 11;
+      // The forecourt is paved and level, and the way in (down the middle) is clear of the front lamp posts to the top of the ramp.
+      for (let w = -7; w <= 0; w++) {
+        expect(solid(v.x, g, ez + w), `forecourt ${w}`).toBe(true);
+        for (let n = 1; n <= 3; n++) expect(solid(v.x, g + n, ez + w), `way in ${w}/${n}`).toBe(false);
+      }
+      // The arch is five wide and three high, and then the tunnel is three wide over the ramp, under a roof.
+      for (let w = -3; w <= -1; w++) for (let u = -2; u <= 2; u++) for (let n = 1; n <= 3; n++) expect(solid(v.x + u, g + n, ez + w), `arch ${u},${n},${w}`).toBe(false);
+      for (let w = 1; w <= 4; w++) {
+        expect(solid(v.x, g + 5, ez + w), `roof ${w}`).toBe(true);
+        expect(solid(v.x - 3, g + 3, ez + w), `west wall ${w}`).toBe(true);
+        expect(solid(v.x + 3, g + 3, ez + w), `east wall ${w}`).toBe(true);
+      }
+      // Two towers, as high as the crenels.
+      for (const u of [-5, 5]) for (let n = 1; n <= 8; n++) expect(solid(v.x + u, g + n, ez - 1), `tower ${u},${n}`).toBe(true);
+      // The way is lit: a lantern hangs in the tunnel.
+      expect([lanternId(false, true), lanternId(true, true)]).toContain(blockAt(v.x, g + 4, ez + 1));
+      // And the square is the vault's own: nobody builds on the forecourt either.
+      expect(gen.isProtected(v.x, g + 1, ez - 5)).toBe(true);
     });
   }
 });

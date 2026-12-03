@@ -56,7 +56,7 @@ describe('the Stash on a server', () => {
   it('has a Stashkeeper in the village, standing on open ground', () => {
     const n = NPCS.find((x) => x.id === STASHKEEPER)!;
     expect(n).toBeTruthy();
-    expect(Math.abs(n.x - 19.5) + Math.abs(n.z - 12.5)).toBeLessThan(0.01);
+    expect(Math.abs(n.x - -2.5) + Math.abs(n.z - 1.5)).toBeLessThan(0.01);
   });
 
   it('keeps what one character puts in for the other characters of the wallet, and writes it down at once', () => {

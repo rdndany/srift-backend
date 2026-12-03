@@ -164,8 +164,8 @@ q('ms00', {
   from: 'mirel',
   to: 'edda',
   offer:
-    'Easy now, do not try to stand too fast. Do you know where you are? No? Then listen.\n\nThe hunters of Ashbrook found you at dusk at the edge of the Whisperwood, face down in the leaves and nearly dead: frost in your hair, the Rift\'s mark on your arm, and nothing on you but a stone that glows when I touch it. They carried you down here, into the Undercroft, the old storm cellars under the village. You have lain on that cot three nights.\n\nThere is nothing more I can do for you down here. The stair at the west end of the cave climbs into the village. Go up into the light, and ask for Reeve Edda.',
-  prog: 'The stair at the west end of the cave climbs up into a stone house in Ashbrook. Go up and out into the village, then find Reeve Edda by the waystone in the middle of it.',
+    'Easy now, do not try to stand too fast. Do you know where you are? No? Then listen.\n\nThe hunters of Ashbrook found you at dusk at the edge of the Whisperwood, face down in the leaves and nearly dead: frost in your hair, the Rift\'s mark on your arm, and nothing on you but a stone that glows when I touch it. They carried you down here, into the Undercroft, the old storm cellars under the village. You have lain on that cot three nights.\n\nThere is nothing more I can do for you down here. The stair at the east end of the cave climbs into the town. Go up into the light, and ask for Reeve Edda.',
+  prog: 'The stair at the east end of the cave climbs up into a small house in Ashbrook. Go up and out into the town, then find Reeve Edda by the well in the middle of it.',
   done: 'So you are the one the hunters carried in. Mirel sent word that you were on your feet, but I wanted to see it for myself. Few come back from the Whisperwood, and fewer still with the Rift\'s mark on them.\n\nYou have nothing, so we begin with what we have. Eat. Then we will find work for those hands.',
   obj: [enter('ashbrook', 'Climb out into Ashbrook')],
   items: [it(I.BREAD, 2), it(B.TORCH, 4), it(I.EMBERSTONE), it(I.MAP)],
@@ -286,7 +286,7 @@ q('ms08', {
   req: ['ms02'],
   offer: 'Stone is for beginners. The Rift\'s dead wear iron. So will you. Dig it, smelt it, and make yourself a pick of it.\n\nThen take the gravel road east, out of the village, to Dawnwatch: the big walled city at the edge of the Rift. Elder Maren sits there, and she has been asking after whoever the hunters carried out of the Whisperwood. Show her the pick. Tell her Brannoc sent you.',
   prog: 'Mine and smelt the iron and craft the pick, then walk the gravel road east out of Ashbrook to Dawnwatch, and find Elder Maren in the north of the city.',
-  done: 'So you are the one they carried in. Brannoc sent word ahead, and Edda before him, but I wanted to see for myself. Few come back from the Whisperwood, and fewer with the Rift\'s mark on them.\n\nWelcome to Dawnwatch. Take this bag: you will need to carry more than you think. And speak to Captain Varro: the Watch has questions for you, and a door below the old chapel that wants a key.',
+  done: 'So you are the one they carried in. Brannoc sent word ahead, and Edda before him, but I wanted to see for myself. Few come back from the Whisperwood, and fewer with the Rift\'s mark on them.\n\nWelcome to Dawnwatch. Take this bag: you will need to carry more than you think. And speak to Captain Varro: the Watch has questions for you, and a way down beyond the old portal that wants a key.',
   obj: [mine([B.IRON_ORE], 8, 'Mine iron ore'), smelt([I.IRON_INGOT], 8, 'Smelt iron ingots'), craft([toolId('pickaxe', 'iron')], 1, 'Craft an iron pickaxe'), enter('dawnwatch', 'Reach Dawnwatch')],
   items: [it(bagId(0))],
 });
@@ -314,7 +314,7 @@ q('ms10', {
   from: 'varro',
   to: 'hale',
   req: ['ms07', 'ms09'],
-  offer: 'East down the gravel road there is a ruined chapel, and in it a portal of black stone. Hale is inside. Do not go further than Hale until you are told. The Cellar wants a Hollow Sigil, and a level of five or more.',
+  offer: 'East down the gravel road stands the Ancient Portal, a gate of black stone under a roof of leaves. Hale is inside. Do not go further than Hale until you are told. The Cellar wants a Hollow Sigil, and a level of five or more.',
   done: 'You hear it? That is not the wind. That is a voice, and it said one word: "Ember". It said it to you.',
   obj: [enter('hollow_cellar', 'Enter the Hollow Cellar'), kill(['moss_lurker'], 4, 'Kill moss lurkers')],
   items: [it(I.JEWEL_DAWN), it(I.BREAD, 4)],
@@ -751,7 +751,7 @@ q('dw_lysa_2', { n: 'Glow of the Deep', ch: DW, lv: 7, t: 'S', from: 'lysa', req
 
 // Smith Brannoc
 q('dw_brannoc_1', { n: 'Cobble to Brick', ch: AB, lv: 3, t: 'S', from: 'brannoc', req: ['ms02'], offer: 'Rough stone for beginners, bricks for builders.', obj: [smelt([B.STONE], 8, 'Smelt cobblestone'), craft([B.STONE_BRICKS], 8, 'Craft stone bricks')], items: [it(B.TORCH, 16)] });
-q('dw_brannoc_2', { n: 'Glass for the Chapel', ch: AB, lv: 5, t: 'S', from: 'brannoc', req: ['dw_brannoc_1'], offer: 'The chapel has no windows. Sand and a fire.', obj: [smelt([B.GLASS], 12, 'Smelt sand into glass'), collect([B.GLASS], 12, 'Glass')], items: [it(B.LANTERN)] });
+q('dw_brannoc_2', { n: 'Glass for the Portal Hall', ch: AB, lv: 5, t: 'S', from: 'brannoc', req: ['dw_brannoc_1'], offer: 'The old hall by the portal has no windows. Sand and a fire.', obj: [smelt([B.GLASS], 12, 'Smelt sand into glass'), collect([B.GLASS], 12, 'Glass')], items: [it(B.LANTERN)] });
 q('dw_brannoc_3', { n: 'A Shield for the Watch', ch: AB, lv: 6, t: 'S', from: 'brannoc', to: 'varro', req: ['ms08'], offer: 'Varro\'s watch is running short of shields. Make two and take them to him.', obj: [craft([I.SHIELD], 2, 'Craft shields')], plus: 30 });
 q('dw_brannoc_4', { n: 'The Rail Line', ch: AB, lv: 9, t: 'S', from: 'brannoc', req: ['ms08'], offer: 'Hauling ore by hand is for the young.', obj: [craft([B.RAIL_X], 16, 'Craft rails'), craft([I.MINECART], 1, 'Craft a minecart'), place([B.RAIL_X], 12, 'Place rails')], items: [it(B.POWERED_RAIL_X, 8)] });
 
@@ -784,8 +784,8 @@ q('dw_nell_2', { n: 'Sweet Tooth', ch: AB, lv: 4, t: 'S', from: 'nell', req: ['d
 q('dw_nell_3', { n: 'Rabbit for the Road', ch: AB, lv: 7, t: 'S', from: 'nell', req: ['dw_nell_2'], offer: 'A stew that travels well.', obj: [kill(['rabbit'], 4, 'Hunt rabbits'), craft([I.RABBIT_STEW], 3, 'Craft rabbit stew')], items: [it(I.RABBIT_STEW, 3)] });
 
 // Sister Ilse
-q('dw_ilse_1', { n: 'Flowers for the Road', ch: DW, lv: 5, t: 'S', from: 'ilse', req: ['ms04'], offer: 'The road to the chapel is bleak. Make it less so.', obj: [place([B.ROSE], 4, 'Plant roses'), place([B.DANDELION], 4, 'Plant dandelions')], items: [it(B.TORCH, 12)] });
-q('dw_ilse_2', { n: "A Warden's Grave", ch: DW, lv: 9, t: 'S', from: 'ilse', req: ['ms10'], offer: 'Orrin\'s wardens lie in the chapel yard. Honour them.', obj: [collect([I.BONE], 8, 'Bones'), place([B.ROSE, B.DANDELION, B.TULIP_RED, B.TULIP_WHITE, B.OXEYE_DAISY, B.CORNFLOWER], 4, 'Lay flowers')], items: [it(I.LAPIS_LAZULI, 4)] });
+q('dw_ilse_1', { n: 'Flowers for the Road', ch: DW, lv: 5, t: 'S', from: 'ilse', req: ['ms04'], offer: 'The road to the portal is bleak. Make it less so.', obj: [place([B.ROSE], 4, 'Plant roses'), place([B.DANDELION], 4, 'Plant dandelions')], items: [it(B.TORCH, 12)] });
+q('dw_ilse_2', { n: "A Warden's Grave", ch: DW, lv: 9, t: 'S', from: 'ilse', req: ['ms10'], offer: 'Orrin\'s wardens lie by the old portal. Honour them.', obj: [collect([I.BONE], 8, 'Bones'), place([B.ROSE, B.DANDELION, B.TULIP_RED, B.TULIP_WHITE, B.OXEYE_DAISY, B.CORNFLOWER], 4, 'Lay flowers')], items: [it(I.LAPIS_LAZULI, 4)] });
 
 // Warden Hale
 q('dw_hale_1', { n: 'Spore Samples', ch: DW, lv: 6, t: 'S', from: 'hale', req: ['ms10'], offer: 'The spores stick to everything. Bring me jars so that I can count them.', obj: [kill(['spore_puff'], 5, 'Kill spore puffs'), collect([I.SPORE_JAR], 3, 'Spore Jars')], items: [it(I.HOLLOW_SIGIL)] });
@@ -867,7 +867,7 @@ q('cl_r5', { n: 'Warden of the Wilds', ch: RAN, lv: 16, t: 'C', cls: 'ranger', f
 // ============================================================================================================
 
 const EX = "The Wayfarer's Ledger";
-q('ex_1', { n: 'The Road to the Chapel', ch: EX, lv: 4, t: 'S', from: 'isolde', req: ['ms04'], offer: 'The gravel road east ends at a ruin. Go and look at it, in daylight, with a torch in your pack.', obj: [enter('chapel_ruin', 'Visit the Chapel Ruin')], items: [it(B.TORCH, 12)] });
+q('ex_1', { n: 'The Road to the Portal', ch: EX, lv: 4, t: 'S', from: 'isolde', req: ['ms04'], offer: 'The gravel road east ends at an ancient portal. Go and look at it, in daylight, with a torch in your pack.', obj: [enter('chapel_ruin', 'Visit the Ancient Portal')], items: [it(B.TORCH, 12)] });
 q('ex_2', { n: 'Where You Were Found', ch: EX, lv: 6, t: 'S', from: 'isolde', req: ['ex_1'], offer: 'Walk back to the clearing in the Whisperwood, and look at it with your eyes open this time.', obj: [enter('whisper_clearing', 'Visit the Clearing')], items: [it(I.BREAD, 6)] });
 q('ex_3', { n: 'The Three Hollows', ch: EX, lv: 12, t: 'S', from: 'isolde', req: ['ms24'], offer: 'Three holes in the ground, and one pilgrim who has been in all of them. Come and draw me the map.', obj: [enter('reed_grotto', 'Visit the Reed Grotto'), enter('sand_crypt', 'Visit the Sand Crypt'), enter('frost_vault', 'Visit the Frost Vault')], items: [it(I.COMPASS)] });
 q('ex_4', { n: 'The Villages on the Map', ch: EX, lv: 8, t: 'S', from: 'isolde', req: ['ms16'], offer: 'Walk the road once, and you will never be lost.', obj: [enter('reedhollow', 'Visit Reedhollow'), enter('sandmere', 'Visit Sandmere'), enter('frostgate', 'Visit Frostgate')], items: [it(I.BOAT)] });

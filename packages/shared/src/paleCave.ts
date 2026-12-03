@@ -37,7 +37,12 @@ export const CAVE_SITE = {
   /** x of the first hall column (lx = 0), the hall growing west from it; z of its north row. */
   hallX: -50,
   hallZ: -33,
+  /** The cave and the stair lie inside this box (x and z, inclusive, in plan coordinates): below the ground there it is the Undercroft. */
+  box: { x0: -70, x1: -28, z0: -54, z1: -18 },
 } as const;
+
+/** Twelve places to wake up on (plan coordinates of the middle of a block), in the hall, in front of the healer. */
+export const CAVE_SPAWNS: readonly { x: number; z: number }[] = [-62.5, -60.5, -58.5, -56.5].flatMap((x) => [-29.5, -27.5, -25.5].map((z) => ({ x, z })));
 
 const HALL_W = 16;
 const HALL_D = 13;

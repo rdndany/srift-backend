@@ -274,7 +274,7 @@ files if worlds grow large.
 - New blocks use ids 1100+ (ground, rock, fungi, terracotta, gourds, four new trees, flowers, ferns, mushrooms, sugar cane, lily pad, pink petals). The atlas has 275 block tiles, so the mesher stores the tile in 9 bits.
 - Biome tint: the packed column byte is `t*8 + h + 64*kind`. Kind 0 is plain, 1 swamp, 2 warm sea, 3 frozen water.
 - `GENERATOR_VERSION` (`save.ts`) is stored as `terrain:<seed>`. When it changes, the server clears saved chunks for that seed.
-- Dawnwatch village and the Hollow Cellar are kept. `ADVENTURE_LAYOUT` re-places them in the new terrain.
+- Dawnwatch and the Hollow Cellar are kept (since layout 15 as a castle and the Ancient Portal). `ADVENTURE_LAYOUT` re-places them in the new terrain.
 - Tools: `scripts/worldmap.mjs`, `scripts/biomes.mjs`.
 
 ## Terrain v4 (cave variety)

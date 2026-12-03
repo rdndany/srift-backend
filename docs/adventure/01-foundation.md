@@ -95,7 +95,7 @@ You wake in a stranger's bed in **Dawnwatch**, wounded, with no memory, and the 
 ### 2.3 How the story fits the game's own facts
 
 - **The Emberstone** is real: every character has one, and it is the hearthstone. It becomes the fifth Ember.
-- **Dawnwatch, the Undercroft, the ruined chapel, the portal, the Hollow Cellar and Warden Hale** all exist. They keep their places.
+- **Dawnwatch, the Undercroft, the Ancient Portal, the Hollow Cellar and Warden Hale** all exist. Their places were rebuilt from the new builds (`ADVENTURE_LAYOUT` 15: castle, Pale Town, village, portal) and keep their slots, so no quest changed.
 - **The Hollow King and his three phases** are the story's last fight. Nothing about him is changed.
 - **Ashen knights, hollow priests, shades, ember wraiths, moss lurkers and spore puffs** are the Ashen Court's members. The story gives them names, not new stats.
 - **The Rift and the Gilded Tide** are the epilogue (Act IV and the endgame lines).
@@ -122,7 +122,7 @@ Two limits, and what the design does about them:
 1. **Beyond places are scattered by the seed, not where the story needs them.** So every story place is a **made outpost** (like Dawnwatch is today). Each is placed by a deterministic search from the seed, in the biome it needs (a swamp village in a swamp-family biome, and so on). The wild Beyond places between the outposts are free to find; no quest needs one.
 2. **Hostile monsters follow the ground block, not the biome** (a known limit in `docs/BEYOND.md`). Quests therefore ask for monsters the game really spawns (zombie, skeleton, spider, creeper, husk, stray, drowned, slime) and for a biome's wildlife, never for a biome-specific monster.
 
-The move itself (Dawnwatch, the Undercroft, the chapel, the portal and the Hollow Cellar copy onto a Beyond generator) is described in Part 10 with its size. The quest data does not depend on how it is done: quests name slots and zones only.
+The move itself (Dawnwatch, the Undercroft, the portal and the Hollow Cellar copy onto a Beyond generator) is described in Part 10 with its size. The quest data does not depend on how it is done: quests name slots and zones only.
 
 Settlements are called **slots**, so you can move or rebuild any of them (you said you will change the town and the castle) without rewriting quests. Every quest names the slot, not coordinates.
 
@@ -130,7 +130,7 @@ Settlements are called **slots**, so you can move or rebuild any of them (you sa
 |---|---|---|---|---|
 | DW | **Dawnwatch** | Starting village and hub | 1 to 10 | Exists |
 | WW | **Whisperwood** (and the Clearing where you were found) | Forest, wilderness | 1 to 5 | Name only; Clearing is **[NEW-ZONE]** |
-| HC | **Ruined chapel and the Hollow Cellar** | Dungeon | 5 to 20 | Exists |
+| HC | **Ancient Portal and the Hollow Cellar** | Dungeon | 5 to 20 | Exists |
 | RH | **Reedhollow** | Swamp village outpost | 6 to 8 | Made outpost in a swamp-family biome **[T3]** |
 | SM | **Sandmere** | Desert village outpost | 8 to 10 | Made outpost in a desert-family biome **[T3]** |
 | FG | **Frostgate** | Snow village outpost | 9 to 11 | Made outpost in a snow-family biome **[T3]** |
@@ -163,7 +163,7 @@ Settlements are called **slots**, so you can move or rebuild any of them (you sa
 |---|---|---|---|
 | wick | Farmer Wick | DW farm plots | Farming chain. |
 | nell | Nell Hearthwood | DW inn | Cooking, beds, food. |
-| ilse | Sister Ilse | DW, by the road to the chapel | Lore, Seal history. |
+| ilse | Sister Ilse | DW, by the road to the portal | Lore, Seal history. |
 | tamsin | Headwoman Tamsin | RH | Reedhollow arc. |
 | dunstan | Dunstan the Fisher | RH | Fishing quests. |
 | idris | Caravan-master Idris | SM | Sandmere arc, trader llamas. |
@@ -209,11 +209,11 @@ At the end of the first quest (Lv 1) four NPCs have quests ready. By Lv 3, nine 
 
 The quests are in `packages/shared/src/storyQuests.ts` (data), `questDrops.ts` (quest items that drop only while their quest is active) and `quests.ts` (the engine, the NPCs, the zones). The world is `adventure.ts` and `outposts.ts`.
 
-- **The world.** The Adventure now runs on the World Beyond (`AdventureWorldGenerator extends BeyondWorldGenerator`, seed `ADVENTURE_SEED = 2036`, land slid by `ADVENTURE_OFFSET_X/Z`). Dawnwatch, the Undercroft, the chapel and the Hollow Cellar are the same made places on the new land.
-- **Outposts** (distances from Dawnwatch's middle, see `OUTPOSTS`): Reedhollow (184, 49), Sandmere (-219, 219), Frostgate (191, -191), Highmarket (0, 190, walled, with the village wall builder) and Greykeep (247, 247: the castle of `castle.ts` behind a bridge, drawn shifted by `GREYKEEP_SHIFT_Z`). Each has its own named zone, a levelled and protected square, no monsters, and its people stand on the plaza (`NpcDef.place`, with x and z measured from the plaza).
-- **The three Embers are in vaults, not caves.** The Beyond has no lush, dripstone or deep-dark caves, so each Ember lies in a built chamber under a levelled square near its village (`VAULTS`): the Reed Grotto (flooded), the Sand Crypt and the Frost Vault. A ramp goes down; two cages (spawners, `spawnerAt`) keep making the vault's monsters while someone is near, so the drop (12%, a guaranteed one after 15 misses) can always be earned. The zone ids are `reed_grotto`, `sand_crypt` and `frost_vault`.
-- **The Clearing** where the hunters found you (`whisper_clearing`) is a ring of mossy stones round a cold fire pit at (-76, -60); the chapel road ends in the `chapel_ruin` zone.
-- **Ashbrook, the start.** A new character does not wake in Dawnwatch but in the Undercroft under **Ashbrook**, a small village at (-150, 64) (first entry of `OUTPOSTS`, `ADVENTURE_LAYOUT` 14). The cave, the stair and the cellar house are drawn round `UNDERCROFT_ORIGIN`; Ashbrook has a plaza with a waystone, the reeve's hall, a smithy, an inn, a cottage, a farm and the green (`ASHBROOK_GREEN`), where deaths and creative characters arrive (`spawnFor`). Dawnwatch is the big walled city, reached by a gravel road from Ashbrook's street east and north to its west gate; its own Landing (`landingFor`) stays as a paved square nobody is born on.
+- **The world.** The Adventure now runs on the World Beyond (`AdventureWorldGenerator extends BeyondWorldGenerator`, seed `ADVENTURE_SEED = 2036`, land slid by `ADVENTURE_OFFSET_X/Z`). Dawnwatch, the Undercroft, the portal and the Hollow Cellar are made places on the new land (rebuilt in layout 15, see below).
+- **Outposts** (distances from Dawnwatch's middle, see `OUTPOSTS`): Ashbrook (-170, 64: Pale Town), Reedhollow (178, 49), Sandmere (-212, 219), Frostgate (191, -186) and Highmarket (0, 190), each a Small Village without walls or gates, and Greykeep (247, 247: a Survival Castle 2). Each has its own named zone, a levelled and protected square, no monsters, and its people stand where `NPCS` puts them (`NpcDef.place`, with x and z measured from the middle of the plot). Dawnwatch is a Survival Castle 2 too, with the Landing and the training yard beside it. The builds are the assets `survivalCastle2.ts`, `smallVillage.ts`, `paleTown` (`paleTown.ts`, `paleHouse.ts`, `paleCave.ts`) and `ancientPortal.ts`; `adventure.ts` sets them down through a scratch world (`stamp.ts`, `StampWorld`) in `buildPlaces()`.
+- **The three Embers are in vaults, not caves.** The Beyond has no lush, dripstone or deep-dark caves, so each Ember lies in a built chamber under a levelled square near its village (`VAULTS`): the Reed Grotto (flooded), the Sand Crypt and the Frost Vault. A gatehouse with two towers, a roofed tunnel and a forecourt (`vaultGate.ts`, layout 16) stands over the ramp; the ramp goes down; two cages (spawners, `spawnerAt`) keep making the vault's monsters while someone is near, so the drop (12%, a guaranteed one after 15 misses) can always be earned. The zone ids are `reed_grotto`, `sand_crypt` and `frost_vault`.
+- **The Clearing** where the hunters found you (`whisper_clearing`) is a ring of mossy stones round a cold fire pit at (-76, -60); the gravel road ends at the Ancient Portal, in the `chapel_ruin` zone (the id is kept; its name is 'The Ancient Portal').
+- **Ashbrook, the start.** A new character does not wake in Dawnwatch but in the Undercroft under **Ashbrook**, a Pale Town at (-170, 64) (first entry of `OUTPOSTS`). The cave (`paleCave.ts`: a stair from the cellar house, a hall and a cavern with a pool, `CAVE_SITE`, `CAVE_SPAWNS`) lies under its north-west; the town has a plaza with a well, the reeve's hall, a smithy, an inn, a farm and market stalls. Deaths and creative characters arrive on the free paved blocks of the plaza (`plazaCells`, `spawnFor`). Dawnwatch is the castle, reached by a gravel road from Ashbrook's east gate (east, north along `ASHBROOK_ROAD_TURN_X`, east again); its own Landing (`landingFor`) stays as a paved square nobody is born on.
 - **Who stands where.** Ashbrook: Reeve Edda (new; she gives `ms01`, `ms02`, `ms05` and takes in `ms00`), Healer Mirel, Smith Brannoc, Ranger Isolde (she now gives `ms04`), Nell and Farmer Wick. Dawnwatch keeps Elder Maren, Captain Varro, the merchants, the Auctioneer, the Stashkeeper and Sister Ilse.
 - **The trip to the city.** `ms08` (Iron in the Blood) starts with Brannoc but is handed in to Elder Maren in Dawnwatch: its last objective is to reach the `dawnwatch` zone, and the Sigil Fee (`ms09`) requires it. Everything later that sends you back to Maren (`ms11`, the Ember hand-ins) already points at Dawnwatch.
 - **Workshops and stashes in every place.** Dawnwatch and all six outposts have a workshop (WORKSHOPS in outposts.ts, built by workshop() in dventure.ts): a roofed row of four crafting tables and four furnaces, so that many players at once never need to place their own (furnace state is per block, hence four). No quest asks to craft or place a table or a furnace (quests.test.ts checks it); ms01 asks for planks and sticks from the 2x2 grid, ms03 only to cook. Each place also has a stashkeeper (NpcDef.stash, isStashkeeper in stash.ts: Bram in Dawnwatch, Cellarer Odo, Netkeeper Brin, Warehouser Zahir, Tallyman Ketil, Vaultkeeper Orsolya and Quartermaster Hadrian), all opening the same wallet stash.

@@ -167,7 +167,7 @@ describe('the Auction House on a server', () => {
     expect(pg.coins).toBe(1000);
     // and nobody can reach the Auctioneer's business from afar
     ann.messages = [];
-    pa.teleport(0, generator.hubY + 1, 0, 0, 0);
+    pa.teleport(0.5, generator.hubY + 1, 34.5, 0, 0);
     ticks(room, 4);
     send(room, ann, { t: 'auction', a: 'cancel', id: view.rows[0].id });
     expect(room.realm.auctions.size).toBe(1);

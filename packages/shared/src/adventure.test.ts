@@ -6,7 +6,6 @@ import {
   CastleWorldGenerator,
   BLOCKS,
   CHUNK_SIZE,
-  CELLAR_HOUSE,
   DUNGEON_MIN_LEVEL,
   COMPASS_FRAMES,
   DUNGEON_X,
@@ -28,8 +27,6 @@ import {
   SPAWN_X0,
   SPAWN_Z0,
   UNDERCROFT_DEPTH,
-  UNDERCROFT_ORIGIN,
-  ASHBROOK_GREEN,
   ASHBROOK_ROAD_TURN_X,
   outpostById,
   UNDERCROFT_SPAWNS,
@@ -43,17 +40,24 @@ import {
   stairInfo,
   tileIndex,
 } from './index';
+import { CAVE_SITE } from './paleCave';
 
 const gen = makeGenerator(ADVENTURE_SEED, 'adventure') as AdventureWorldGenerator;
 
+const chunkCache = new Map<string, Uint16Array>();
 const blockAt = (x: number, y: number, z: number): number => {
   const cx = Math.floor(x / CHUNK_SIZE);
   const cz = Math.floor(z / CHUNK_SIZE);
-  return gen.generateChunk(cx, cz)[blockIndex(x - cx * CHUNK_SIZE, y, z - cz * CHUNK_SIZE)];
+  const k = `${cx},${cz}`;
+  let c = chunkCache.get(k);
+  if (!c) chunkCache.set(k, (c = gen.generateChunk(cx, cz)));
+  return c[blockIndex(x - cx * CHUNK_SIZE, y, z - cz * CHUNK_SIZE)];
 };
 
-const UX = UNDERCROFT_ORIGIN.x;
-const UZ = UNDERCROFT_ORIGIN.z;
+const ASH = outpostById('ashbrook')!;
+/** Where the cellar house's door is, and the middle of the stair running west from it (the world's x and z). */
+const DOOR = { x: ASH.x + CAVE_SITE.doorX, z: ASH.z + CAVE_SITE.midZ };
+const BOX = { x0: ASH.x + CAVE_SITE.box.x0, x1: ASH.x + CAVE_SITE.box.x1, z0: ASH.z + CAVE_SITE.box.z0, z1: ASH.z + CAVE_SITE.box.z1 };
 
 describe('the adventure world', () => {
   it('is a kind of world, and the same every time', () => {
@@ -62,12 +66,6 @@ describe('the adventure world', () => {
     expect(WORLD_KINDS).toContain('adventure');
     expect([...gen.generateChunk(0, 0)]).toEqual([...new AdventureWorldGenerator(ADVENTURE_SEED).generateChunk(0, 0)]);
     expect([...gen.generateChunk(6, 0)]).toEqual([...new AdventureWorldGenerator(ADVENTURE_SEED).generateChunk(6, 0)]);
-  });
-
-  it('has the waystone in the middle of the village', () => {
-    for (let y = 1; y <= 3; y++) expect(blockAt(0, gen.hubY + y, 0), `waystone at height ${y}`).toBe(B.WAYSTONE);
-    expect(blockAt(0, gen.hubY + 4, 0)).toBe(B.TORCH);
-    expect(BLOCKS[B.WAYSTONE].hardness).toBe(Infinity);
   });
 
   describe('the Undercroft, the cave under Ashbrook', () => {
@@ -107,15 +105,13 @@ describe('the adventure world', () => {
       const start = `${Math.floor(s.x)},${floorY + 1},${Math.floor(s.z)}`;
       const seen = new Set<string>([start]);
       const queue: [number, number, number][] = [[Math.floor(s.x), floorY + 1, Math.floor(s.z)]];
-      const stairX0 = CELLAR_HOUSE.x0 + 2;
       for (let qi = 0; qi < queue.length; qi++) {
         const [x, y, z] = queue[qi];
-        expect(IS_LIQUID[at(x, y, z)], `no liquid at ${x},${y},${z}`).toBeFalsy();
+        // (the cavern has a pool of its own, inside the box)
+        if (IS_LIQUID[at(x, y, z)]) expect(x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1, `liquid outside the cave at ${x},${y},${z}`).toBe(true);
         // Underground (below the village's ground) the air is either in the cave or in the stair.
         if (y < gen.startY) {
-          const inCave = x >= UX - 17 && x <= UX + 17 && z >= UZ + 4 && z <= UZ + 29;
-          const inStair = x >= stairX0 && x <= stairX0 + UNDERCROFT_DEPTH && z >= UZ + 11 && z <= UZ + 13;
-          expect(inCave || inStair, `air outside the cave at ${x},${y},${z}`).toBe(true);
+          expect(x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1, `air outside the cave at ${x},${y},${z}`).toBe(true);
         }
         for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
           const n: [number, number, number] = [x + dx, y + dy, z + dz];
@@ -138,29 +134,29 @@ describe('the adventure world', () => {
       for (const st of gen.npcStations()) if (st.npc.id !== 'mirel' && !st.npc.dungeon && !st.npc.place) expect(st.y).toBe(gen.hubY + 1);
     });
 
-    it('is in a zone of its own, and the village begins at the top of the stair', () => {
+    it('is in a zone of its own, and the town begins at the top of the stair', () => {
       const s = UNDERCROFT_SPAWNS[0];
       expect(gen.zoneAt(s.x, floorY + 1, s.z)).toBe('undercroft');
-      expect(gen.zoneAt(UX + 0.5, gen.startY + 1, UZ + 20.5)).toBe('ashbrook');
-      expect(gen.zoneAt(CELLAR_HOUSE.x0 + 3.5, gen.startY + 1, UZ + 12.5)).toBe('ashbrook');
-      expect(gen.zoneAt(CELLAR_HOUSE.x0 + 8.5, gen.startY - 4, UZ + 12.5)).toBe('undercroft');
+      expect(gen.zoneAt(ASH.x + 0.5, gen.startY + 1, ASH.z + 0.5)).toBe('ashbrook');
+      expect(gen.zoneAt(DOOR.x - 3.5, gen.startY + 1, DOOR.z + 0.5)).toBe('ashbrook');
+      expect(gen.zoneAt(DOOR.x - 12.5, gen.startY - 4, DOOR.z + 0.5)).toBe('undercroft');
     });
 
-    it('stays the village\'s: it cannot be dug into, and no monster is born in it', () => {
+    it('stays the town\'s: it cannot be dug into, and no monster is born in it', () => {
       const s = UNDERCROFT_SPAWNS[0];
       expect(gen.isProtected(s.x, floorY + 1, s.z)).toBe(true);
-      expect(gen.isProtected(CELLAR_HOUSE.x0 + 6, gen.startY - 4, UZ + 12)).toBe(true);
+      expect(gen.isProtected(DOOR.x - 12, gen.startY - 4, DOOR.z)).toBe(true);
       expect(gen.safeFromMonsters(s.x, s.z)).toBe(true);
     });
 
-    it('can be walked out of, step by step, into the village outside the cellar house', () => {
+    it('can be walked out of, step by step, into the town outside the cellar house', () => {
       // A breadth-first walk: one block at a time, up or down by one, through doors, never through anything solid.
       const passable = (id: number): boolean => !IS_SOLID[id] || doorInfo(id) !== null;
       const standable = (x: number, y: number, z: number): boolean => passable(at(x, y, z)) && passable(at(x, y + 1, z)) && (IS_SOLID[at(x, y - 1, z)] === 1 || stairInfo(at(x, y - 1, z)) !== null);
       const start = { x: Math.floor(UNDERCROFT_SPAWNS[0].x), y: floorY + 1, z: Math.floor(UNDERCROFT_SPAWNS[0].z) };
       const seen = new Set<string>([`${start.x},${start.y},${start.z}`]);
       const queue = [start];
-      const goal = { x: CELLAR_HOUSE.x0 + 1, z: CELLAR_HOUSE.z0 - 2 };
+      const goal = { x: DOOR.x + 3, z: DOOR.z };
       let found = false;
       for (let qi = 0; qi < queue.length && !found; qi++) {
         const c = queue[qi];
@@ -169,7 +165,7 @@ describe('the adventure world', () => {
           for (const dy of [0, 1, -1]) {
             const n = { x: c.x + dx, y: c.y + dy, z: c.z + dz };
             const key = `${n.x},${n.y},${n.z}`;
-            if (seen.has(key) || n.x < UX - 45 || n.x > UX + 25 || n.z < UZ || n.z > UZ + 35 || n.y < floorY || n.y > gen.startY + 3) continue;
+            if (seen.has(key) || n.x < ASH.x - 100 || n.x > ASH.x - 20 || n.z < ASH.z - 60 || n.z > ASH.z - 5 || n.y < floorY || n.y > gen.startY + 3) continue;
             // Climbing a block needs the cell above the walker's head free too.
             if (dy === 1 && !passable(at(c.x, c.y + 2, c.z))) continue;
             if (!standable(n.x, n.y, n.z)) continue;
@@ -182,15 +178,12 @@ describe('the adventure world', () => {
     });
 
     it('has a stair of stone-brick steps that rises a block for every block, with room to climb it', () => {
-      const x0 = CELLAR_HOUSE.x0 + 2;
       for (let k = 0; k < UNDERCROFT_DEPTH; k++) {
-        for (const z of [UZ + 11, UZ + 12, UZ + 13]) {
-          const info = stairInfo(at(x0 + k, gen.startY - k, z));
-          expect(info, `step ${k} at z ${z}`).not.toBeNull();
-          expect(info!.dir).toBe(1);
-        }
-        // The middle of the stair is clear (a torch post stands now and then at its sides).
-        for (let dy = 1; dy <= 3; dy++) expect(IS_SOLID[at(x0 + k, gen.startY - k + dy, UZ + 12)], `headroom over step ${k}`).toBe(0);
+        const x = DOOR.x - 2 - k;
+        const y = gen.startY + 1 - k;
+        for (const z of [DOOR.z - 1, DOOR.z, DOOR.z + 1]) expect(stairInfo(at(x, y, z)), `step ${k} at z ${z}`).not.toBeNull();
+        // The middle of the stair is clear.
+        for (let dy = 1; dy <= 3; dy++) expect(IS_SOLID[at(x, y + dy, DOOR.z)], `headroom over step ${k}`).toBe(0);
       }
     });
   });
@@ -226,22 +219,19 @@ describe('the adventure world', () => {
     }
     // The village's ground is level.
     for (const [x, z] of [[0, 0], [-30, -30], [30, 30], [-30, 30], [30, -30]]) expect(gen.columnAt(x, z).height).toBeGreaterThan(SEA_LEVEL);
-    for (const [x, z] of [[0, 8], [0, -11], [15, 0], [-20, 25], [-6, 12]]) {
+    for (const [x, z] of [[0, 8], [-1, -3], [15, 0], [-20, 25], [-6, 12]]) {
       expect(blockAt(x, gen.hubY + 1, z), `air above the ground at ${x},${z}`).toBe(B.AIR);
       expect(IS_SOLID[blockAt(x, gen.hubY, z)], `ground at ${x},${z}`).toBe(1);
     }
   });
 
-  it('puts everybody who comes back to life on the green of Ashbrook, each on a block of their own, for the first 144 arrivals', () => {
-    const ash = outpostById('ashbrook')!;
+  it('puts everybody who comes back to life on the plaza of Ashbrook, each on a block of their own, for the first 144 arrivals', () => {
     const g = gen.startY;
     const seen = new Set<string>();
-    for (let slot = 0; slot < ASHBROOK_GREEN.size * ASHBROOK_GREEN.size; slot++) {
+    for (let slot = 0; slot < 144; slot++) {
       const s = gen.spawnFor(slot);
-      expect(s.x).toBeGreaterThanOrEqual(ash.x + ASHBROOK_GREEN.x0);
-      expect(s.x).toBeLessThan(ash.x + ASHBROOK_GREEN.x0 + ASHBROOK_GREEN.size);
-      expect(s.z).toBeGreaterThanOrEqual(ash.z + ASHBROOK_GREEN.z0);
-      expect(s.z).toBeLessThan(ash.z + ASHBROOK_GREEN.z0 + ASHBROOK_GREEN.size);
+      expect(Math.abs(s.x - ASH.x)).toBeLessThanOrEqual(27);
+      expect(Math.abs(s.z - ASH.z)).toBeLessThanOrEqual(21);
       expect(s.y).toBe(g + 1);
       seen.add(`${Math.floor(s.x)},${Math.floor(s.z)}`);
       const bx = Math.floor(s.x);
@@ -249,7 +239,7 @@ describe('the adventure world', () => {
       expect(IS_SOLID[blockAt(bx, g, bz)], `ground at ${bx},${bz}`).toBe(1);
       for (let dy = 1; dy <= 3; dy++) expect(IS_SOLID[blockAt(bx, g + dy, bz)], `air at ${bx},${bz} +${dy}`).toBe(0);
     }
-    expect(seen.size).toBe(ASHBROOK_GREEN.size * ASHBROOK_GREEN.size);
+    expect(seen.size).toBe(144);
     expect(gen.findSpawn()).toEqual(gen.spawnFor(0));
     expect(gen.spawnFor(144)).toEqual(gen.spawnFor(0));
   });
@@ -333,26 +323,28 @@ describe('the adventure world', () => {
     }
   });
 
-  it('puts a portal in the middle of the chapel, in a frame of obsidian, and nothing under it', () => {
+  it('stands the Ancient Portal across the end of the road: a frame of obsidian round ten portal blocks, with room to walk up to it', () => {
     const g = gen.ruinY;
-    for (let dz = -1; dz <= 1; dz++) for (let y = 1; y <= 3; y++) expect(blockAt(DUNGEON_X, g + y, DUNGEON_Z + dz), `portal at ${dz},${y}`).toBe(B.PORTAL);
-    for (let dz = -2; dz <= 2; dz++) {
-      expect(blockAt(DUNGEON_X, g + 4, DUNGEON_Z + dz)).toBe(B.OBSIDIAN);
-      expect(blockAt(DUNGEON_X, g, DUNGEON_Z + dz)).toBe(B.OBSIDIAN);
+    // Two wide and five high, on x = DUNGEON_X.
+    for (let dz = 0; dz <= 1; dz++) for (let y = 1; y <= 5; y++) expect(blockAt(DUNGEON_X, g + y, DUNGEON_Z + dz), `portal at ${dz},${y}`).toBe(B.PORTAL);
+    for (let dz = -1; dz <= 2; dz++) {
+      expect(blockAt(DUNGEON_X, g, DUNGEON_Z + dz), `base ${dz}`).toBe(B.OBSIDIAN);
+      expect(blockAt(DUNGEON_X, g + 6, DUNGEON_Z + dz), `lintel ${dz}`).toBe(B.OBSIDIAN);
     }
-    for (let y = 1; y <= 3; y++) for (const dz of [-2, 2]) expect(blockAt(DUNGEON_X, g + y, DUNGEON_Z + dz)).toBe(B.OBSIDIAN);
-    // There is room to walk up to it from the gate (west).
-    for (let x = DUNGEON_X - 4; x < DUNGEON_X; x++) expect(IS_SOLID[blockAt(x, g + 1, DUNGEON_Z)], `walkway at ${x}`).toBe(0);
+    for (let y = 1; y <= 5; y++) for (const dz of [-1, 2]) expect(blockAt(DUNGEON_X, g + y, DUNGEON_Z + dz), `post ${dz},${y}`).toBe(B.OBSIDIAN);
+    // There is room to walk up to it from the road (west): open ground in front, then a plate of slabs and a step up to the frame (see the walk below).
+    for (const dz of [0, 1]) for (const y of [1, 2, 3]) expect(IS_SOLID[blockAt(DUNGEON_X - 4, g + y, DUNGEON_Z + dz)], `in front at ${dz},${y}`).toBe(0);
+    for (const dz of [0, 1]) for (const x of [DUNGEON_X - 3, DUNGEON_X - 2]) for (const y of [2, 3]) expect(IS_SOLID[blockAt(x, g + y, DUNGEON_Z + dz)], `slab walk at ${x},${dz},${y}`).toBe(0);
   });
 
-  it('lays the road from Ashbrook out: east along its street, north, and east again to the west gate of Dawnwatch', () => {
+  it('lays the road from Ashbrook out: east from its east gate, north, and east again to the castle of Dawnwatch', () => {
     const ash = outpostById('ashbrook')!;
     const top = (x: number, z: number): number => {
       let y = 255;
       while (y > 1 && (blockAt(x, y, z) === B.AIR || !IS_SOLID[blockAt(x, y, z)])) y--;
       return blockAt(x, y, z);
     };
-    const spots: [number, number][] = [[ash.x + ash.half + 10, ash.z], [-90, ash.z], [-60, ash.z], [ASHBROOK_ROAD_TURN_X, ash.z - 20], [ASHBROOK_ROAD_TURN_X, ash.z >> 1], [ASHBROOK_ROAD_TURN_X, 8], [-40, 0]];
+    const spots: [number, number][] = [[ash.x + ash.half + 4, ash.z], [-80, ash.z], [-65, ash.z], [ASHBROOK_ROAD_TURN_X, ash.z - 20], [ASHBROOK_ROAD_TURN_X, ash.z >> 1], [ASHBROOK_ROAD_TURN_X, 8], [-40, 0], [-25, 0]];
     for (const [x, z] of spots) expect([B.GRAVEL, B.COBBLE], `road at ${x},${z}`).toContain(top(x, z));
   }, 120_000); // generates a long strip of the real world
 
@@ -367,10 +359,11 @@ describe('the adventure world', () => {
     const world = new HeadlessWorld(gen);
     const start = gen.landingFor(0);
     const exit = gen.instanceExit();
-    expect(walk(world, { x: Math.floor(start.x), y: start.y, z: Math.floor(start.z) }, { x: DUNGEON_X - 1, y: gen.ruinY + 1, z: DUNGEON_Z }, { x0: -60, x1: DUNGEON_X + 5, z0: -60, z1: 60 })).toBe(true);
+    expect(walk(world, { x: Math.floor(start.x), y: start.y, z: Math.floor(start.z) }, { x: DUNGEON_X, y: gen.ruinY + 1, z: DUNGEON_Z }, { x0: -60, x1: DUNGEON_X + 5, z0: -60, z1: 60 })).toBe(true);
     // And the way out of the portal comes out in the open, in front of it.
     expect(exit.x).toBeLessThan(DUNGEON_X);
     expect(IS_SOLID[blockAt(Math.floor(exit.x), Math.floor(exit.y), Math.floor(exit.z))]).toBe(0);
+    expect(blockAt(Math.floor(exit.x), Math.floor(exit.y), Math.floor(exit.z))).not.toBe(B.PORTAL);
     expect(IS_SOLID[blockAt(Math.floor(exit.x), Math.floor(exit.y) + 1, Math.floor(exit.z))]).toBe(0);
     expect(IS_SOLID[blockAt(Math.floor(exit.x), Math.floor(exit.y) - 1, Math.floor(exit.z))]).toBe(1);
   }, 120000);

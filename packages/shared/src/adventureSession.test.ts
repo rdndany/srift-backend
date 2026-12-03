@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADVENTURE_SEED,
-  UNDERCROFT_ORIGIN,
   B,
-  CELLAR_HOUSE,
   CraftingMenu,
   DIALOG_RANGE,
   DUNGEON_MIN_LEVEL,
   IS_LIQUID,
   IS_SOLID,
   SEA_LEVEL,
+  outpostById,
   toolId,
   DUNGEON_X,
   DUNGEON_Z,
@@ -41,11 +40,14 @@ import {
   type QuestLogJSON,
   type SessionEvent,
 } from './index';
+import { CAVE_SITE } from './paleCave';
 import { doObjectives } from './villageStart.testutil';
 
 const idle = (over: Partial<InputFrame> = {}): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false, ...over });
 
 const generator = makeGenerator(ADVENTURE_SEED, 'adventure') as AdventureWorldGenerator;
+/** The door of the cellar house over the stair of the Undercroft (the world's x and z). */
+const CELLAR_DOOR = { x: outpostById('ashbrook')!.x + CAVE_SITE.doorX, z: outpostById('ashbrook')!.z + CAVE_SITE.midZ };
 
 /**
  * A new character wakes in the Undercroft with nothing (see the tests on that below). Most tests are about the village, so by
@@ -163,10 +165,10 @@ describe('an Adventure player', () => {
     s.closeMenu();
     expect(s.quests!.status(FIRST_QUEST)).toBe('active');
     // Up the stair: the village starts where the steps meet the floor of the cellar house.
-    s.teleport(CELLAR_HOUSE.x0 + 3.5, generator.startY - 2, UNDERCROFT_ORIGIN.z + 12.5, 0, 0);
+    s.teleport(CELLAR_DOOR.x - 4.5, generator.startY - 1.5, CELLAR_DOOR.z + 0.5, 0, 0);
     run(s, 0.5);
     expect(s.quests!.status(FIRST_QUEST)).toBe('active');
-    s.teleport(CELLAR_HOUSE.x0 + 1.5, generator.startY + 1, UNDERCROFT_ORIGIN.z + 12.5, 0, 0);
+    s.teleport(CELLAR_DOOR.x - 1.5, generator.startY + 1.5, CELLAR_DOOR.z + 0.5, 0, 0);
     run(s, 1.5);
     expect(generator.zoneAt(s.body.x, s.body.y, s.body.z)).toBe('ashbrook');
     expect(s.quests!.status(FIRST_QUEST)).toBe('ready');

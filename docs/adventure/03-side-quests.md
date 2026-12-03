@@ -56,7 +56,7 @@ Reward  items; xp and coins follow the tier (coins: S x2, C x3) unless a number 
 - **dw_brannoc_1 · Cobble to Brick** · Lv 3 · S (5) · Brannoc -> Brannoc · ms02
   Do: smelt 8 cobblestone into stone `[smelt]`; craft 8 stone bricks `[craft]`. Say: *"Rough stone for beginners, bricks for builders."* Reward: 16 torches.
 - **dw_brannoc_2 · Glass for the Chapel** · Lv 5 · S (10) · Brannoc -> Brannoc · dw_brannoc_1
-  Do: smelt 12 sand `[smelt]`; collect 12 glass `[collect]`. Say: *"The chapel has no windows. Sand and a fire."* Reward: 1 lantern.
+  Do: smelt 12 sand `[smelt]`; collect 12 glass `[collect]`. Say: *"The old hall by the portal has no windows. Sand and a fire."* Reward: 1 lantern.
 - **dw_brannoc_3 · A Shield for the Watch** · Lv 6 · S (14) · Brannoc -> Varro · ms08
   Do: craft 2 shields `[craft]` (a delivery to Varro). Say: *"Varro's watch is running short."* Reward: coins (+30).
 - **dw_brannoc_4 · The Rail Line** · Lv 9 · S (27) · Brannoc -> Brannoc · ms08
@@ -108,9 +108,9 @@ Reward  items; xp and coins follow the tier (coins: S x2, C x3) unless a number 
 
 ### Sister Ilse `[NEW-NPC]` (the Seal's history)
 - **dw_ilse_1 · Flowers for the Road** · Lv 5 · S (10) · Ilse -> Ilse · ms04
-  Do: place 4 roses and 4 dandelions `[place]`. Say: *"The road to the chapel is bleak. Make it less so."* Reward: 12 torches.
+  Do: place 4 roses and 4 dandelions `[place]`. Say: *"The road to the portal is bleak. Make it less so."* Reward: 12 torches.
 - **dw_ilse_2 · A Warden's Grave** · Lv 9 · S (27) · Ilse -> Ilse · ms10
-  Do: collect 8 bones `[collect]`; place 4 flowers (any) `[place]`. Say: *"Orrin's wardens lie in the chapel yard. Honour them."* Reward: 4 lapis lazuli.
+  Do: collect 8 bones `[collect]`; place 4 flowers (any) `[place]`. Say: *"Orrin's wardens lie by the old portal. Honour them."* Reward: 4 lapis lazuli.
 
 ### Warden Hale (the dungeon, needs a Hollow Sigil)
 - **dw_hale_1 · Spore Samples** · Lv 6 · S (14) · Hale -> Hale · ms10

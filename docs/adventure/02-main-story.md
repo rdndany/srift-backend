@@ -104,11 +104,11 @@ main · Lv 4 · M (28 xp) · 8 min · Varro -> Varro · DW market · Requires: m
 - **Next:** ms10.
 
 ### ms10 · Into the Hollow Cellar
-main · Lv 5 · F (61 xp) · 15 min · Varro -> Hale · Ruined chapel, Hollow Cellar · Requires: ms07, ms09
+main · Lv 5 · F (61 xp) · 15 min · Varro -> Hale · Ancient Portal, Hollow Cellar · Requires: ms07, ms09
 - **Purpose:** the first dungeon, and the end of the first act. The King's voice.
 - **Do:** enter the Hollow Cellar `[enter]` (Lv 5, the Sigil is used up); kill 4 moss lurkers `[kill]`.
 - **Variants:** class: a class item of the player's class `(classItems)`.
-- **Say:** *"East down the gravel road, a ruined chapel, and in it a portal of black stone. Hale is inside. Do not go further than Hale until you are told."* / (Hale) *"You hear it? That is not the wind. That is a voice, and it said one word: 'Ember'. It said it to you."*
+- **Say:** *"East down the gravel road stands the Ancient Portal, a gate of black stone under a roof of leaves. Hale is inside. Do not go further than Hale until you are told."* / (Hale) *"You hear it? That is not the wind. That is a voice, and it said one word: 'Ember'. It said it to you."*
 - **Reward:** 61 xp, 183 coins, class item, 4 bread.
 - **Next:** ms11.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADVENTURE_LAYOUT, ADVENTURE_SEED, B, GENERATOR_VERSION, CELLAR_HOUSE, CHUNK_VOLUME, DUNGEON_MIN_LEVEL, FIRST_QUEST, I, INSTANCE_STRIDE, INSTANCE_X0, NPCS, makeStack, totalForLevel, ASHBROOK_GREEN, UNDERCROFT_ORIGIN, makeGenerator, outpostById, mulberry32, parseNetClientMessage, type AdventureWorldGenerator, type NetServerMessage, type Snapshot } from '@solrift/shared';
+import { ADVENTURE_LAYOUT, ADVENTURE_SEED, B, GENERATOR_VERSION, CAVE_SITE, CHUNK_VOLUME, DUNGEON_MIN_LEVEL, FIRST_QUEST, I, INSTANCE_STRIDE, INSTANCE_X0, NPCS, makeStack, totalForLevel, makeGenerator, outpostById, mulberry32, parseNetClientMessage, type AdventureWorldGenerator, type NetServerMessage, type Snapshot } from '@solrift/shared';
 import { GameRoom } from './room';
 import { MemoryRoomStore } from './roomStore';
 
@@ -91,21 +91,23 @@ describe('an Adventure room', () => {
     expect(again.world.getBlock(ash.x + 2, generator.startY + 6, ash.z + 2)).toBe(B.GLASS);
   }, 60000);
 
-  it('lets a character who climbs out of the cave hand the first quest in, and sends them back to the green of Ashbrook after a death', () => {
+  it('lets a character who climbs out of the cave hand the first quest in, and sends them back to the plaza of Ashbrook after a death', () => {
     const room = new GameRoom({ seed: 1, kind: 'adventure', naturalSpawning: false, rand: mulberry32(2) });
     const c = new Client(room);
     c.join('ann');
     const p = room.player(c.id)!;
     expect(p.quests!.accept(FIRST_QUEST)).toBe(true);
-    p.teleport(CELLAR_HOUSE.x0 + 1.5, generator.startY + 1, UNDERCROFT_ORIGIN.z + 12.5, 0, 0);
+    const ash = outpostById('ashbrook')!;
+    // Up the stair of the cave and out of the cellar house door into the town.
+    const door = { x: ash.x + CAVE_SITE.doorX, z: ash.z + CAVE_SITE.midZ };
+    p.teleport(door.x - 4.5, generator.startY - 1.5, door.z + 0.5, 0, 0);
+    p.teleport(door.x - 1.5, generator.startY + 1.5, door.z + 0.5, 0, 0);
     ticks(room, 6);
     expect(p.quests!.status(FIRST_QUEST)).toBe('ready');
+    // A death puts them back on the plaza of Pale Town.
     const land = generator.spawnFor(0);
-    const ash = outpostById('ashbrook')!;
-    expect(land.x).toBeGreaterThanOrEqual(ash.x + ASHBROOK_GREEN.x0);
-    expect(land.x).toBeLessThan(ash.x + ASHBROOK_GREEN.x0 + ASHBROOK_GREEN.size);
-    expect(land.z).toBeGreaterThanOrEqual(ash.z + ASHBROOK_GREEN.z0);
-    expect(land.z).toBeLessThan(ash.z + ASHBROOK_GREEN.z0 + ASHBROOK_GREEN.size);
+    expect(Math.abs(land.x - ash.x)).toBeLessThanOrEqual(27);
+    expect(Math.abs(land.z - ash.z)).toBeLessThanOrEqual(21);
   }, 60000);
 
   it('shows the quest givers to everybody, and takes quest commands from the network, and keeps the log between visits', () => {
