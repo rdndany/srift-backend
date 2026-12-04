@@ -498,12 +498,12 @@ export function placePaleTown(world: HouseWorld, x: number, groundY: number, z: 
     for (let zz = b.z0 - 1; zz <= b.z1 + 1; zz++) for (let xx = b.x0 - 1; xx <= b.x1 + 1; xx++) t.claimed.add(`${xx},${zz}`);
   };
   // north row: the houses face south onto the street (you look north at them), south row: they face north
-  path(-44, -5, -4);
-  path(-19, -5, -4);
+  path(-47, -5, -4);
+  path(-27, -5, -4);
   path(49, -5, -4);
   t.flush();
-  blue(SIMPLE_PALE_OAK_HOUSE_BLUEPRINT, -44, -6, 3);
-  blue(PALE_OAK_STARTER_HOUSE_BLUEPRINT, -19, -6, 3);
+  blue(SIMPLE_PALE_OAK_HOUSE_BLUEPRINT, -47, -6, 3);
+  blue(PALE_OAK_STARTER_HOUSE_BLUEPRINT, -27, -6, 3);
   blue(OAK_HAVEN_BLUEPRINT, 49, -6, 3);
 
   // ---- the plaza, the well and what stands round it ----------------------------------------------------------------------------------------
@@ -512,22 +512,22 @@ export function placePaleTown(world: HouseWorld, x: number, groundY: number, z: 
   for (const [bx, bz, dir] of [[5, 5, 0], [5, 6, 0], [-5, 5, 1], [-5, 6, 1], [5, -5, 0], [5, -6, 0], [-5, -5, 1], [-5, -6, 1]] as const) {
     t.set(bx, 1, bz, stairOf(t.m.stair, benchDir(dir)));
   }
-  for (const [lx, lz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]] as const) medievalLamp(t, lx, lz, true);
+  for (const [lx, lz] of [[-4, -8], [4, -8], [-4, 8], [4, 8]] as const) medievalLamp(t, lx, lz, true);
   const pots = potKinds();
-  stall(t, -10, 6, 2, 11, [B.MELON, B.PUMPKIN, B.MELON]);
-  stall(t, 10, 6, 2, 4, [B.PUMPKIN, B.MELON, B.PUMPKIN]);
-  flowerShop(t, -13, -6, 3); // the Flower Shop, on the north side of the plaza
+  stall(t, -11, 6, 2, 11, [B.MELON, B.PUMPKIN, B.MELON]);
+  stall(t, 11, 6, 2, 4, [B.PUMPKIN, B.MELON, B.PUMPKIN]);
+  flowerShop(t, -12, -6, 3); // the Flower Shop, on the north side of the plaza
   stall(t, 11, -6, 3, 5, [pots[0], pots[1], pots[2], pots[3]]); // the Plant Market Stall: a green awning, pots of plants on the counter
   stall(t, -22, 6, 2, 14, [B.PUMPKIN, B.PUMPKIN, B.MELON]); // a butcher's stall in red and white
 
   // ---- the smaller houses: three on the north side, three on the south -------------------------------------------------------------------
   cottage(t, -63, -6, 3, 7, true);
-  cottage(t, 19, -6, 3, 7, false);
+  cottage(t, 21, -6, 3, 7, false);
   cottage(t, 33, -6, 3, 9, true);
   cottage(t, -56, 6, 2, 9, false);
   cottage(t, -36, 6, 2, 7, true);
   cottage(t, 22, 6, 2, 9, false);
-  for (const cx of [-63, 19, 33]) path(cx, -5, -4);
+  for (const cx of [-63, 21, 33]) path(cx, -5, -4);
   for (const cx of [-56, -36, 22]) path(cx, 4, 5);
 
   // ---- the farm, the orchard and the pond ----------------------------------------------------------------------------------------------------
@@ -537,8 +537,8 @@ export function placePaleTown(world: HouseWorld, x: number, groundY: number, z: 
 
   // ---- lamp posts along the street and the lanes, and the gate arches ------------------------------------------------------------------------
   for (const lx of [-60, -30, 30, 60]) {
-    medievalLamp(t, lx, -4, true);
-    medievalLamp(t, lx, 4, true);
+    medievalLamp(t, lx, -3, true);
+    medievalLamp(t, lx, 3, true);
   }
   for (const lz of [-30, 16, 30, 42]) {
     oldLamp(t, -2, lz);

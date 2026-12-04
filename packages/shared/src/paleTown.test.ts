@@ -27,6 +27,30 @@ describe('Pale Town', () => {
     expect(BUILDINGS.pale_town).toBeDefined();
   });
 
+  it('keeps the houses, the shops and the stalls apart: nothing stands in the lanes between them', () => {
+    const { w } = build(3);
+    // plan z is world z + 70 here (facing -z, the plaza 70 ahead); the lanes: between the Starter House (x -36..-18) and the Flower Shop (x -15..-9, its roof one wider each side)
+    // on the street's north side, and the lamp posts that stand about them
+    const solidAt = (px: number, pz: number): number => {
+      let n = 0;
+      for (let y = 64; y <= 70; y++) if (IS_SOLID[w.at(px, y, pz - 70)] === 1) n++;
+      return n;
+    };
+    for (let pz = -9; pz <= -6; pz++) for (const px of [-17]) expect(solidAt(px, pz), `lane at plan ${px},${pz}`).toBe(0);
+    // every lamp post of the plaza and the street stands clear of whatever is near it: a free block between its head and anything else
+    const lamps: [number, number][] = [[-4, -8], [4, -8], [-4, 8], [4, 8]];
+    for (const lx of [-60, -30, 30, 60]) lamps.push([lx, -3], [lx, 3]);
+    for (const [lx, lz] of lamps) {
+      // the head is the post and its two arms along x; the cells touching it must be free of anything solid
+      for (let pz = lz - 1; pz <= lz + 1; pz++) {
+        for (let px = lx - 2; px <= lx + 2; px++) {
+          if (pz === lz && Math.abs(px - lx) <= 1) continue;
+          for (let y = 66; y <= 72; y++) expect(IS_SOLID[w.at(px, y, pz - 70)], `plan ${px},${pz} y${y} beside the lamp at ${lx},${lz}`).not.toBe(1);
+        }
+      }
+    }
+  });
+
   it('lies in front of you and covers its plan', () => {
     const { bounds } = build(3);
     expect(bounds.x1 - bounds.x0 + 1).toBe(PALE_TOWN.halfX * 2);
