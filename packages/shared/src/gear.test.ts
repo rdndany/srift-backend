@@ -541,3 +541,81 @@ describe('the shops', () => {
     expect(s.coins).toBe(before - stock[i].price);
   });
 });
+
+describe('a weapon this hero is not ready for', () => {
+  const rightClick = (): InputFrame => ({ ...idle(), right: true });
+
+  it('can be held but does not strike, and says why; at the level it works', () => {
+    const hitBy = (level: number) => {
+      const s = make('warrior');
+      s.inventory.set(0, piece(I.GREATSWORD, 2, level, 'warrior', [['might', 3]]));
+      s.selectSlot(0);
+      s.tick(idle());
+      s.drainEvents();
+      const m = s.mobs.spawn('zombie', s.body.x + 1, s.body.y, s.body.z);
+      const before = m.health;
+      s.attackMob(m);
+      const toast = s.drainEvents().find((e) => e.t === 'toast');
+      return { lost: before - m.health, toast: toast && toast.t === 'toast' ? toast.text : null, held: s.held?.id };
+    };
+    const low = hitBy(20);
+    expect(low.held).toBe(I.GREATSWORD); // it is in the hand
+    expect(low.lost).toBe(0);
+    expect(low.toast).toBe('Requires level 20.');
+    const fit = hitBy(1);
+    expect(fit.lost).toBeGreaterThan(0);
+    expect(fit.toast).toBeNull();
+  });
+
+  it('does not cast: a staff of a higher level makes no bolt and spends nothing', () => {
+    const cast = (level: number) => {
+      const s = make('mage');
+      s.inventory.set(0, piece(I.STAFF, 2, level, 'mage', [['arcane', 3]]));
+      s.selectSlot(0);
+      s.tick(idle());
+      s.drainEvents();
+      const resource = s.cls!.resource;
+      s.tick(rightClick());
+      const toast = s.drainEvents().find((e) => e.t === 'toast');
+      return { bolts: s.mobs.arrows.length, spent: resource - s.cls!.resource, toast: toast && toast.t === 'toast' ? toast.text : null };
+    };
+    const low = cast(20);
+    expect(low.bolts).toBe(0);
+    expect(low.spent).toBeLessThanOrEqual(0);
+    expect(low.toast).toBe('Requires level 20.');
+    expect(cast(1).bolts).toBe(1);
+  });
+
+  it('is not nagged about on every frame of a held button', () => {
+    const s = make('mage');
+    s.inventory.set(0, piece(I.STAFF, 2, 20, 'mage', [['arcane', 3]]));
+    s.selectSlot(0);
+    s.tick(idle());
+    s.drainEvents();
+    for (let i = 0; i < 10; i++) s.tick(rightClick());
+    expect(s.drainEvents().filter((e) => e.t === 'toast')).toHaveLength(1);
+  });
+
+  it('is refused by the class too: a Mage cannot strike with a Warrior blade of any level', () => {
+    const s = make('mage');
+    s.inventory.set(0, piece(I.GREATSWORD, 2, 1, 'warrior', [['might', 3]]));
+    s.selectSlot(0);
+    s.tick(idle());
+    s.drainEvents();
+    const m = s.mobs.spawn('zombie', s.body.x + 1, s.body.y, s.body.z);
+    const before = m.health;
+    s.attackMob(m);
+    expect(m.health).toBe(before);
+  });
+
+  it('a plain weapon with no level asks for nothing', () => {
+    const s = make('warrior');
+    s.inventory.set(0, makeStack(I.GREATSWORD, 1));
+    s.selectSlot(0);
+    s.tick(idle());
+    const m = s.mobs.spawn('zombie', s.body.x + 1, s.body.y, s.body.z);
+    const before = m.health;
+    s.attackMob(m);
+    expect(m.health).toBeLessThan(before);
+  });
+});

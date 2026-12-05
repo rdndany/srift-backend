@@ -168,8 +168,11 @@ const TAKES_THE_BUTTON: ReadonlySet<ItemUse> = new Set<ItemUse>(['xp_bottle', 'p
 
 export const CREATIVE_HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.GLASS, B.SAND, B.GLOWSTONE];
 
-/** What a death costs: this share of the experience, and this share of the durability of the armor, shield and tool you have equipped (never breaking them). */
-export const DEATH_XP_LOSS = 0.25;
+/**
+ * What a death costs: this share of the experience (none: a hero keeps its level and its experience), and this share of the durability of
+ * the armor, shield and tool you have equipped (never breaking them).
+ */
+export const DEATH_XP_LOSS = 0;
 export const DEATH_WEAR = 0.2;
 const DEATH_WEAR_PERCENT = Math.round(DEATH_WEAR * 100);
 
@@ -450,6 +453,8 @@ export class Player implements EffectOwner {
   private bowCharge = 0;
   /** Seconds before the next bolt of a staff, wand or spellbook. */
   private castCooldown = 0;
+  /** Seconds until the next "you cannot use that yet" toast for a held weapon (so a held button does not flood). */
+  private weaponNotice = 0;
   /** What the last input frame asked for, so a roll goes the way the player was moving. */
   private moveIn = { forward: 0, strafe: 0 };
 
@@ -1115,7 +1120,23 @@ export class Player implements EffectOwner {
   /** The held stack when its enchantments act (an enchanted book in the hand does nothing). */
   private enchHeld(): ItemStack | null {
     const h = this.held;
-    return h && h.ench && !getItem(h.id).storesEnchants ? h : null;
+    // (a piece this hero has not the level or the class for does nothing yet: no glyph of it acts)
+    return h && h.ench && !getItem(h.id).storesEnchants && gearUsable(h, this.gearWearer()) ? h : null;
+  }
+
+  /**
+   * True when the piece in hand needs a higher level or another class: it can be held and looked at, but it cannot strike, cast or
+   * be drawn, and none of its base damage or glyphs count. Says why (toast, not more than once in a moment) unless `quiet`.
+   */
+  private weaponBlocked(quiet = false): boolean {
+    const held = this.held;
+    const why = held ? gearRefuse(held, this.gearWearer()) : null;
+    if (!why) return false;
+    if (!quiet && this.weaponNotice <= 0) {
+      this.weaponNotice = 1.5;
+      this.emit({ t: 'toast', text: why });
+    }
+    return true;
   }
 
   /** What the held tool's enchantments do to a block that is being broken. */
@@ -2310,6 +2331,7 @@ export class Player implements EffectOwner {
   /** `dist`: how far along the line of sight the mob was hit (a stab of the off hand needs it close: see `STAB_REACH`). */
   attackMob(mob: Mob, dist = 0): void {
     if (mob.def.invulnerable) return;
+    if (this.weaponBlocked()) return; // a weapon this hero is too low a level (or the wrong class) for does not strike
     this.leaveMount(); // a quest giver is spoken to, not struck
     const held = this.held;
     const item = held ? getItem(held.id) : null;
@@ -2361,6 +2383,7 @@ export class Player implements EffectOwner {
   /** A blow against the other fighter of a duel that has started. A bow does not poke; the off-hand dagger does. */
   private attackPlayer(foe: Player, dist: number): void {
     if (this.duelTarget !== foe || foe.duelTarget !== this) return;
+    if (this.weaponBlocked()) return;
     const held = this.held;
     const item = held ? getItem(held.id) : null;
     const tool = item ? item.tool : null;
@@ -2424,6 +2447,7 @@ export class Player implements EffectOwner {
     this.showStab = Math.min(9, this.showStab + dt);
     this.castCooldown -= dt;
     this.lockedNotice -= dt;
+    this.weaponNotice -= dt;
     this.wildHint -= dt;
     if (this.emberCooldown > 0) this.emberCooldown = Math.max(0, this.emberCooldown - dt);
     if (!f.right) this.emberHeld = false;
@@ -2711,10 +2735,11 @@ export class Player implements EffectOwner {
     // ---- bow (a rider has to get off to draw it) ----
     const aims = item?.use === 'bow' || item?.use === 'crossbow';
     if (this.mountId && f.right && aims) this.leaveMount();
-    this.updateBow(dt, f, aims && held ? held : null);
+    if (aims && f.right && this.weaponBlocked()) this.bowCharge = 0;
+    this.updateBow(dt, f, aims && held && !this.weaponBlocked(true) ? held : null);
 
     // ---- staff, wand, spellbook: right-click casts ----
-    if (f.right && item?.weapon?.kind === 'spell' && this.castCooldown <= 0) this.castWeapon(item.weapon, item.id);
+    if (f.right && item?.weapon?.kind === 'spell' && this.castCooldown <= 0 && !this.weaponBlocked()) this.castWeapon(item.weapon, item.id);
 
     // The player's own view swings the main hand as soon as the button is down, hit or miss. Others only see swingAge.
     this.seenSwing(f, item);

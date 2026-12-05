@@ -2,6 +2,7 @@ import './loadEnv';
 import { DEFAULT_LAND_CONFIG, DEFAULT_SERVER_PORT, type LandConfigOverride } from '@solrift/shared';
 import { parseIdList } from './admin';
 import { SqliteRepo } from './db';
+import { Crowd } from './crowd';
 import { DEV_ORIGINS, createGameServer } from './server';
 import { TokenService, tokenChainFromEnv, tokenConfigFromEnv } from './token';
 
@@ -83,6 +84,15 @@ const server = createGameServer({
 const port = await server.listen(PORT);
 console.log(`[solrift] server listening on :${port} (${WORLD_KIND === 'adventure' ? 'adventure world' : `seed ${WORLD_SEED}`}, db ${DATABASE_PATH})`);
 console.log(`[solrift] token: ${!TOKEN_CONFIG.mint ? 'not live (no TOKEN_MINT)' : `${TOKEN_CONFIG.mint} on ${TOKEN_CONFIG.cluster}, withdrawals ${server.token.canWithdraw ? 'open' : 'closed (no TREASURY_KEYPAIR)'}`}`);
+
+// The crowd (BOTS=1): a few of the server's own characters so a quiet server is not an empty one. They are guests that earn and keep nothing,
+// they give way to real players (none left at BOTS_FADE_AT of them), and they say so when asked. See crowd.ts and docs/CROWD.md.
+if (process.env.BOTS === '1') {
+  const max = Math.max(1, Math.min(20, Number(process.env.BOTS_MAX ?? 8) || 8));
+  const fadeAt = Math.max(2, Number(process.env.BOTS_FADE_AT ?? 10) || 10);
+  new Crowd(server.room, { max, fadeAt });
+  console.log(`[solrift] crowd: up to ${max} bots, gone at ${fadeAt} real players`);
+}
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {

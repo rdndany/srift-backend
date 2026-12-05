@@ -163,7 +163,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   const http = createServer((req, res) => {
     if (req.url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, players: room.playerCount, maxPlayers: room.capacity, connections: wss.clients.size, protocol: PROTOCOL_VERSION, room: room.stats(), memoryMb: Math.round(process.memoryUsage().rss / 1e6) }));
+      res.end(JSON.stringify({ ok: true, players: room.playerCount, bots: room.crowdSize, maxPlayers: room.capacity, connections: wss.clients.size, protocol: PROTOCOL_VERSION, room: room.stats(), memoryMb: Math.round(process.memoryUsage().rss / 1e6) }));
       return;
     }
     // The Auction House for the website (`/api/market` there): public to read, and an account sees its own auctions and mail too.
@@ -187,7 +187,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         account?.id ?? null,
       );
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ view, players: room.playerCount, max: room.capacity, now: Date.now(), user: account?.displayName ?? null }));
+      res.end(JSON.stringify({ view, players: room.playerCount, bots: room.crowdSize, max: room.capacity, now: Date.now(), user: account?.displayName ?? null }));
       return;
     }
     void authRoutes(req, res)
@@ -287,6 +287,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
       kind: room.kind,
       serverTime: Date.now(),
       players: room.playerCount,
+      bots: room.crowdSize,
       max: room.capacity,
       user: account?.displayName ?? null,
     });

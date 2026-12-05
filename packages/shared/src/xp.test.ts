@@ -348,17 +348,20 @@ describe('earning experience in a session', () => {
 });
 
 describe('dying and saving', () => {
-  it('death costs a quarter of the experience, and drops nothing', () => {
+  it('death costs no experience and no level, and drops nothing', () => {
     const { s } = make();
     s.addXp(totalForLevel(10) + 3);
     const before = s.xp.total;
     s.vitals.damage(100, 'generic');
     s.tick(idle());
     expect(s.screen).toBe('dead');
-    expect(s.xp.total).toBe(Math.floor(before * 0.75));
-    expect(s.xp.level).toBeLessThan(10);
-    expect(s.xp.level).toBeGreaterThan(6);
+    expect(s.xp.total).toBe(before);
+    expect(s.xp.level).toBe(10);
     expect(s.drops.count).toBe(0);
+    // ...and it stays so through the respawn.
+    s.apply({ t: 'respawn' });
+    expect(s.xp.total).toBe(before);
+    expect(s.xp.level).toBe(10);
   });
 
   it('death with no experience costs none, and the dead earn none', () => {
@@ -371,14 +374,14 @@ describe('dying and saving', () => {
     s.apply({ t: 'respawn' });
   });
 
-  it('says what a death cost', () => {
+  it('does not say that a death cost experience', () => {
     const { s } = make();
     s.addXp(totalForLevel(10));
     s.drainEvents();
     s.vitals.damage(100, 'generic');
     s.tick(idle());
-    const toast = s.drainEvents().find((e) => e.t === 'toast');
-    expect(toast && toast.t === 'toast' && /experience/.test(toast.text)).toBe(true);
+    const toast = s.drainEvents().find((e) => e.t === 'toast' && /experience/.test(e.text));
+    expect(toast).toBeUndefined();
   });
 
   it('level and bar survive a save and a load', () => {

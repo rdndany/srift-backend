@@ -9,7 +9,7 @@ export const DEFAULT_SERVER_PORT = 8787;
 export type ClientMessage = { t: 'hello'; v: number; name: string } | { t: 'ping'; ts: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; v: number; seed: number; kind?: WorldKind; serverTime: number; players: number; max?: number; user: string | null }
+  | { t: 'welcome'; v: number; seed: number; kind?: WorldKind; serverTime: number; players: number; bots?: number; max?: number; user: string | null }
   | { t: 'pong'; ts: number; serverTime: number }
   | { t: 'error'; message: string };
 

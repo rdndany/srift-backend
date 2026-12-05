@@ -588,8 +588,36 @@ export class GameRoom {
     return true;
   }
 
+  /** Everyone in the room, the crowd (see `crowd.ts`) included: it is `crowdSize` of them, which the server also reports as `bots`. */
   get playerCount(): number {
     return this.members.size;
+  }
+
+  /** The people in the room who are not the crowd (what the crowd's size is cut by). */
+  get realCount(): number {
+    return this.members.size - this.bots.size;
+  }
+
+  /** The members that are the server's own crowd: guests that earn nothing, are never saved, and give way to any real player. */
+  private readonly bots = new Set<number>();
+  private readonly tickHooks: (() => void)[] = [];
+
+  /** Run `fn` at the start of every tick, before the players' input is applied (the crowd feeds its own input here). */
+  onTick(fn: () => void): void {
+    this.tickHooks.push(fn);
+  }
+
+  /** Put one of the crowd in as a guest (no wallet, no account: it can earn, win and keep nothing). Null when the room has no space. */
+  joinCrowd(conn: RoomConnection, name: string, classId: ClassId | null): number | null {
+    if (this.members.size >= this.capacity) return null;
+    const id = this.join(conn, name, null, null, classId, null);
+    if (id !== null) this.bots.add(id);
+    return id;
+  }
+
+  /** How many of the room's members are the crowd. */
+  get crowdSize(): number {
+    return this.bots.size;
   }
 
   /** The saved record of a signed-in character (what it carries and has done), fresh if it is in the room right now. Null: it never played here. */
@@ -1024,9 +1052,16 @@ export class GameRoom {
       this.leave(earlier.id);
       earlier.conn.close('signed in from another place');
     }
+    // The crowd gives way: when the room is full, a real player takes the place of one of them.
     if (this.members.size >= this.capacity) {
-      conn.send({ t: 'kicked', reason: 'server full' });
-      return null;
+      const spare = this.bots.values().next();
+      if (spare.done) {
+        conn.send({ t: 'kicked', reason: 'server full' });
+        return null;
+      }
+      const gone = this.members.get(spare.value);
+      this.leave(spare.value);
+      gone?.conn.close('making room');
     }
     const name = this.uniqueName(wantedName);
     // (a guest has no account: it can look at the Auction House, not use it)
@@ -1075,6 +1110,7 @@ export class GameRoom {
       console.error(`[solrift] saving player ${m.name} failed`, err);
     }
     this.members.delete(id);
+    this.bots.delete(id);
     if (m.trade) this.endTrade(m, `${m.name} left: the trade was called off.`);
     if (m.duel) this.endDuel(m.duel, `${m.name} left. The duel is over.`);
     this.broadcast({ t: 'notice', text: `${m.name} left` });
@@ -2288,6 +2324,13 @@ export class GameRoom {
     const dt = 1 / this.tickHz;
     this.tickCount++;
     if (this.opts.store && this.tickCount % Math.round(this.tickHz * (this.opts.autosaveSeconds ?? 30)) === 0) this.save();
+    for (const hook of this.tickHooks) {
+      try {
+        hook();
+      } catch (err) {
+        console.error('[solrift] a tick hook failed', err);
+      }
+    }
     const all = [...this.members.values()];
 
     for (const m of all) {
