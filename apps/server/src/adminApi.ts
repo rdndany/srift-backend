@@ -6,6 +6,7 @@ import { AuthError, SESSION_COOKIE, json, readBody, readCookie, type AuthService
 import type { Account, Repo } from './db';
 import type { GameRoom } from './room';
 import type { RoomStore } from './roomStore';
+import { formatDuration, type ServerLog } from './serverLog';
 import type { TokenService } from './token';
 
 /**
@@ -53,6 +54,8 @@ export interface AdminDeps {
   databasePath?: string;
   trustProxy: boolean;
   now?: () => number;
+  /** Joins, disconnects and slow ticks. */
+  log: ServerLog;
 }
 
 const short = (wallet: string): string => (wallet.length > 12 ? `${wallet.slice(0, 4)}...${wallet.slice(-4)}` : wallet);
@@ -75,11 +78,28 @@ export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
   const startedAt = now();
   const samples: Sample[] = [];
   const hits = new Map<string, { count: number; reset: number }>();
+  let overrunsAt = 0;
+  // The first sample is for the charts only. The socket server is not up yet, so a log line here would say 0 connections.
+  let logReady = false;
 
   const sample = (): void => {
     const w = room.adminWorld();
-    samples.push({ at: now(), players: w.players, bots: w.bots, tickMs: Math.round(room.stats().tickMsAvg * 100) / 100, memoryMb: Math.round(process.memoryUsage().rss / 1e6) });
+    const st = room.stats();
+    const memoryMb = Math.round(process.memoryUsage().rss / 1e6);
+    samples.push({ at: now(), players: w.players, bots: w.bots, tickMs: Math.round(st.tickMsAvg * 100) / 100, memoryMb });
     if (samples.length > SAMPLE_KEEP) samples.shift();
+    const fresh = Math.max(0, st.overruns - overrunsAt);
+    overrunsAt = st.overruns;
+    if (!logReady) {
+      logReady = true;
+      return;
+    }
+    const conn = deps.connections();
+    deps.log.note(
+      'status',
+      'info',
+      `${w.players} in the world (${w.bots} bots), ${conn} connection${conn === 1 ? '' : 's'}, tick ${Math.round(st.tickMsAvg)} ms average, ${fresh} slow this minute, worst ${formatDuration(st.tickMsMax)}, ${memoryMb} MB`,
+    );
   };
   sample();
   const timer = setInterval(sample, SAMPLE_MS);
@@ -267,6 +287,33 @@ export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
           case '/admin/audit':
             json(res, 200, { entries: parseAudit(store.getJson(AUDIT_KEY)).reverse() }, noStore);
             return true;
+          case '/admin/log': {
+            const since = Number(url.searchParams.get('since') ?? 0);
+            const st = room.stats();
+            const w = room.adminWorld();
+            json(
+              res,
+              200,
+              {
+                lines: deps.log.after(Number.isFinite(since) ? since : 0),
+                head: deps.log.head,
+                now: {
+                  at: now(),
+                  players: w.players,
+                  bots: w.bots,
+                  connections: deps.connections(),
+                  tickMsAvg: Math.round(st.tickMsAvg * 10) / 10,
+                  tickMsMax: Math.round(st.tickMsMax),
+                  overruns: st.overruns,
+                  memoryMb: Math.round(process.memoryUsage().rss / 1e6),
+                  freeMb: Math.round(freemem() / 1e6),
+                  uptimeSec: Math.round((now() - startedAt) / 1000),
+                },
+              },
+              noStore,
+            );
+            return true;
+          }
           default:
             throw new AuthError(404, 'not found');
         }

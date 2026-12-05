@@ -248,6 +248,8 @@ export interface RoomOptions {
   kickScore?: number;
   /** Called for every strike and kick (logging, metrics). */
   onViolation?: (info: { id: number; name: string; reason: string; points: number; score: number; kicked: boolean }) => void;
+  /** A tick that took at least a second, so the game was frozen for that long. `saved` is true when this tick wrote the world. */
+  onStall?: (info: { ms: number; saved: boolean }) => void;
 }
 
 /** What a misbehaving client costs, in suspicion points. The score decays by 1 per second. */
@@ -1878,6 +1880,11 @@ export class GameRoom {
 
   // ---- the admin dashboard (see adminApi.ts) -----------------------------------------------------
 
+  /** The name a member joined under (null once they have left). The live log keeps its own copy for the disconnect line. */
+  memberName(id: number): string | null {
+    return this.members.get(id)?.name ?? null;
+  }
+
   /** Everyone in the room as the dashboard lists them (the crowd too, marked). */
   adminPlayers(): AdminPlayerRow[] {
     return [...this.members.values()].map((m) => ({
@@ -2454,17 +2461,23 @@ export class GameRoom {
 
   tick(): void {
     const t0 = performance.now();
-    this.tickInner();
+    const saved = this.tickInner();
     const ms = performance.now() - t0;
     this.stat.tickMsAvg += (ms - this.stat.tickMsAvg) * 0.05;
     if (ms > this.stat.tickMsMax) this.stat.tickMsMax = ms;
     if (ms > 1000 / this.tickHz) this.stat.overruns++;
+    // A tick of a second or more freezes mining, movement and the reply to a ping. The live log names it.
+    if (ms >= 1000) this.opts.onStall?.({ ms, saved });
   }
 
-  private tickInner(): void {
+  private tickInner(): boolean {
     const dt = 1 / this.tickHz;
     this.tickCount++;
-    if (this.opts.store && this.tickCount % Math.round(this.tickHz * (this.opts.autosaveSeconds ?? 30)) === 0) this.save();
+    let saved = false;
+    if (this.opts.store && this.tickCount % Math.round(this.tickHz * (this.opts.autosaveSeconds ?? 30)) === 0) {
+      this.save();
+      saved = true;
+    }
     for (const hook of this.tickHooks) {
       try {
         hook();
@@ -2498,6 +2511,7 @@ export class GameRoom {
     this.watchDuels(all);
     this.flush(all);
     this.keepGroundNotes(all);
+    return saved;
   }
 
   /** The land's clock (putting the wilderness back, letting go of released claims), and telling those who see a claim that it changed. */

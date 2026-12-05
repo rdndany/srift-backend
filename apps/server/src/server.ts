@@ -8,6 +8,7 @@ import { Desk, createDeskRouter } from './desk';
 import { createLeaderboardRouter } from './leaderboard';
 import { SqliteRepo, type Repo } from './db';
 import { GameRoom, STRIKES, type RoomOptions } from './room';
+import { ServerLog, closeTone, describeClose, formatDuration } from './serverLog';
 import { TokenService, createTokenRouter, type TradeMove } from './token';
 
 export interface GameServer {
@@ -19,6 +20,8 @@ export interface GameServer {
   token: TokenService;
   /** The shared multiplayer world. */
   room: GameRoom;
+  /** Joins, disconnects and slow ticks, for the admin dashboard. */
+  log: ServerLog;
   listen(port: number): Promise<number>;
   close(): Promise<void>;
 }
@@ -139,6 +142,9 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   const token = opts.token ? opts.token(repo) : new TokenService(repo.tokens);
   const tokenRoutes = createTokenRouter(auth, token, { trustProxy: opts.trustProxy ?? false });
 
+  const log = new ServerLog();
+  // A stuck tick is logged at once, but not twice in the same two seconds (a stall comes in a burst).
+  let lastStallAt = 0;
   const room = new GameRoom({
     seed: opts.seed,
     store: repo.room,
@@ -153,10 +159,19 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     ...(token.live ? { keys: { count: (wallet: string) => token.keyCount(wallet), take: (wallet: string) => token.takeKey(wallet) } } : {}),
     ...(token.live ? { tokens: { balance: (wallet: string) => token.balance(wallet), commit: (scope: string, moves: readonly TradeMove[], save: () => void) => token.commitTrades(scope, moves, save) } } : {}),
     ...opts.room,
+    onStall: (info) => {
+      opts.room?.onStall?.(info);
+      const t = Date.now();
+      if (t - lastStallAt < 2000) return;
+      lastStallAt = t;
+      log.note('stall', 'warn', `Tick took ${formatDuration(info.ms)}${info.saved ? ' (it was saving the world)' : ''}`);
+    },
   });
 
   // The Camp: what a hero can do from a phone (see desk.ts).
   const deskRoutes = createDeskRouter(auth, new Desk(room, repo.room), room, { trustProxy: opts.trustProxy ?? false });
+  // The socket server is created just below. The dashboard's first sample runs during setup, before it exists.
+  let socketServer: WebSocketServer | undefined;
   // The admin dashboard: only the wallets in ADMIN_WALLETS (see adminApi.ts).
   const adminRoutes = createAdminRouter(auth, {
     room,
@@ -164,9 +179,10 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     store: repo.room,
     token,
     wallets: opts.room?.admins?.wallets ?? [],
-    connections: () => wss.clients.size,
+    connections: () => socketServer?.clients.size ?? 0,
     databasePath: opts.databasePath,
     trustProxy: opts.trustProxy ?? false,
+    log,
   });
   const leaderboardRoutes = createLeaderboardRouter(auth, repo, repo.room, { trustProxy: opts.trustProxy ?? false });
 
@@ -221,7 +237,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   // Snapshots are repetitive JSON, so compressing them cuts the bandwidth per player roughly ten-fold.
   // No context takeover and a small window keep the memory per connection low, and small messages are
   // sent as they are. Incoming messages are limited after decompression, so this is not a zip-bomb door.
-  const wss = new WebSocketServer({
+  const wss = (socketServer = new WebSocketServer({
     server: http,
     maxPayload: 16 * 1024,
     perMessageDeflate: {
@@ -232,7 +248,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
       serverMaxWindowBits: 13,
       concurrencyLimit: 8,
     },
-  });
+  }));
   const openByIp = new Map<string, number>();
   const recentByIp = new Map<string, number[]>();
   const clientIp = (req: IncomingMessage): string => {
@@ -258,17 +274,36 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     recent.push(now0);
     recentByIp.set(ip, recent);
     if ((openByIp.get(ip) ?? 0) >= limits.maxConnectionsPerIp || recent.length > limits.connectsPerMinutePerIp) {
+      log.note('note', 'warn', `Connection from ${ip} refused: too many connections`);
       ws.close(1013, 'too many connections');
       return;
     }
     openByIp.set(ip, (openByIp.get(ip) ?? 0) + 1);
     let invalid = 0;
     let memberId: number | null = null;
+    let joinedName: string | null = null;
+    // Why this socket is ending, set before close or terminate (a terminate carries no reason of its own).
+    let endWhy: string | null = null;
+    let behind = false;
+    const markEnd = (why: string): void => {
+      if (!endWhy) endWhy = why;
+    };
+    const deliver = (msg: { t: string }, serialize?: () => string): void => {
+      if (ws.bufferedAmount > HARD_BUFFER_LIMIT) markEnd(`send buffer full (${Math.round(ws.bufferedAmount / 1e6)} MB queued)`);
+      const result = serialize ? sendWithBackpressure(ws, msg, serialize) : sendWithBackpressure(ws, msg);
+      if (result === 'skipped' && ws.bufferedAmount > SOFT_BUFFER_LIMIT && !behind) {
+        behind = true;
+        log.note('note', 'warn', `${joinedName ?? ip} is falling behind (${Math.round(ws.bufferedAmount / 1e6)} MB queued); snapshots paused`);
+      }
+    };
     const bad = (message: string): void => {
       send(ws, { t: 'error', message });
       invalid++;
       if (memberId !== null) room.strike(memberId, STRIKES.invalidMessage, message);
-      if (invalid > limits.maxInvalidMessages) ws.close(1008, 'too many invalid messages');
+      if (invalid > limits.maxInvalidMessages) {
+        markEnd('too many invalid messages');
+        ws.close(1008, 'too many invalid messages');
+      }
     };
     // Dead connections (a crashed browser, a cut cable) must not hold an account's single seat.
     let alive = true;
@@ -276,6 +311,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     const heartbeat = setInterval(() => {
       if (!alive) {
         if (process.env.LOG_CLOSE === '1') console.log(`[solrift] heartbeat: no pong from member ${memberId}`);
+        markEnd('no reply to the server ping');
         ws.terminate();
         return;
       }
@@ -285,7 +321,10 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     heartbeat.unref();
     // Sockets that never join are not allowed to sit there.
     const joinTimer = setTimeout(() => {
-      if (memberId === null) ws.close(1008, 'join timeout');
+      if (memberId === null) {
+        markEnd('never joined');
+        ws.close(1008, 'join timeout');
+      }
     }, limits.joinTimeoutMs);
     joinTimer.unref();
     // Per-connection rate limit: 100 messages per second (inputs arrive in batches of a few frames).
@@ -319,6 +358,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         count = 0;
       }
       if (++count > 100) {
+        markEnd('too many messages in one second');
         ws.close(1008, 'rate limit');
         return;
       }
@@ -344,9 +384,12 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         // A signed-in account plays under its own name; guests choose one.
         memberId = room.join(
           {
-            send: (m) => sendWithBackpressure(ws, m),
-            sendSnapshot: (snap, playersJson) => sendWithBackpressure(ws, snap, () => withPlayersJson(snap, playersJson)),
-            close: (reason) => ws.close(1000, reason),
+            send: (m) => deliver(m),
+            sendSnapshot: (snap, playersJson) => deliver(snap, () => withPlayersJson(snap, playersJson)),
+            close: (reason) => {
+              markEnd(reason);
+              ws.close(1000, reason);
+            },
             ip,
           },
           account?.displayName ?? msg.name,
@@ -357,13 +400,19 @@ export function createGameServer(opts: GameServerOptions): GameServer {
           account ? (account.class ?? null) : (msg.class ?? null),
           account?.wallet ?? null,
         );
+        if (memberId !== null) {
+          joinedName = room.memberName(memberId);
+          log.note('join', 'info', `${joinedName ?? 'A player'}${account ? '' : ' (guest)'} joined from ${ip}`);
+        }
         return;
       }
       if (memberId !== null) room.receive(memberId, msg);
     });
 
     ws.on('close', (code, reason) => {
+      const why = endWhy ?? describeClose(code, reason.toString());
       if (process.env.LOG_CLOSE === '1') console.log(`[solrift] socket closed: member ${memberId} code ${code} ${reason.toString()} (buffered ${ws.bufferedAmount}, alive ${alive})`);
+      log.note('leave', closeTone(why), joinedName ? `${joinedName} disconnected from ${ip}: ${why}` : `Connection from ${ip} closed before joining: ${why}`);
       clearInterval(heartbeat);
       clearTimeout(joinTimer);
       const open = (openByIp.get(ip) ?? 1) - 1;
@@ -381,6 +430,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
     cloud,
     token,
     room,
+    log,
     listen: (port) =>
       new Promise((resolve) => {
         http.listen(port, () => {

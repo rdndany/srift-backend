@@ -60,7 +60,7 @@ describe('the admin dashboard API', () => {
     expect((await get('/admin/overview')).status).toBe(401); // nobody signed in
     const guest = newWallet();
     const guestCookie = await signIn(guest, 'Nobody');
-    for (const path of ['/admin/me', '/admin/overview', '/admin/players', '/admin/accounts', '/admin/bans', '/admin/chat', '/admin/audit']) {
+    for (const path of ['/admin/me', '/admin/overview', '/admin/players', '/admin/accounts', '/admin/bans', '/admin/chat', '/admin/audit', '/admin/log']) {
       expect((await get(path, guestCookie)).status, path).toBe(403);
     }
     expect((await post('/admin/act', { a: 'announce', text: 'hi' }, guestCookie)).status).toBe(403);
@@ -164,6 +164,27 @@ describe('the admin dashboard API', () => {
     expect(entries[0].by).toMatch(/\.\.\./);
     expect(entries.filter((e) => e.action === 'ban').some((e) => e.detail.includes('Rowdy'))).toBe(true);
     expect(entries[0].action).toBe('unban'); // (the last thing done)
+  });
+
+  it('records a join and a disconnect, with the reason, in the live log', async () => {
+    const w = newWallet();
+    const cookie = await signIn(w, 'Leaver');
+    const { ws } = await enter('Leaver', cookie);
+    ws.close(1000, 'gone');
+    let text = '';
+    const end = Date.now() + 2000;
+    while (Date.now() < end) {
+      const body = (await (await get('/admin/log?since=0', bossCookie)).json()) as { lines: { kind: string; text: string }[]; now: { memoryMb: number } };
+      expect(body.now.memoryMb).toBeGreaterThan(0);
+      const line = body.lines.find((l) => l.kind === 'leave' && l.text.includes('Leaver') && l.text.includes('gone'));
+      if (line) {
+        text = line.text;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    expect(text).toMatch(/Leaver disconnected/);
+    expect((await get('/admin/log', bossCookie)).status).toBe(200);
   });
 
   it('rejects what it does not know', async () => {

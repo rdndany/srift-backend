@@ -89,6 +89,7 @@ describe('connection limits', () => {
     await within(s.closed, 2000);
     await new Promise((r) => setTimeout(r, 50));
     expect(server!.room.playerCount).toBe(0);
+    expect(server!.log.after(0).some((l) => l.kind === 'leave' && l.text.includes('ghost') && l.text.includes('no reply to the server ping'))).toBe(true);
   });
 
   it('keeps a connection that does answer pings', async () => {
