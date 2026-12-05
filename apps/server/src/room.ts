@@ -107,7 +107,7 @@ import {
 import { BUILDINGS, facingOfYaw } from '@solrift/shared';
 import { GROUND_OWNER_SECONDS, GROUND_PICKUP_RANGE, GROUND_SECONDS, cleanQuery, formatNote, type AuctionQuery, type AuctionView, type NoteTier, type SatchelNote, type SatchelView, type TokenMove } from '@solrift/shared';
 import type { RoomStore } from './roomStore';
-import { BANS_KEY, findItem, isAdminIdentity, itemMatches, norm, parseBans, type AdminEvent, type AdminOptions, type Bans } from './admin';
+import { BANS_KEY, findItem, isAdminIdentity, itemMatches, norm, parseBans, type AdminEvent, type AdminOptions, type BanEntry, type Bans } from './admin';
 import { entryOf, findMember, inspectView, socialView, splitTarget } from './social';
 import { GuildRegistry } from './guilds';
 
@@ -260,6 +260,27 @@ export const STRIKES = {
   socialSpam: 0.5,
   forbidden: 3,
 } as const;
+
+/** One person in the room as the admin dashboard lists them. */
+export interface AdminPlayerRow {
+  id: number;
+  name: string;
+  bot: boolean;
+  guest: boolean;
+  admin: boolean;
+  account: string | null;
+  wallet: string | null;
+  cls: ClassId | null;
+  level: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Seconds of mute left (0: not muted). */
+  mutedSeconds: number;
+  ip: string | null;
+  /** The suspicion score (see `strike`). */
+  strikes: number;
+}
 
 export interface RoomStats {
   players: number;
@@ -1853,6 +1874,126 @@ export class GameRoom {
       default:
         this.tell(m, `Unknown command: /${name ?? ''}`);
     }
+  }
+
+  // ---- the admin dashboard (see adminApi.ts) -----------------------------------------------------
+
+  /** Everyone in the room as the dashboard lists them (the crowd too, marked). */
+  adminPlayers(): AdminPlayerRow[] {
+    return [...this.members.values()].map((m) => ({
+      id: m.id,
+      name: m.name,
+      bot: this.bots.has(m.id),
+      guest: !m.key,
+      admin: m.admin,
+      account: m.key,
+      wallet: m.wallet,
+      cls: m.player.cls?.classId ?? null,
+      level: m.player.cls?.level ?? 0,
+      x: Math.round(m.player.body.x),
+      y: Math.round(m.player.body.y),
+      z: Math.round(m.player.body.z),
+      mutedSeconds: this.muted(m) ? Math.ceil((m.mutedUntil - this.tickCount) / this.tickHz) : 0,
+      ip: m.ip,
+      strikes: Math.round(m.score * 10) / 10,
+    }));
+  }
+
+  /** What the dashboard shows of the world and the room. */
+  adminWorld(): { kind: WorldKind; seed: number; tickHz: number; tick: number; capacity: number; players: number; bots: number; mobs: number; mode: SaveMode; cheats: boolean; stored: boolean } {
+    return {
+      kind: this.kind,
+      seed: this.seed,
+      tickHz: this.tickHz,
+      tick: this.tickCount,
+      capacity: this.capacity,
+      players: this.playerCount,
+      bots: this.crowdSize,
+      mobs: this.realm.mobs.mobs.length,
+      mode: this.opts.mode ?? 'survival',
+      cheats: !!this.opts.cheats,
+      stored: !!this.opts.store,
+    };
+  }
+
+  /** The bans, newest first, each with the key it is kept under (a wallet or a character id). */
+  adminBans(): (BanEntry & { key: string })[] {
+    return Object.entries(this.bans())
+      .map(([key, b]) => ({ key, ...b }))
+      .sort((a, b) => b.at - a.at);
+  }
+
+  private adminNote(by: string, action: string, detail: string): void {
+    this.opts.onAdmin?.({ name: by, account: null, action: `dashboard ${action}`, detail });
+  }
+
+  /** Put somebody out. Returns why it could not be done, or null. */
+  adminKick(id: number, reason: string, by: string): string | null {
+    const m = this.members.get(id);
+    if (!m) return 'That player is not in the game any more.';
+    if (m.admin) return 'An admin cannot be kicked from here.';
+    this.adminNote(by, 'kick', `${m.name} ${reason}`.trim());
+    this.kick(id, reason ? `kicked by an admin: ${reason.slice(0, 80)}` : 'kicked by an admin');
+    return null;
+  }
+
+  adminMute(id: number, minutes: number, by: string): string | null {
+    const m = this.members.get(id);
+    if (!m) return 'That player is not in the game any more.';
+    if (m.admin) return 'An admin cannot be muted from here.';
+    if (this.bots.has(id)) return 'That is one of the server bots.';
+    const mins = Math.max(1, Math.min(1440, Math.floor(minutes) || 10));
+    m.mutedUntil = this.tickCount + mins * 60 * this.tickHz;
+    this.adminNote(by, 'mute', `${m.name} ${mins} min`);
+    this.tell(m, `You have been muted for ${mins} minutes.`);
+    return null;
+  }
+
+  adminUnmute(id: number, by: string): string | null {
+    const m = this.members.get(id);
+    if (!m) return 'That player is not in the game any more.';
+    m.mutedUntil = 0;
+    this.adminNote(by, 'unmute', m.name);
+    this.tell(m, 'You can chat again.');
+    return null;
+  }
+
+  /**
+   * Ban a wallet (or, with no wallet, a character), whether or not it is in the game: nobody of that wallet gets in again, and the ones
+   * in now are put out. Returns why it could not be done, or null. An admin's wallet cannot be banned.
+   */
+  adminBan(who: { key: string; name: string; wallet: string | null }, reason: string, by: string): string | null {
+    if (!this.opts.store) return 'Bans need the server database.';
+    if (isAdminIdentity(this.opts.admins, who.key, who.wallet)) return 'An admin cannot be banned.';
+    const id = who.wallet ?? who.key;
+    const bans = this.bans();
+    bans[id] = { name: who.name, by, reason: reason.slice(0, 80), at: Date.now() };
+    this.opts.store.setJson(BANS_KEY, bans);
+    this.adminNote(by, 'ban', `${who.name} (${id}) ${reason}`.trim());
+    for (const m of [...this.members.values()]) {
+      if (m.wallet === id || m.key === id || m.key === who.key) this.kick(m.id, reason ? `banned: ${reason.slice(0, 80)}` : 'banned');
+    }
+    return null;
+  }
+
+  adminUnban(key: string, by: string): string | null {
+    if (!this.opts.store) return 'Bans need the server database.';
+    const bans = this.bans();
+    const b = bans[key];
+    if (!b) return 'That ban is gone already.';
+    delete bans[key];
+    this.opts.store.setJson(BANS_KEY, bans);
+    this.adminNote(by, 'unban', b.name);
+    return null;
+  }
+
+  adminAnnounce(text: string, by: string): string | null {
+    const t = text.trim().slice(0, 200);
+    if (!t) return 'Write something first.';
+    this.adminNote(by, 'announce', t);
+    this.broadcast({ t: 'notice', text: `[Admin] ${t}` });
+    this.logChat('', `[Admin] ${t}`);
+    return null;
   }
 
   // ---- admin mode ----------------------------------------------------------------

@@ -128,6 +128,8 @@ export class AuthService {
 
   /** What outfit a character wears (set by a server that has a token: the choice is kept with the token's records). */
   outfitOf?: (accountId: string, wallet: string, cls: ClassId | null) => string | null;
+  /** Whether this wallet may open the admin dashboard (the wallets in ADMIN_WALLETS). Set by the game server. */
+  isAdmin?: (wallet: string) => boolean;
 
   /** The signed-in character as the client sees it, with the wallet's other characters to choose from. */
   view(account: Account): PublicAccount {
@@ -141,6 +143,7 @@ export class AuthService {
       class: account.class,
       characters: this.repo.listCharacters(account.wallet).map((c) => ({ id: c.id, displayName: c.displayName, look: c.look as number, outfit: outfit(c.id, c.class), class: c.class })),
       maxCharacters: this.repo.maxCharacters(account.wallet),
+      admin: this.isAdmin?.(account.wallet) ?? false,
     };
   }
 
@@ -265,6 +268,8 @@ export interface PublicAccount {
   /** All of the wallet's characters (oldest first), so the client can offer them. */
   characters: { id: string; displayName: string; look: number; outfit: string | null; class: ClassId | null }[];
   maxCharacters: number;
+  /** This wallet is on the server's admin list, so the site may offer the dashboard. The dashboard still checks again itself. */
+  admin: boolean;
 }
 
 export interface RouterOptions {

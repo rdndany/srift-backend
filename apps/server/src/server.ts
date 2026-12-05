@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { createAdminRouter } from './adminApi';
 import { PROTOCOL_VERSION, isClientMessage, parseNetClientMessage, type NetServerMessage, type ServerMessage } from '@solrift/shared';
 import { AuthService, SESSION_COOKIE, createAuthRouter, readCookie } from './auth';
 import { CloudService, createCloudRouter, type CloudServiceOptions } from './cloud';
@@ -24,6 +25,8 @@ export interface GameServer {
 
 export interface GameServerOptions {
   seed: number;
+  /** The database file (the admin dashboard shows its size). */
+  databasePath?: string;
   /** Browser origins allowed to sign in. Defaults to the local dev and test web servers. */
   origins?: string[];
   /** Account/session storage. Defaults to a throwaway in-memory SQLite database. */
@@ -117,6 +120,8 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   const marketByIp = new Map<string, number[]>();
   const repo = opts.repo ?? new SqliteRepo(':memory:');
   const auth = new AuthService(repo, { origins: opts.origins ?? DEV_ORIGINS, chainId: opts.chainId });
+  const adminWallets = opts.room?.admins?.wallets ?? [];
+  auth.isAdmin = (wallet) => adminWallets.includes(wallet);
   const authRoutes = createAuthRouter(auth, {
     secureCookies: opts.secureCookies ?? false,
     cookieDomain: opts.cookieDomain,
@@ -152,6 +157,17 @@ export function createGameServer(opts: GameServerOptions): GameServer {
 
   // The Camp: what a hero can do from a phone (see desk.ts).
   const deskRoutes = createDeskRouter(auth, new Desk(room, repo.room), room, { trustProxy: opts.trustProxy ?? false });
+  // The admin dashboard: only the wallets in ADMIN_WALLETS (see adminApi.ts).
+  const adminRoutes = createAdminRouter(auth, {
+    room,
+    repo,
+    store: repo.room,
+    token,
+    wallets: opts.room?.admins?.wallets ?? [],
+    connections: () => wss.clients.size,
+    databasePath: opts.databasePath,
+    trustProxy: opts.trustProxy ?? false,
+  });
   const leaderboardRoutes = createLeaderboardRouter(auth, repo, repo.room, { trustProxy: opts.trustProxy ?? false });
 
   // What the token shop puts in a wallet's Stash, and what the lobby shows a hero wearing (it is in the outfit slot of the saved hero).
@@ -195,6 +211,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
       .then((handled) => handled || tokenRoutes(req, res))
       .then((handled) => handled || leaderboardRoutes(req, res))
       .then((handled) => handled || deskRoutes(req, res))
+      .then((handled) => handled || adminRoutes(req, res))
       .then((handled) => {
         if (!handled) res.writeHead(404).end();
       });

@@ -52,6 +52,7 @@ const TOKEN_CHAIN = tokenChainFromEnv(TOKEN_CONFIG, process.env);
 
 const server = createGameServer({
   seed: WORLD_SEED,
+  databasePath: DATABASE_PATH,
   origins: ORIGINS,
   repo: new SqliteRepo(DATABASE_PATH),
   token: (repo) => new TokenService(repo.tokens, TOKEN_CONFIG, TOKEN_CHAIN),

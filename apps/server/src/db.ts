@@ -87,7 +87,24 @@ export interface Repo {
   noteIsleDays(accountId: string, days: number, now: number): number;
   /** Survival Island, longest survival first. A tie keeps whoever reached that day first. */
   isleBoard(limit: number): { name: string; days: number }[];
+  /** Head counts for the admin dashboard: characters, wallets, and how many are new or came back in the last day and week. */
+  accountStats(now: number): AccountStats;
+  /** Characters (and empty accounts) whose name, wallet or id holds the text, the ones seen last first. */
+  searchAccounts(query: string, limit: number): Account[];
   close(): void;
+}
+
+export interface AccountStats {
+  /** Characters that were made (an account with a look). */
+  characters: number;
+  /** Wallets that ever signed in. */
+  wallets: number;
+  newDay: number;
+  newWeek: number;
+  activeDay: number;
+  activeWeek: number;
+  /** Sessions that have not expired. */
+  sessions: number;
 }
 
 export class NameTakenError extends Error {
@@ -212,6 +229,32 @@ export class SqliteRepo implements Repo {
     if (last) this.db.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?').run(now, last.id);
     else this.db.prepare('INSERT INTO accounts (id, wallet, display_name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), wallet, defaultName(), now, now);
     return toAccount(this.db.prepare('SELECT * FROM accounts WHERE wallet = ? ORDER BY last_login_at DESC, created_at DESC LIMIT 1').get(wallet) as unknown as AccountRow);
+  }
+
+  accountStats(now: number): AccountStats {
+    const one = (sql: string, ...args: number[]): number => (this.db.prepare(sql).get(...args) as unknown as { n: number }).n;
+    const DAY = 86_400_000;
+    return {
+      characters: one('SELECT COUNT(*) AS n FROM accounts WHERE look IS NOT NULL'),
+      wallets: one('SELECT COUNT(DISTINCT wallet) AS n FROM accounts'),
+      newDay: one('SELECT COUNT(*) AS n FROM accounts WHERE look IS NOT NULL AND created_at >= ?', now - DAY),
+      newWeek: one('SELECT COUNT(*) AS n FROM accounts WHERE look IS NOT NULL AND created_at >= ?', now - 7 * DAY),
+      activeDay: one('SELECT COUNT(DISTINCT wallet) AS n FROM accounts WHERE last_login_at >= ?', now - DAY),
+      activeWeek: one('SELECT COUNT(DISTINCT wallet) AS n FROM accounts WHERE last_login_at >= ?', now - 7 * DAY),
+      sessions: one('SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?', now),
+    };
+  }
+
+  searchAccounts(query: string, limit: number): Account[] {
+    const q = query.trim().slice(0, 64);
+    const n = Math.max(1, Math.min(100, Math.floor(limit)));
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = q
+      ? (this.db
+          .prepare("SELECT * FROM accounts WHERE display_name LIKE ? ESCAPE '\\' OR wallet LIKE ? ESCAPE '\\' OR id = ? ORDER BY last_login_at DESC LIMIT ?")
+          .all(like, like, q, n) as unknown as AccountRow[])
+      : (this.db.prepare('SELECT * FROM accounts ORDER BY last_login_at DESC LIMIT ?').all(n) as unknown as AccountRow[]);
+    return rows.map(toAccount);
   }
 
   getAccount(id: string): Account | null {
