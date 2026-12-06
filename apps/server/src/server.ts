@@ -327,7 +327,11 @@ export function createGameServer(opts: GameServerOptions): GameServer {
       }
     }, limits.joinTimeoutMs);
     joinTimer.unref();
-    // Per-connection rate limit: 100 messages per second (inputs arrive in batches of a few frames).
+    // Soft per-connection budget: process this many messages a second, then ignore the rest until
+    // the window rolls. Never disconnect for volume — a hitch, an open mic, or a busy fight can
+    // spike the wire, and kicking for that is worse than dropping a few frames. Abuse is handled
+    // by room strikes / command buckets, not by closing the socket here.
+    const MAX_MESSAGES_PER_SEC = 240;
     let windowStart = Date.now();
     let count = 0;
 
@@ -357,11 +361,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         windowStart = now;
         count = 0;
       }
-      if (++count > 100) {
-        markEnd('too many messages in one second');
-        ws.close(1008, 'rate limit');
-        return;
-      }
+      if (++count > MAX_MESSAGES_PER_SEC) return;
 
       let parsed: unknown;
       try {
