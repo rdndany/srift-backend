@@ -136,7 +136,9 @@ describe('the creative inventory in a session', () => {
     expect(click).toEqual({ t: 'click', slot, button: 0 });
     expect(parseSessionMessage({ t: 'shift', slot })).toEqual({ t: 'shift', slot });
     expect(parseSessionMessage({ t: 'click', slot: MENU_SLOT_MAX + 1, button: 0 })).toBeNull();
-    s.apply(click!);
+    // parseSessionMessage returns the whole SessionMessage union; narrow before apply.
+    if (!click || click.t !== 'click') throw new Error('expected a click');
+    s.apply(click);
     expect(m.cursor).toMatchObject({ id: allItems()[beacon].id });
   });
 
