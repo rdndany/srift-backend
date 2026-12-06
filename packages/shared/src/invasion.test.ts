@@ -502,7 +502,6 @@ describe('the Gilded Tide in the realm', () => {
     expect(s.mobs.toJSON(0, 0, 500).some((m) => isGildedKind(m.kind))).toBe(false);
 
     const coins0 = s.coins;
-    s.setMode('creative');
     for (const m of gilded()) {
       m.sincePlayerHit = 0;
       s.mobs.damage(m, 99999, 0, 0, s.realm.mobEvents, true, false, true);
@@ -558,6 +557,18 @@ describe('the Codex of Aurelion', () => {
 
   it('is an item you right-click, and it says what it does', () => {
     expect(getItem(I.AURELION_CODEX).use).toBe('codex');
+  });
+
+  it('opens in survival and is used up', () => {
+    const s = make('mage', 'survival');
+    s.inventory.set(0, makeStack(I.AURELION_CODEX, 2));
+    expect(s.openCodex(0)).toBe(true);
+    expect(s.inventory.get(0)?.id).toBe(I.AURELION_CODEX);
+    expect(s.inventory.get(0)?.count).toBe(1);
+    const got = pieces(s);
+    expect(got).toHaveLength(1);
+    expect(got[0].gear!.r).toBe(3);
+    expect(s.drainEvents().some((e) => e.t === 'toast' && String(e.text).includes('Survival does not use this.'))).toBe(false);
   });
 
   it('opens into exactly one Epic piece of gear for the class, and is used up', () => {

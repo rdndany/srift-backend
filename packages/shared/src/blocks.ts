@@ -347,6 +347,21 @@ export const compassTileName = (frame: number): string => {
   return f === 0 ? 'compass' : `compass_${f}`;
 };
 
+/** The recovery compass uses the same needle pictures, in its own colour. The first frame is plain `recovery_compass`. */
+export const recoveryCompassTileName = (frame: number): string => {
+  const f = ((Math.round(frame) % COMPASS_FRAMES) + COMPASS_FRAMES) % COMPASS_FRAMES;
+  return f === 0 ? 'recovery_compass' : `recovery_compass_${f}`;
+};
+
+/**
+ * Turns clockwise from straight ahead (0..1) that the recovery compass needle takes so it points at `(dx, dz)`
+ * while you look along `yaw`. Yaw 0 looks north (-z) and grows to the left, so facing the place puts the needle straight up.
+ */
+export function recoveryNeedle(yaw: number, dx: number, dz: number): number {
+  const turns = (Math.atan2(dx, -dz) + yaw) / (Math.PI * 2);
+  return ((turns % 1) + 1) % 1;
+}
+
 export const TOOL_KINDS = ['pickaxe', 'axe', 'shovel', 'sword', 'hoe'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export const TOOL_MATERIALS = ['wood', 'stone', 'iron', 'gold', 'diamond'] as const;
@@ -559,6 +574,9 @@ export const ITEM_TILES = [
   // the cauldron and the brewing stand as they are carried
   'cauldron_item',
   'brewing_stand_item',
+  'totem_of_undying',
+  'recovery_compass',
+  ...Array.from({ length: COMPASS_FRAMES - 1 }, (_, i) => `recovery_compass_${i + 1}`),
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */
@@ -2322,6 +2340,10 @@ export const END_ROD = connectId++;
 DEFS.push(def(BEEHIVE, 'beehive', 'beehive_top', 'beehive_top', 'beehive_side', { hardness: 0.6, tool: 'axe', sound: 'wood' }));
 DEFS.push(def(FLETCHING_TABLE, 'fletching_table', 'fletching_table_top', 'fletching_table_top', 'fletching_table_side', { hardness: 2.5, tool: 'axe', sound: 'wood' }));
 DEFS.push(def(END_ROD, 'end_rod', 'end_rod', 'end_rod', 'end_rod', { solid: false, opaque: false, render: 'cutout', shape: 'chain', hardness: 0, light: 14, sound: 'glass' }));
+/** A town wheel: a gold stone you bet Auren on. Part of Dawnwatch and Highmarket, never in the inventory, and it cannot be broken. */
+export const WHEEL_STONE = connectId++;
+DEFS.push(def(WHEEL_STONE, 'wheel_stone', 'gold_block', 'gold_block', 'gold_block', { hardness: Infinity, light: 10, sound: 'stone' }));
+NO_ITEM_BLOCKS.add(WHEEL_STONE);
 if (connectId >= BLOCK_COUNT) throw new Error('The World Beyond ran past the block id limit');
 
 export function chestId(dir: number, half: number): number {
@@ -2612,7 +2634,7 @@ export const isAnvil = (id: number): boolean => id === B.ANVIL || id === B.ANVIL
 
 /** Blocks with a right-click interface (GUI) rather than placing a block against them. */
 export function isInteractive(id: number): boolean {
-  return signInfo(id) !== null || id === BEACON || id === B.CRAFTING_TABLE || id === B.FURNACE || isChest(id) || id === B.ENCHANTING_TABLE || isAnvil(id) || id === B.GRINDSTONE || isBed(id) || isSwitchable(id) || leverInfo(id) !== null || buttonInfo(id) !== null;
+  return signInfo(id) !== null || id === BEACON || id === WHEEL_STONE || id === B.CRAFTING_TABLE || id === B.FURNACE || isChest(id) || id === B.ENCHANTING_TABLE || isAnvil(id) || id === B.GRINDSTONE || isBed(id) || isSwitchable(id) || leverInfo(id) !== null || buttonInfo(id) !== null;
 }
 
 /** Doors, trapdoors and fence gates open and close when used. */

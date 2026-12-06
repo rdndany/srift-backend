@@ -12,6 +12,7 @@ import { SurfaceRules, strataAt, type Ground } from './surface';
 import { Terrain, newColumnData, type TerrainSource } from './terrain';
 import { Vegetation } from './vegetation';
 import { VillageGenerator, type VillageSite } from './village';
+import type { WheelTableDef } from './wheel';
 
 export { BIOME_NAMES, Biome, FROZEN_BIOMES, HOT_BIOMES, VILLAGE_BIOMES, WATER_BIOMES, type BiomeId, type Column } from './biomes';
 
@@ -179,6 +180,11 @@ export class WorldGenerator {
   readonly villages: VillageGenerator;
   /** Which kind of world this makes ('square' is the flat platform of squareWorld.ts, 'adventure' the quest world of adventure.ts). */
   readonly kind: 'overworld' | 'square' | 'adventure' | 'beyond' | 'showcase' | 'castle' | 'isle' = 'overworld';
+
+  /** The town wheels (a wheel and the terminals that bet on it). None, except in the adventure world. */
+  wheelTables(): WheelTableDef[] {
+    return [];
+  }
 
   /** The land of the world. The World Beyond makes its own (the constructor asks, before anything else is set up). */
   protected createTerrain(seed: number): TerrainSource {

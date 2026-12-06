@@ -207,6 +207,8 @@ export interface SelfView {
   dungeon?: DungeonView;
   /** The rift that is open near this player (its tracker; left out when none is within sight). */
   rift?: RiftView;
+  /** Where you last died, in blocks. Left out until the first death. The recovery compass points here. */
+  death?: { x: number; y: number; z: number };
 }
 
 export interface MenuView {
@@ -450,6 +452,8 @@ export interface Snapshot {
   fires?: number[];
   /** The beacons near you as packed fives `x, y, z, layers, effect` (the effect is its index in `BEACON_EFFECTS` plus one, 0 for none): the client draws their beams. Left out when none are near. */
   beacons?: number[];
+  /** The town wheels near you as packed sevens `x, y, z, index, seat percent, spin percent, wait in tenths of a second`. Left out when none are near. */
+  wheels?: number[];
   /** The signs with writing on them near you, whole: sent when one near you changes or you have walked on, and left out otherwise (the client keeps the last list; an empty one clears it). */
   signs?: SignView[];
   /** Experience orbs near the player (left out when there are none). */

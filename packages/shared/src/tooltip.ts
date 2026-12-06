@@ -248,6 +248,12 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     lines.push({ text: 'Keep it in the hotbar or the off hand: it shows where you stand (X, Y, Z) and the way you face', color: 'good' });
     lines.push({ text: 'Hold it and turn around: the red needle shows where north is', color: 'dim' });
   }
+  if (stack.id === I.RECOVERY_COMPASS) {
+    lines.push({ text: 'Points to the place you last died', color: 'good' });
+    lines.push({ text: 'Until you have died, the needle just spins', color: 'dim' });
+    lines.push({ text: 'Keep it in the hotbar: it shows how far that place is, and the way', color: 'good' });
+    lines.push({ text: 'Crafted from a compass ringed with soul dust', color: 'dim' });
+  }
 
   if (item.use === 'land_surveyor') {
     lines.push({ text: 'Mark the boundaries of your future home. Claim the land, and shape it as you wish.', color: 'good' });
@@ -272,6 +278,12 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     lines.push({ text: `Stand still for ${EMBER_CAST} seconds while it casts. Without a bed it takes you to the village`, color: 'dim' });
     lines.push({ text: `Cooldown: ${formatEmberTime(EMBER_COOLDOWN)}`, color: 'dim' });
     lines.push({ text: 'Hold the right mouse button to use it', color: 'good' });
+  }
+  if (stack.id === I.TOTEM) {
+    lines.push({ text: 'Held in either hand, it saves you from one death and is used up', color: 'good' });
+    lines.push({ text: 'You are left with half a heart. Your health returns, and fire cannot hurt you, for a while', color: 'dim' });
+    lines.push({ text: 'A hero with a class is shielded as well. One in the bags does nothing, and the void spends nothing', color: 'dim' });
+    lines.push({ text: 'Found in the chests a sealed rift leaves behind', color: 'dim' });
   }
   if (stack.id === I.AURELION_CODEX) {
     lines.push({ text: 'Right-click to open it: one piece of Epic gear for your class', color: 'good' });

@@ -3032,6 +3032,7 @@ export class GameRoom {
       ...(p.bossView() ? { boss: p.bossView()! } : {}),
       ...(p.dungeonView() ? { dungeon: p.dungeonView()! } : {}),
       ...(p.riftView() ? { rift: p.riftView()! } : {}),
+      ...(p.lastDeath ? { death: p.lastDeath } : {}),
     };
 
     const players: PlayerView[] = noPlayers ? [] : this.visibleFrames(m).map((f) => f.view);
@@ -3085,6 +3086,7 @@ export class GameRoom {
 
     const beacons: number[] = [];
     for (const b of this.realm.beaconsAround(p.body.x, p.body.z, VIEW_BEACONS)) beacons.push(b.x, b.y, b.z, b.level, b.fx ? BEACON_EFFECTS.indexOf(b.fx) + 1 : 0);
+    const wheels = this.realm.wheels.pack(this.realm.clock(), b.x, b.z, 80);
 
     const drops: DropView[] = [];
     for (const d of this.realm.drops.drops) {
@@ -3158,6 +3160,7 @@ export class GameRoom {
       drops,
       ...(fires.length > 0 ? { fires } : {}),
       ...(beacons.length > 0 ? { beacons } : {}),
+      ...(wheels.length > 0 ? { wheels } : {}),
       ...(signs ? { signs } : {}),
       ...(orbs.length > 0 ? { orbs } : {}),
       ...(bobbers.length > 0 ? { bobbers } : {}),

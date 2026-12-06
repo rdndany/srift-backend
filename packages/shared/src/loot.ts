@@ -130,6 +130,8 @@ export const LOOT_TABLES = {
       e(I.JEWEL_DAWN, 4),
       e(I.JEWEL_RIFT, 3),
       e(I.JEWEL_BLOOM, 2),
+      // A sealed Unstable Rift fills its chests from this table. One totem, rarely.
+      e(I.TOTEM, 2),
     ],
   },
   /** The cache behind a wall of rubble in a tunnel: what a miner left, mostly ore and what it buys. */
@@ -150,6 +152,8 @@ export const LOOT_TABLES = {
       e(I.ENCHANTED_BOOK, 3),
       e(I.EXPERIENCE_BOTTLE, 3, 1, 3),
       e(I.JEWEL_DAWN, 2),
+      // A sealed Faint Rift fills its chests from this table. One totem, rarely.
+      e(I.TOTEM, 1),
     ],
   },
   /** Ruins and camps of the World Beyond: supplies, and the stones and minerals of that land. */
@@ -267,6 +271,8 @@ export const LOOT_TABLES = {
       e(I.JEWEL_RIFT, 4),
       e(I.JEWEL_BLOOM, 3),
       e(I.ENDER_PEARL, 3, 1, 2),
+      // A sealed Raging Rift fills its chests from this table. One totem, more often than the lesser rifts.
+      e(I.TOTEM, 4),
     ],
   },
   /** The Hollow King's hoard (the chest he leaves behind): treasure, glyphs, jewels and a good piece of gear. One of his nine relics comes besides, see hollowKing.ts. */

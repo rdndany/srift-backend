@@ -69,8 +69,9 @@ export const BASH_ANIM = 0.5;
 import { canStayAt, growColumn, growFruit, growVine, isBubbleBloom, isKelp, isSeaPlant, isTillable, isYoungCrop, lookDir, placementFor, placesUpper, ripeCrop, stemFruit } from './plants';
 import { seatDrop } from './shapes';
 import { FLUID_KIND, FLUID_WATER, isFluid, isFluidSource, popsOffInWater } from './fluids';
-import { BEACON, IS_LIQUID, IS_LOG, IS_SOLID, SOUL_SAND, WIGHT_SKULL, cakeId, cakeInfo } from './blocks';
+import { BEACON, IS_LIQUID, IS_LOG, IS_SOLID, SOUL_SAND, WHEEL_STONE, WIGHT_SKULL, cakeId, cakeInfo } from './blocks';
 import { allowedChoice, beaconLevel } from './beacon';
+import { WHEEL_MAX_BET, isWheelBet, isWheelNumber, wheelPayout } from './wheel';
 import { isRail, railPlaced } from './rails';
 import { type Rider, type Vehicle, type VehicleKind } from './vehicles';
 import { raycast, type RayHit } from './raycast';
@@ -351,6 +352,8 @@ export class Player implements EffectOwner {
   sleepTime = 0;
   /** The bed (its head block) to respawn at; null = the world's spawn. */
   spawnPoint: { x: number; y: number; z: number } | null = null;
+  /** Where this player last died, in blocks. The recovery compass points here. Null until the first death. */
+  lastDeath: { x: number; y: number; z: number } | null = null;
   killedBy = '';
   /** Adventure mode: this player's quests (null in every other world). */
   readonly quests: QuestLog | null;
@@ -826,6 +829,9 @@ export class Player implements EffectOwner {
       case 'beacon':
         this.beaconCommand(c);
         return;
+      case 'wheel':
+        this.wheelCommand(c);
+        return;
       case 'party': {
         const reply = this.realm.parties.run(this, c.a, c.name);
         if (reply) this.emit({ t: 'toast', text: reply });
@@ -965,6 +971,10 @@ export class Player implements EffectOwner {
       this.openBeacon(hit.x, hit.y, hit.z);
       return;
     }
+    if (hit.id === WHEEL_STONE) {
+      this.openWheel(hit.x, hit.y, hit.z);
+      return;
+    }
     if (isBed(hit.id)) {
       this.useBed(hit);
       return;
@@ -1046,6 +1056,71 @@ export class Player implements EffectOwner {
     const second = choice.secondary ? (choice.secondary === choice.primary ? ' II' : ` and ${POTION_LABEL[choice.secondary]}`) : '';
     this.emit({ t: 'toast', text: `The beacon hums: ${POTION_LABEL[choice.primary]}${second}` });
     this.realm.pulseBeacons();
+  }
+
+  /** Right-click a wheel terminal: its window opens. A guest (a server bot has no account) is turned away. */
+  private openWheel(x: number, y: number, z: number): void {
+    if (this.spectating || this.vitals.dead || this.world.getBlock(x, y, z) !== WHEEL_STONE) return;
+    if (this.account === null) {
+      this.emit({ t: 'toast', text: 'The wheel does not take a guest.' });
+      return;
+    }
+    const view = this.realm.wheels.window(x, y, z, this.name, this.realm.clock());
+    if (!view) return;
+    this.emit({ t: 'wheelOpen', view });
+  }
+
+  /**
+   * Put Auren on a number for the next spin of the wheel this terminal belongs to. The stake is taken now.
+   * When the wheel stops, the server pays the stake back plus the stake times the number, and only if it stopped there.
+   */
+  private wheelCommand(c: Extract<Command, { t: 'wheel' }>): void {
+    if (this.spectating || this.vitals.dead || this.account === null) return;
+    if (!isWheelBet(c.amount) || !isWheelNumber(c.mult) || this.world.getBlock(c.x, c.y, c.z) !== WHEEL_STONE) return;
+    const e = this.eye();
+    if (Math.hypot(e.x - (c.x + 0.5), e.y - (c.y + 0.5), e.z - (c.z + 0.5)) > BEACON_REACH) return;
+    const claims = this.realm.land;
+    if (claims) {
+      const d = claims.checkUse(this.account, c.x, c.y, c.z, WHEEL_STONE);
+      if (!d.ok) {
+        this.landNotice(d.why ?? 'claim', d.owner);
+        return;
+      }
+    }
+    const now = this.realm.clock();
+    const open = this.realm.wheels.window(c.x, c.y, c.z, this.name, now);
+    if (!open) return;
+    if (open.spinning) {
+      this.emit({ t: 'toast', text: 'The wheel is turning.' });
+      return;
+    }
+    const had = open.bets.find((b) => b.mult === c.mult)?.amount ?? 0;
+    const total = had + c.amount;
+    if (total > WHEEL_MAX_BET) {
+      this.emit({ t: 'toast', text: 'That number cannot hold more than 1,000,000 Auren.' });
+      return;
+    }
+    if (this.coins - c.amount + wheelPayout(total, c.mult) > MAX_COINS) {
+      this.emit({ t: 'toast', text: 'Your purse cannot hold a win that large.' });
+      return;
+    }
+    if (!this.spendCoins(c.amount)) {
+      this.emit({ t: 'toast', text: 'Not enough Auren.' });
+      return;
+    }
+    const why = this.realm.wheels.addBet(c.x, c.y, c.z, this.name, c.mult, c.amount, now);
+    if (why) {
+      this.addCoins(c.amount);
+      this.emit({ t: 'toast', text: why });
+      return;
+    }
+    const wait = Math.max(1, Math.ceil(open.wait));
+    this.emit({
+      t: 'toast',
+      text: had > 0 ? `${c.amount} more on ${c.mult}×. That number now has ${total} Auren.` : `${c.amount} Auren on ${c.mult}×. The wheel spins in ${wait}s.`,
+    });
+    const view = this.realm.wheels.window(c.x, c.y, c.z, this.name, now);
+    if (view) this.emit({ t: 'wheelOpen', view });
   }
 
   /** A beacon's gift: the effect for this long and this strong (a stronger one at work stays, the same one is only made longer). */
@@ -3359,7 +3434,7 @@ export class Player implements EffectOwner {
    * False when the character cannot open one (then the book stays).
    */
   private spillCodex(): boolean {
-    if (this.vitals.dead || this.spectating || this.sleeping || this.mode === 'survival') return false;
+    if (this.vitals.dead || this.spectating || this.sleeping) return false;
     this.dropFromPlayer(this.codexPiece(), 2);
     this.codexOpened(-1);
     return true;
@@ -3374,9 +3449,10 @@ export class Player implements EffectOwner {
     const stack = this.inventory.get(index);
     if (!stack || stack.id !== I.AURELION_CODEX) return false;
     if (this.vitals.dead || this.spectating || this.sleeping) return true;
+    // Survival uses the book up. Creative keeps it, the same way a skill book is kept there.
     if (this.mode === 'survival') {
-      this.emit({ t: 'toast', text: 'Survival does not use this.' });
-      return true;
+      stack.count -= 1;
+      if (stack.count <= 0) this.inventory.set(index, null);
     }
     const piece = this.codexPiece();
     const landed = this.placeOrDrop(piece, index);
@@ -4671,12 +4747,12 @@ export class Player implements EffectOwner {
     return true;
   }
 
-  /** Swap the hand with the off hand. The off hand only takes a shield, an orb, a dagger, a map or torches, so any other tool in hand stays put. */
+  /** Swap the hand with the off hand. The off hand only takes a shield, an orb, a dagger, a totem, a map or torches, so any other tool in hand stays put. */
   swapHands(): void {
     const held = this.held;
     const off = this.offhand.get(0);
     if (held && !holdsInOffhand(held.id)) {
-      this.emit({ t: 'toast', text: 'the off hand only holds a shield, an orb, a dagger, a map or torches' });
+      this.emit({ t: 'toast', text: 'the off hand only holds a shield, an orb, a dagger, a totem, a map or torches' });
       return;
     }
     if (!held && !off) return;
@@ -5269,8 +5345,43 @@ export class Player implements EffectOwner {
     this.aimCache = null;
   }
 
+  /**
+   * A Totem of Undying in the main hand, or failing that the off hand, spends itself and the death does not happen.
+   * Half a heart is left, health returns, fire cannot hurt, and a classed hero is shielded for a moment. The void
+   * spends nothing: falling out of the world would otherwise use a totem on every step. One in the bags does nothing.
+   */
+  private tryTotem(): boolean {
+    if (this.vitals.lastDamage === 'void') return false;
+    const hand = this.held;
+    const off = this.offhand.get(0);
+    const stack = hand?.id === I.TOTEM ? hand : off?.id === I.TOTEM ? off : null;
+    if (!stack) return false;
+    stack.count -= 1;
+    if (stack.count <= 0) {
+      if (stack === hand) this.inventory.set(this.selected, null);
+      else this.offhand.set(0, null);
+    }
+    this.vitals.dead = false;
+    this.vitals.health = 1;
+    this.vitals.untouchable = 2;
+    this.onFire = 0;
+    this.grantPotionFx('regen', 20, 1);
+    this.grantPotionFx('fire', 40, 1);
+    if (this.cls) {
+      this.cls.guardAbsorb(8, 5);
+      this.grantPotionFx('stoneskin', 5, 8);
+    }
+    this.emit({ t: 'toast', text: 'The Totem of Undying saves you. It is used up.' });
+    this.emit({ t: 'totem' });
+    this.emit({ t: 'inv' });
+    return true;
+  }
+
   private die(): void {
     if (this.screen === 'dead') return;
+    // Before the gear wears and the death screen: a totem in either hand stops this death.
+    if (this.tryTotem()) return;
+    this.lastDeath = { x: Math.floor(this.body.x), y: Math.floor(this.body.y), z: Math.floor(this.body.z) };
     this.slamLeap = null;
     this.slamImpact = 0;
     this.endRush();
@@ -5393,6 +5504,7 @@ export class Player implements EffectOwner {
       }
     }
     this.spawnPoint = p.spawn ? { x: p.spawn.x, y: p.spawn.y, z: p.spawn.z } : null;
+    this.lastDeath = p.death ? { x: p.death.x, y: p.death.y, z: p.death.z } : null;
     this.emberCooldown = typeof p.hs === 'number' && p.hs > 0 ? Math.min(EMBER_COOLDOWN, p.hs) : 0;
     this.emberTimer = 0;
     this.mountId = null;
@@ -5487,6 +5599,7 @@ export class Player implements EffectOwner {
       armor: plain(this.armor.toJSON()),
       offhand: plain(this.offhand.toJSON()),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
+      ...(this.lastDeath ? { death: { ...this.lastDeath } } : {}),
       ...(this.oxygenLeft > 0 ? { ox: this.oxygenLeft } : {}),
       ...(this.fxSave().length > 0 ? { pf: this.fxSave() } : {}),
       ...(isleDay != null ? { dy: isleDay } : {}),

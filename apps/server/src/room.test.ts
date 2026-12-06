@@ -379,6 +379,20 @@ describe('a shared world', () => {
     expect(room.player(a.id!)!.inventory.countOf(B.DIRT)).toBe(0);
   });
 
+  it('a Gilded Tide kill leaves a Codex for a survival player, and opening it gives epic gear', () => {
+    const room = makeRoom();
+    const killer = joinAt(room, 'alex', CX + 0.5, CZ + 0.5);
+    const who = room.player(killer.id!)!;
+    expect(who.mode).toBe('survival');
+    const mob = room.realm.mobs.spawn('gilt_colossus', CX + 2.5, FLOOR + 1, CZ + 0.5);
+    room.realm.mobs.damage(mob, 99999, 0, 0, room.realm.mobEvents, true, false, true, { by: who });
+    room.tick();
+    expect(killer.snap.drops.some((d) => d.item === I.AURELION_CODEX)).toBe(true);
+    who.inventory.set(0, makeStack(I.AURELION_CODEX, 1));
+    expect(who.openCodex(0)).toBe(true);
+    expect(who.inventory.get(0)?.gear?.r).toBe(3);
+  });
+
   it('a mob a player kills leaves its meat and experience for that player alone', () => {
     const room = makeRoom();
     const killer = joinAt(room, 'alex', CX + 0.5, CZ + 0.5);

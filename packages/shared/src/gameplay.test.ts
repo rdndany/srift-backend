@@ -282,6 +282,32 @@ describe('menu click semantics', () => {
     expect(m.cursor).toMatchObject({ id: B.STONE, count: 3 });
   });
 
+  it('with fuel in, marks the bag slots that can go in the input', () => {
+    const inv = new Container(36);
+    inv.set(0, makeStack(B.COBBLE, 10));
+    inv.set(1, makeStack(I.COAL, 4));
+    inv.set(2, makeStack(B.DIRT, 8));
+    inv.set(3, makeStack(B.SAND, 6));
+    const f = new Furnace();
+    const m = new FurnaceMenu(inv, f);
+    expect(m.hasFuel()).toBe(false);
+    expect(m.smeltFits(0)).toBe(false);
+    m.shiftClick(1);
+    expect(m.hasFuel()).toBe(true);
+    expect(m.smeltFits(0)).toBe(true);
+    expect(m.smeltFits(3)).toBe(true);
+    expect(m.smeltFits(2)).toBe(false);
+    expect(m.smeltFits(m.fuelSlot)).toBe(false);
+    m.shiftClick(0);
+    expect(m.smeltFits(3)).toBe(false);
+    f.container.set(0, makeStack(B.COBBLE, 64));
+    inv.set(4, makeStack(B.COBBLE, 1));
+    expect(m.smeltFits(4)).toBe(false);
+    f.container.set(1, null);
+    f.burnLeft = 5;
+    expect(m.hasFuel()).toBe(true);
+  });
+
   it('creative palette hands out stacks and deletes held ones', () => {
     const inv = new Container(36);
     const m = new CreativeMenu(inv);

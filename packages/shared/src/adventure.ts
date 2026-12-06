@@ -1,4 +1,5 @@
-import { B, IS_LIQUID, IS_SOLID, LEAF_BLOCKS, LOG_BLOCKS, chestId, stairId, woolId } from './blocks';
+import { B, IS_LIQUID, IS_SOLID, LEAF_BLOCKS, LOG_BLOCKS, WHEEL_STONE, chestId, stairId, woolId } from './blocks';
+import { DAWNWATCH_WHEEL, DAWNWATCH_WHEEL_XZ, HIGHMARKET_WHEEL, HIGHMARKET_WHEEL_XZ, type WheelTableDef } from './wheel';
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT, blockIndex } from './chunk';
 import type { LootTableName } from './loot';
 import type { MobKind } from './mobs';
@@ -710,6 +711,17 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     }
   }
 
+  /** The wheel's pedestal, with the air above it clear for the wheel, and a terminal stone for each betting spot. */
+  private placeWheels(put: (x: number, dy: number, z: number, id: number) => void, asset: { x: number; z: number }, spots: readonly { x: number; z: number }[]): void {
+    for (let dy = 1; dy <= 6; dy++) put(asset.x, dy, asset.z, B.AIR);
+    for (const s of spots) {
+      put(s.x, 0, s.z, B.COBBLE);
+      put(s.x, 1, s.z, WHEEL_STONE);
+      put(s.x, 2, s.z, B.AIR);
+      put(s.x, 3, s.z, B.AIR);
+    }
+  }
+
   /**
    * A workshop: eight benches in a row (crafting tables and furnaces, see `WORKSHOP_BENCH`) under a plank roof on four posts, on a cobblestone pad
    * with a gravel path to the road. Every village and town has one, so the quests never ask anybody to make a table or a furnace of their own.
@@ -803,6 +815,35 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     return inside && y < g - 2;
   }
 
+  /** The town wheels and the terminals that bet on them. Ashbrook and the other outposts have none. */
+  override wheelTables(): WheelTableDef[] {
+    const high = outpostById('highmarket');
+    const gy = high ? (this.outpostY.get(high.id) ?? this.hubY) : this.hubY;
+    return [
+      {
+        id: 'dawnwatch',
+        x: DAWNWATCH_WHEEL.x,
+        y: this.hubY + 1,
+        z: DAWNWATCH_WHEEL.z,
+        terminals: DAWNWATCH_WHEEL_XZ.map((s) => ({ x: s.x, y: this.hubY + 1, z: s.z })),
+      },
+      ...(high
+        ? [{
+            id: 'highmarket',
+            x: high.x + HIGHMARKET_WHEEL.x,
+            y: gy + 1,
+            z: high.z + HIGHMARKET_WHEEL.z,
+            terminals: HIGHMARKET_WHEEL_XZ.map((s) => ({ x: high.x + s.x, y: gy + 1, z: high.z + s.z })),
+          }]
+        : []),
+    ];
+  }
+
+  /** The betting stones of the town wheels. */
+  wheelStones(): { x: number; y: number; z: number }[] {
+    return this.wheelTables().flatMap((t) => t.terminals);
+  }
+
   /** The height of the ground (the block under your feet) at an outpost or a vault, or null. */
   groundAt(id: string): number | null {
     return id === 'clearing' ? this.clearingY : (this.outpostY.get(id) ?? this.vaultY.get(id) ?? null);
@@ -843,6 +884,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     for (const [x, z] of [[SPAWN_X0 - 1, SPAWN_Z0 - 1], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 - 1], [SPAWN_X0 - 1, SPAWN_Z0 + SPAWN_SIZE], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 + SPAWN_SIZE]]) lampPost(hubPut, x, z);
     this.buildYard(hubPut);
     this.workshop(WORKSHOPS.dawnwatch, hubPut, (x0, z0, x1, z1, b) => this.pave(x0, z0, x1, z1, b));
+    this.placeWheels(hubPut, DAWNWATCH_WHEEL, DAWNWATCH_WHEEL_XZ);
 
     for (const o of OUTPOSTS) {
       const g = this.outpostY.get(o.id) ?? hub;
@@ -859,6 +901,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
         this.stamp(g, (w) => placeSmallVillage(w, o.x + VILLAGE_ANCHOR.x, g, o.z + VILLAGE_ANCHOR.z, 3));
       }
       this.workshop(WORKSHOPS[o.id], put, pv);
+      if (o.id === 'highmarket') this.placeWheels(put, HIGHMARKET_WHEEL, HIGHMARKET_WHEEL_XZ);
     }
 
     // The Ancient Portal across the end of the road: its frame stands on x = DUNGEON_X.

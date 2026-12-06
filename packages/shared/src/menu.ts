@@ -739,6 +739,26 @@ export class FurnaceMenu extends Menu {
     return super.quickTargets(from, stack);
   }
 
+  /** The fuel slot holds something that burns, or the fire is still going. The bags then mark what can go in the input. */
+  hasFuel(): boolean {
+    const fuel = this.stackAt(this.fuelSlot);
+    return this.furnace.lit || (!!fuel && isFuel(fuel.id));
+  }
+
+  /**
+   * Slot `i` of the hotbar, the backpack or a bag holds something that can go in the input now: it smelts, and the
+   * input is empty or already holds the same thing with room left.
+   */
+  smeltFits(i: number): boolean {
+    if (!this.hasFuel()) return false;
+    if (i >= PLAYER_SLOTS && !this.isBagRoom(i)) return false;
+    const stack = this.stackAt(i);
+    if (!stack || !SMELTING.has(stack.id)) return false;
+    const input = this.furnace.container.get(FURNACE_INPUT);
+    if (!input) return true;
+    return input.id === stack.id && input.count < maxStackOf(input);
+  }
+
   totalItems(): number {
     return this.player.totalItems() + this.furnace.container.totalItems() + (this.cursor?.count ?? 0);
   }
@@ -960,6 +980,17 @@ export class EnchantMenu extends Menu {
     return this.player.countOf(LAPIS);
   }
 
+  /**
+   * Slot `i` of the hotbar, the backpack or a bag holds something the altar will take, and the slot is still empty.
+   * A Glyph Tome is already inscribed, so it does not count.
+   */
+  inscribeFits(i: number): boolean {
+    if (this.item) return false;
+    if (i >= PLAYER_SLOTS && !this.isBagRoom(i)) return false;
+    const stack = this.stackAt(i);
+    return !!stack && canInscribe(stack.id);
+  }
+
   /** What the altar offers for the piece in the slot now (the server's own read of it, with the player's purse). */
   options(): GlyphOption[] {
     return glyphOptions(this.item, { shelves: this.shelves, lapis: this.lapis, auren: this.hooks.coins(), creative: this.hooks.creative() });
@@ -1043,6 +1074,26 @@ export interface AnvilHooks {
   done(): void;
 }
 
+/** Would the anvil do something with `right` beside `left`? A stack of the same piece counts as one of them. */
+function anvilTakesRight(left: ItemStack, right: ItemStack): boolean {
+  if (anvilResult(left, right)) return true;
+  return right.count > 1 && anvilResult(left, { ...right, count: 1 }) !== null;
+}
+
+/** Would one of `left` be a piece the anvil can work on, given what is already in the right slot? */
+function anvilTakesLeft(left: ItemStack, right: ItemStack): boolean {
+  const one = left.count === 1 ? left : { ...left, count: 1 };
+  return anvilResult(one, right) !== null;
+}
+
+/** The right slot still has room, and one more of it would mend further. */
+function anvilWantsMore(left: ItemStack, right: ItemStack): boolean {
+  if (right.count >= maxStackOf(right)) return false;
+  const now = anvilResult(left, right);
+  const more = anvilResult(left, { ...right, count: right.count + 1 });
+  return !!now && !!more && more.useRight > now.useRight;
+}
+
 /** The anvil's screen: two items in, the result out, for a price in levels. */
 export class AnvilMenu extends Menu {
   readonly kind = 'anvil' as const;
@@ -1073,6 +1124,29 @@ export class AnvilMenu extends Menu {
   canTake(): boolean {
     const p = this.plan;
     return !!p && !this.tooExpensive && (this.hooks.creative() || this.hooks.level() >= p.cost);
+  }
+
+  /** One slot is filled and something in the bags belongs in the other, so the bags should be marked. */
+  hasPartnerHint(): boolean {
+    for (let i = 0; i < this.slots.length; i++) if (this.partnerFits(i)) return true;
+    return false;
+  }
+
+  /**
+   * Slot `i` of the hotbar, the backpack or a bag holds something the open anvil slot would take: the material
+   * that mends the piece, another of the same piece, or a Glyph Tome whose glyphs would move over. With both
+   * slots filled, only more of a material that would mend further.
+   */
+  partnerFits(i: number): boolean {
+    if (i >= PLAYER_SLOTS && !this.isBagRoom(i)) return false;
+    const stack = this.stackAt(i);
+    if (!stack) return false;
+    const left = this.input.get(0);
+    const right = this.input.get(1);
+    if (left && left.count === 1 && !right) return anvilTakesRight(left, stack);
+    if (!left && right) return anvilTakesLeft(stack, right);
+    if (left && left.count === 1 && right && stack.id === right.id && anvilWantsMore(left, right)) return true;
+    return false;
   }
 
   override click(i: number, button: 0 | 1): void {

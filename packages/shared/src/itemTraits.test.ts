@@ -82,7 +82,7 @@ describe('what the item table says about each item', () => {
   it('says what kind of thing each item is', () => {
     const called = (kind: ItemKind): number[] => allItems().filter((i) => itemKind(i.id) === kind).map((i) => i.id);
     expect(called('Glyph Tome')).toEqual([I.ENCHANTED_BOOK]);
-    expect(called('Special')).toEqual([I.MAP, I.COMPASS, I.EMBERSTONE, I.HOLLOW_SIGIL, I.AURELION_CODEX, I.REPAIR_KIT].sort((a, b) => a - b));
+    expect(called('Special')).toEqual([I.MAP, I.COMPASS, I.EMBERSTONE, I.HOLLOW_SIGIL, I.AURELION_CODEX, I.REPAIR_KIT, I.TOTEM, I.RECOVERY_COMPASS].sort((a, b) => a - b));
     expect(called('Quest item').sort((a, b) => a - b)).toEqual([...QUEST_ITEMS].sort((a, b) => a - b));
     for (const item of allItems()) {
       const kind = itemKind(item.id);
@@ -93,7 +93,9 @@ describe('what the item table says about each item', () => {
       expect(kind === 'Dye', item.name).toBe(item.id >= I.DYE_BASE && item.id < I.DYE_BASE + 16);
       expect(kind === 'Food', item.name).toBe(item.food !== null);
       // What is worn or wielded is equipment, the bow with it (the one weapon whose strength is in the draw, not in its row).
-      expect(kind === 'Equipment', item.name).toBe(!!(item.tool || item.armor || item.shield || item.weapon || item.offhand) || item.id === I.BOW);
+      // An item that names its own kind stays that kind: the totem is held in the off hand and is still Special.
+      const worn = !!(item.tool || item.armor || item.shield || item.weapon || item.offhand) || item.id === I.BOW;
+      expect(kind === 'Equipment', item.name).toBe((!item.kind || item.kind === 'Equipment') && worn);
       // Only what can be put down as a block is called a block or a growing thing.
       if (kind === 'Block' || kind === 'Nature') expect(item.block, item.name).not.toBeNull();
     }

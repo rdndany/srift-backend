@@ -61,6 +61,8 @@ export class Vitals {
   lastDamage: DamageSource | null = null;
   /** Seconds since the last hit; used for the red flash. */
   sinceHit = 99;
+  /** Seconds left after a Totem of Undying saves you: nothing but the void can hurt you. */
+  untouchable = 0;
 
   private regenTimer = 0;
   private starveTimer = 0;
@@ -73,6 +75,8 @@ export class Vitals {
 
   damage(amount: number, source: DamageSource = 'generic'): void {
     if (this.dead || amount <= 0) return;
+    // The totem's grace. The void still kills: falling out of the world must not be free.
+    if (this.untouchable > 0 && source !== 'void') return;
     // Brief invulnerability after a mob hit, like the original's hurt cooldown.
     if (source === 'mob' && this.sinceHit < 0.5) return;
     this.health = Math.max(0, this.health - amount);
@@ -116,6 +120,7 @@ export class Vitals {
 
   tick(dt: number, ctx: VitalsContext): void {
     this.sinceHit += dt;
+    if (this.untouchable > 0) this.untouchable = Math.max(0, this.untouchable - dt);
     if (this.dead) return;
 
     if (ctx.invulnerable) {

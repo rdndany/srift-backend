@@ -18,6 +18,7 @@ import {
   getItem,
   makeGenerator,
   mulberry32,
+  MENU_SLOT_MAX,
   parseSessionMessage,
   toolId,
   validGearSpec,
@@ -121,6 +122,22 @@ describe('the creative inventory in a session', () => {
     s.apply({ t: 'creativeAmount', n: 64 });
     s.apply({ t: 'click', slot: slotOf(toolId('sword', 'iron')), button: 0 });
     expect(m.cursor?.count).toBe(1);
+  });
+
+  it('accepts a click on a late palette item, such as the beacon', () => {
+    const s = make();
+    s.apply({ t: 'inventory' });
+    const m = s.menu as CreativeMenu;
+    const beacon = allItems().findIndex((it) => it.name === 'beacon');
+    const slot = m.paletteStart + beacon;
+    expect(slot).toBeGreaterThan(1023);
+    expect(m.slots.length - 1).toBeLessThanOrEqual(MENU_SLOT_MAX);
+    const click = parseSessionMessage({ t: 'click', slot, button: 0 });
+    expect(click).toEqual({ t: 'click', slot, button: 0 });
+    expect(parseSessionMessage({ t: 'shift', slot })).toEqual({ t: 'shift', slot });
+    expect(parseSessionMessage({ t: 'click', slot: MENU_SLOT_MAX + 1, button: 0 })).toBeNull();
+    s.apply(click!);
+    expect(m.cursor).toMatchObject({ id: allItems()[beacon].id });
   });
 
   it('puts a forged piece on the cursor, then in the bag, and clears everything', () => {

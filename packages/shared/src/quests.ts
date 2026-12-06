@@ -63,6 +63,8 @@ export interface QuestDef {
   name: string;
   /** The chapter it belongs to, for the log. */
   chapter: string;
+  /** S a side quest, C a class quest, M a main quest, F a finale of the main line. */
+  tier: 'S' | 'C' | 'M' | 'F';
   /** Only a character of this class is offered it (the class lines); left out, everybody is. */
   class?: ClassId;
   /** The NPC who gives it, and the one who takes it in (the same one, mostly). */
@@ -645,6 +647,18 @@ export class QuestLog {
     if (this.offeredBy(npc).length > 0) return 'offer';
     if (this.waitingOn(npc).length > 0) return 'waiting';
     return null;
+  }
+
+  /**
+   * Which kind of quest that mark stands for. A main quest or a finale wins over a class quest, and a class quest over a side quest,
+   * so one person who offers both shows the story.
+   */
+  markTone(npc: string): 'main' | 'side' | 'class' | null {
+    const list = this.readyFor(npc).length > 0 ? this.readyFor(npc) : this.offeredBy(npc).length > 0 ? this.offeredBy(npc) : this.waitingOn(npc);
+    if (list.length === 0) return null;
+    if (list.some((q) => q.tier === 'M' || q.tier === 'F')) return 'main';
+    if (list.some((q) => q.tier === 'C')) return 'class';
+    return 'side';
   }
 
   activeQuests(): QuestDef[] {

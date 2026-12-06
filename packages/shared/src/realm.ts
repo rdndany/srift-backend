@@ -48,6 +48,7 @@ import { IsleDirector, IsleWorldGenerator, type IsleSim } from './isle';
 import { folkFromJSON, folkToJSON, makeRecord, professionFor, villagerVariant, type VillagerRecord } from './villagerFolk';
 import { restock } from './trading';
 import { SAFE_BUFFER, WorldGenerator } from './worldgen';
+import { TownWheels, WHEEL_TURN_SEC, wheelSolid } from './wheel';
 
 /** How many steps (through leaves) from a log a leaf still counts as part of its tree. */
 /** Only one Wither at a time within this many blocks of where another could rise. */
@@ -169,6 +170,12 @@ export class Realm {
   readonly world: WorldAccess;
   readonly generator: WorldGenerator;
   readonly rand: () => number;
+  /** The town wheels' own dice, so a spin never changes what the world rolls. Tests may replace it. */
+  wheelRand: () => number = Math.random;
+  /** The wheels of Dawnwatch and Highmarket. Empty in every other world. */
+  readonly wheels: TownWheels;
+  /** A spin's purse change, given when the wheel has stopped, not when it starts. `payout` is 0 for a miss. */
+  private wheelNews: { at: number; name: string; payout: number; mult: number; miss: string }[] = [];
   /** The land of this world (claims and what was changed), when it has one: the server's rooms do. Set by whoever owns the realm. */
   land: LandService | null = null;
   /** How to write a player's save as it is now, so a purchase can be stored in the same transaction as the Auren it took (set by the room with the land). */
@@ -285,6 +292,7 @@ export class Realm {
     this.stations = this.generator.npcStations();
     this.dummySpots = this.generator.dummyStations();
     this.rand = opts.rand ?? Math.random;
+    this.wheels = new TownWheels(this.generator.wheelTables(), this.clock());
     this.mobs = new MobManager(this.rand);
     this.naturalSpawning = opts.naturalSpawning ?? true;
     this.villagers = opts.villagers ?? this.naturalSpawning;
@@ -378,8 +386,8 @@ export class Realm {
         }
       },
       drop: (d, x, y, z, owner) => {
-        // A skill book or a Codex (it opens into epic gear) is not part of survival.
-        if (!this.creativeLoot(owner) && (d.id === I.AURELION_CODEX || skillBookAbility(d.id) !== null)) return;
+        // A skill book is not part of survival. The Codex of Aurelion is: the Gilded Tide leaves it, and the Tide is the multiplayer realm's.
+        if (!this.creativeLoot(owner) && skillBookAbility(d.id) !== null) return;
         const a = this.rand() * Math.PI * 2;
         this.drops.spawn(makeStack(d.id, d.count), x, y, z, Math.cos(a) * 1.2, 3, Math.sin(a) * 1.2, 0.5, owner, this.shareKill(owner));
       },
@@ -509,6 +517,31 @@ export class Realm {
     }
   }
 
+  /** Spin any town wheel that is due, and pay whoever backed the number it stops on. */
+  private turnWheels(): void {
+    const now = this.clock();
+    for (const round of this.wheels.tick(now, this.wheelRand)) {
+      this.emitNear(round.x + 0.5, round.y + 1.5, round.z + 0.5, { t: 'wheelSpin', x: round.x, y: round.y, z: round.z, index: round.index, mult: round.mult }, 64);
+      const tell = now + WHEEL_TURN_SEC * 1000;
+      for (const w of round.wins) this.wheelNews.push({ at: tell, name: w.name, payout: w.payout, mult: round.mult, miss: '' });
+      for (const loss of round.losses) {
+        this.wheelNews.push({ at: tell, name: loss.name, payout: 0, mult: round.mult, miss: `Your ${loss.amount} on ${loss.mult}× is gone.` });
+      }
+    }
+    if (this.wheelNews.length === 0) return;
+    const due = this.wheelNews.filter((n) => n.at <= now);
+    if (due.length === 0) return;
+    this.wheelNews = this.wheelNews.filter((n) => n.at > now);
+    for (const n of due) {
+      const who = this.players.find((p) => p.name === n.name);
+      if (!who) continue;
+      if (n.payout > 0) {
+        const got = who.addCoins(n.payout);
+        who.emit({ t: 'toast', text: `The wheel stops on ${n.mult}×. You receive ${got} Auren.` });
+      } else who.emit({ t: 'toast', text: `The wheel stops on ${n.mult}×. ${n.miss}` });
+    }
+  }
+
   // ---- the shared simulation ----------------------------------------------
 
   /**
@@ -518,6 +551,7 @@ export class Realm {
   update(dt: number, active: readonly Player[]): void {
     // (the tick's steps were heard before this: a new count)
     this.stepHeard.clear();
+    this.turnWheels();
     this.skipNightIfAllAsleep();
     this.parties.update(dt);
     this.parties.sync();
@@ -1063,7 +1097,7 @@ export class Realm {
     }
   }
 
-  /** Uncommon, rare and epic gear, skill books and the Codex belong to creative. Survival does not find them. */
+  /** Uncommon, rare and epic gear and skill books belong to creative. Survival does not find them. The Codex of Aurelion does: the Gilded Tide leaves it. */
   private creativeLoot(owner?: unknown): boolean {
     const who = owner != null ? this.players.find((p) => p === owner) : undefined;
     if (who) return who.mode === 'creative';
@@ -1496,6 +1530,10 @@ export class Realm {
       if (pb === self || p.vitals.dead || p.spectating || p.screen === 'dead') continue;
       if (Math.abs(pb.x - x) > 4 || Math.abs(pb.z - z) > 4 || Math.abs(pb.y - y) > 3) continue;
       (out ??= []).push({ x: pb.x, y: pb.y, z: pb.z, r: PLAYER_WIDTH / 2, h: pb.height ?? PLAYER_HEIGHT });
+    }
+    for (const v of this.wheels.views(this.clock())) {
+      if (Math.abs(v.x + 0.5 - x) > 6 || Math.abs(v.z + 0.5 - z) > 6 || Math.abs(v.y - y) > 6) continue;
+      (out ??= []).push(wheelSolid(v.x, v.y, v.z));
     }
     for (const m of this.mobs.mobs) {
       if (m.dead || m.width < 0.3) continue;

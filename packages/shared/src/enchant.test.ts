@@ -649,6 +649,21 @@ describe('the Runic Altar screen', () => {
     menu.adopt(7);
     expect(menu.shelves).toBe(7);
   });
+
+  it('marks what can go on the altar while the slot is empty', () => {
+    const { menu, inv } = rig();
+    inv.set(0, sword());
+    inv.set(1, makeStack(B.DIRT, 4));
+    inv.set(2, makeStack(I.BOOK, 3));
+    inv.set(3, makeStack(I.ENCHANTED_BOOK, 1, 0, [[ENCH.SHARPNESS, 1]]));
+    expect(menu.inscribeFits(0)).toBe(true);
+    expect(menu.inscribeFits(1)).toBe(false);
+    expect(menu.inscribeFits(2)).toBe(true);
+    expect(menu.inscribeFits(3)).toBe(false);
+    expect(menu.inscribeFits(menu.itemSlot)).toBe(false);
+    put(menu, menu.itemSlot, makeStack(I.BOOK));
+    expect(menu.inscribeFits(0)).toBe(false);
+  });
 });
 
 describe('the anvil', () => {
@@ -677,6 +692,63 @@ describe('the anvil', () => {
     expect(anvilResult(sword(), null)).toBeNull();
     expect(anvilResult(makeStack(I.BOOK), makeStack(I.BOOK))).toBeNull();
     expect(anvilResult(makeStack(toolId('sword', 'iron'), 2), makeStack(I.IRON_INGOT))).toBeNull();
+  });
+
+  it('marks what the other slot will take', () => {
+    const { menu, inv } = rig();
+    inv.set(0, makeStack(I.IRON_INGOT, 5));
+    inv.set(1, makeStack(B.DIRT, 8));
+    inv.set(2, makeStack(B.PLANKS, 4));
+    inv.set(3, makeStack(toolId('sword', 'iron'), 1));
+    inv.set(4, book([ENCH.SHARPNESS, 1]));
+    inv.set(5, book([ENCH.EFFICIENCY, 1]));
+    expect(menu.hasPartnerHint()).toBe(false);
+    expect(menu.partnerFits(0)).toBe(false);
+    put(menu, menu.leftSlot, makeStack(toolId('sword', 'iron'), 1, 100));
+    expect(menu.partnerFits(0)).toBe(true);
+    expect(menu.partnerFits(1)).toBe(false);
+    expect(menu.partnerFits(2)).toBe(false);
+    expect(menu.partnerFits(3)).toBe(true);
+    expect(menu.partnerFits(4)).toBe(true);
+    expect(menu.partnerFits(5)).toBe(false);
+    expect(menu.partnerFits(menu.leftSlot)).toBe(false);
+    expect(menu.partnerFits(menu.rightSlot)).toBe(false);
+    inv.set(3, makeStack(toolId('sword', 'iron'), 2, 50));
+    expect(menu.partnerFits(3)).toBe(true);
+  });
+
+  it('marks the piece when the material is put in first', () => {
+    const { menu, inv } = rig();
+    inv.set(0, makeStack(toolId('sword', 'iron'), 1, 100));
+    inv.set(1, makeStack(toolId('pickaxe', 'wood'), 1, 10));
+    inv.set(2, makeStack(B.DIRT, 4));
+    put(menu, menu.rightSlot, makeStack(I.IRON_INGOT, 3));
+    expect(menu.partnerFits(0)).toBe(true);
+    expect(menu.partnerFits(1)).toBe(false);
+    expect(menu.partnerFits(2)).toBe(false);
+  });
+
+  it('marks more material only while the piece is still worn', () => {
+    const worn = rig();
+    worn.inv.set(0, makeStack(I.IRON_INGOT, 10));
+    worn.inv.set(1, makeStack(B.DIRT, 4));
+    put(worn.menu, worn.menu.leftSlot, makeStack(toolId('sword', 'iron'), 1, 200));
+    put(worn.menu, worn.menu.rightSlot, makeStack(I.IRON_INGOT, 1));
+    expect(worn.menu.partnerFits(0)).toBe(true);
+    expect(worn.menu.partnerFits(1)).toBe(false);
+    const mended = rig();
+    mended.inv.set(0, makeStack(I.IRON_INGOT, 10));
+    put(mended.menu, mended.menu.leftSlot, makeStack(toolId('sword', 'iron'), 1, 10));
+    put(mended.menu, mended.menu.rightSlot, makeStack(I.IRON_INGOT, 1));
+    expect(mended.menu.hasPartnerHint()).toBe(false);
+  });
+
+  it('marks nothing when the piece can only be renamed', () => {
+    const { menu, inv } = rig();
+    inv.set(0, makeStack(B.DIRT, 4));
+    inv.set(1, makeStack(I.IRON_INGOT, 4));
+    put(menu, menu.leftSlot, makeStack(B.DIRT));
+    expect(menu.hasPartnerHint()).toBe(false);
   });
 
   it('mends a tool with its material, a quarter of its life for each', () => {

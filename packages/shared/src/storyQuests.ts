@@ -131,6 +131,7 @@ const build = (id: string, s: Spec): QuestDef => {
     id,
     name: s.n,
     chapter: s.ch,
+    tier: s.t,
     giver: s.from,
     turnIn: s.to ?? s.from,
     requires: s.req ?? [],

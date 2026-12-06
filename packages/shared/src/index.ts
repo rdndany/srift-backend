@@ -92,6 +92,7 @@ export * from './noteDrops';
 export * from './abilityEffects';
 export * from './boss';
 export * from './beacon';
+export * from './wheel';
 export * from './wither';
 export * from './paleHouse';
 export * from './simplePaleHouse';

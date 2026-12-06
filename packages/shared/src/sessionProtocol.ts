@@ -5,6 +5,7 @@ import type { BeaconWindowView } from './beacon';
 import type { BountyTier, BountyView } from './bounties';
 import { parseLandCommand, type LandCommand, type LandEvent } from './landProtocol';
 import { cleanSignLines } from './signText';
+import { isWheelBet, isWheelNumber, type WheelWindowView } from './wheel';
 import { STASH_MAX_SLOTS, type StashCommand, type StashView } from './stash';
 import { MAX_POINTS, ATTR_KEYS, type AttrKey } from './statPoints';
 import type { ClassId } from './classes';
@@ -121,7 +122,9 @@ export type Command =
   /** Write on the sign at x, y, z (the four lines typed in its editor, or none to leave it as it is). The server cleans the text and says whether the player may write there. */
   | { t: 'sign'; x: number; y: number; z: number; lines: string[] }
   /** Set the beacon at x, y, z to give `primary` (and, with four layers, `secondary`): an effect name from `BEACON_EFFECTS`, or empty. The server checks the layers and takes the payment (and answers with a word, and the beam changing colour). */
-  | { t: 'beacon'; x: number; y: number; z: number; primary: string; secondary: string };
+  | { t: 'beacon'; x: number; y: number; z: number; primary: string; secondary: string }
+  /** Put `amount` Auren on `mult` (1, 3, 5, 10 or 20) at the wheel terminal x, y, z. The stake is taken now and rides the next spin. */
+  | { t: 'wheel'; amount: number; mult: number; x: number; y: number; z: number };
 
 /** What a class player's interface needs to know about their class (sent with every snapshot, so a cooldown on the bar is the server's). */
 export interface ClassView {
@@ -234,6 +237,10 @@ export type SessionEvent =
   | { t: 'signEdit'; x: number; y: number; z: number; lines: string[] }
   /** A beacon was used (or set): open its window with what it has and gives now. */
   | { t: 'beaconView'; view: BeaconWindowView }
+  /** A wheel terminal was used: open its window, with how long until the spin and what this player already has on it. */
+  | { t: 'wheelOpen'; view: WheelWindowView }
+  /** A town wheel has started its spin. Everyone near sees the same one stop on `index`. */
+  | { t: 'wheelSpin'; x: number; y: number; z: number; index: number; mult: number }
   | { t: 'equip' }
   /** Something was enchanted at the altar (`glyph` and its new `rank`, `fail` when the roll failed, or `erase` for one taken off) or repaired at the anvil. */
   | { t: 'enchant'; anvil?: boolean; glyph?: number; rank?: number; erase?: boolean; fail?: boolean }
@@ -278,6 +285,8 @@ export type SessionEvent =
   | { t: 'ember'; what: 'start' | 'stop' | 'depart' | 'arrive'; x: number; y: number; z: number }
   /** The player died. `by: 'creature'` when a monster's blow, arrow or blast did it (and not a fall, fire, water, a duel or TNT). */
   | { t: 'died'; by?: 'creature' }
+  /** A Totem of Undying in either hand spent itself and the death did not happen. */
+  | { t: 'totem' }
   /** Places the map should mark: where your party members are (those in the same place as you). Sent when it changes. */
   | { t: 'pins'; party: { name: string; x: number; z: number }[] }
   | { t: 'respawned' }
@@ -307,6 +316,9 @@ export function cleanCamera(raw: unknown): { cam?: [number, number, number] } {
   const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
   return ok(x) && ok(y) && ok(z) ? { cam: [x, y, z] } : {};
 }
+
+/** The highest slot a menu click may name. The creative palette is one slot per item after the bags, and there are more than a thousand items. */
+export const MENU_SLOT_MAX = 8191;
 
 const whole = (x: unknown, lo: number, hi: number): number | null => {
   const v = num(x);
@@ -427,12 +439,12 @@ export function parseSessionMessage(raw: unknown): SessionMessage | null {
       return typeof raw.all === 'boolean' ? { t: 'destroyCursor', all: raw.all } : null;
     case 'click': {
       const slot = num(raw.slot);
-      if (slot === null || !Number.isInteger(slot) || slot < 0 || slot > 1023) return null;
+      if (slot === null || !Number.isInteger(slot) || slot < 0 || slot > MENU_SLOT_MAX) return null;
       return raw.button === 0 || raw.button === 1 ? { t: 'click', slot, button: raw.button } : null;
     }
     case 'shift': {
       const slot = num(raw.slot);
-      return slot !== null && Number.isInteger(slot) && slot >= 0 && slot <= 1023 ? { t: 'shift', slot } : null;
+      return slot !== null && Number.isInteger(slot) && slot >= 0 && slot <= MENU_SLOT_MAX ? { t: 'shift', slot } : null;
     }
     case 'trade': {
       const index = num(raw.index);
@@ -455,6 +467,18 @@ export function parseSessionMessage(raw: unknown): SessionMessage | null {
       if (Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000 || y < 0 || y > 4096) return null;
       if (typeof raw.primary !== 'string' || typeof raw.secondary !== 'string' || raw.primary.length > 16 || raw.secondary.length > 16) return null;
       return { t: 'beacon', x, y, z, primary: raw.primary, secondary: raw.secondary };
+    }
+    case 'wheel': {
+      const amount = num(raw.amount);
+      const mult = num(raw.mult);
+      const x = num(raw.x);
+      const y = num(raw.y);
+      const z = num(raw.z);
+      if (amount === null || mult === null || x === null || y === null || z === null) return null;
+      if (!Number.isInteger(amount) || !isWheelBet(amount) || !Number.isInteger(mult) || !isWheelNumber(mult)) return null;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return null;
+      if (Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000 || y < 0 || y > 4096) return null;
+      return { t: 'wheel', amount, mult, x, y, z };
     }
     case 'anvilName':
       if (raw.name === null) return { t: 'anvilName', name: null };

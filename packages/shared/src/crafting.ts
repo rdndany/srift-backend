@@ -49,6 +49,8 @@ shaped(I.ARROW, 4, ['F', 'S', 'E'], { F: I.FLINT, S: I.STICK, E: I.FEATHER });
 shaped(I.BUCKET, 1, ['I I', ' I '], { I: I.IRON_INGOT });
 // Four iron ingots round a pinch of redstone: the needle finds north, as in the original.
 shaped(I.COMPASS, 1, [' I ', 'IRI', ' I '], { I: I.IRON_INGOT, R: I.REDSTONE });
+// A compass ringed with the dust a crypt wight leaves: it remembers where you died.
+shaped(I.RECOVERY_COMPASS, 1, ['SSS', 'SCS', 'SSS'], { S: I.SOUL_DUST, C: I.COMPASS });
 shapeless(I.FLINT_AND_STEEL, 1, [I.IRON_INGOT, I.FLINT]);
 // The key of the Hollow Cellar, as the Cloak of Invisibility was made in Blood Castle: two pieces, joined.
 shapeless(I.HOLLOW_SIGIL, 1, [I.WARDEN_SCROLL, I.HOLLOW_BONE]);

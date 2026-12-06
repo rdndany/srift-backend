@@ -69,6 +69,8 @@ export interface PlayerSave {
   accessories?: unknown;
   /** The bed (its head block) the player respawns at. Absent when none was ever used. */
   spawn?: { x: number; y: number; z: number };
+  /** Where the player last died, in blocks. Absent until the first death. The recovery compass points here. */
+  death?: { x: number; y: number; z: number };
   /** Hardcore world: one life, hard difficulty. Absent (false) in older saves. */
   hardcore?: boolean;
   /** Hardcore only: the player has died, so this world can no longer be played. */
@@ -156,6 +158,7 @@ export function parsePlayerSave(raw: unknown): PlayerSave | null {
     ...(raw.wingSlot != null ? { wingSlot: raw.wingSlot } : {}),
     ...(raw.accessories != null ? { accessories: raw.accessories } : {}),
     ...(parseSpawn(raw.spawn) ? { spawn: parseSpawn(raw.spawn)! } : {}),
+    ...(parseSpawn(raw.death) ? { death: parseSpawn(raw.death)! } : {}),
     ...(raw.hardcore === true ? { hardcore: true } : {}),
     ...(raw.hardcore === true && raw.gameOver === true ? { gameOver: true } : {}),
     ...(raw.hardcore === true && raw.gameOver === true && raw.spectating === true ? { spectating: true } : {}),

@@ -119,8 +119,11 @@ describe('the quest data', () => {
   it('has a long main story and plenty of side quests, and a class line for each class', () => {
     const main = QUESTS.filter((q) => /^ms\d+$/.test(q.id));
     expect(main.length).toBe(39);
+    expect(main.every((q) => q.tier === 'M' || q.tier === 'F')).toBe(true);
+    expect(QUESTS.filter((q) => q.tier === 'S').length).toBeGreaterThanOrEqual(60);
     expect(QUESTS.length - main.length).toBeGreaterThanOrEqual(60);
     for (const c of CLASS_IDS) expect(QUESTS.filter((q) => q.class === c).length, c).toBe(5);
+    expect(QUESTS.filter((q) => q.class).every((q) => q.tier === 'C')).toBe(true);
   });
 
   it('keeps every NPC as the index of a mob variant, and gives each business', () => {
@@ -136,6 +139,7 @@ describe('the quest data', () => {
     expect(first.map((q) => q.id)).toEqual([FIRST_QUEST]);
     expect(FIRST_QUEST).toBe('ms00');
     expect(log.markerFor('mirel')).toBe('offer');
+    expect(log.markTone('mirel')).toBe('main');
   });
 
   it('can be finished from there, in order, by every class (a quest of another class is never offered)', () => {

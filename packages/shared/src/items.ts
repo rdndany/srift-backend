@@ -46,6 +46,7 @@ import {
   TOOL_MATERIALS,
   tileIndex,
   WIGHT_SKULL,
+  WHEEL_STONE,
   CAULDRON,
   BREWING_STAND,
   type BlockDef,
@@ -266,6 +267,15 @@ export const I = {
   NETHER_STAR: 653,
   /** What a crypt wight leaves. With sand it makes the soul sand that the Wither is built on. */
   SOUL_DUST: 654,
+  /**
+   * Held in the main hand or the off hand, it saves you from one death and is used up. You are left with half a heart.
+   * The chests a sealed rift leaves can hold one. The void does not spend it, and one in the bags does nothing.
+   */
+  TOTEM: 655,
+  /**
+   * Points at the place you last died. Until then its needle just spins. Crafted from a compass and soul dust.
+   */
+  RECOVERY_COMPASS: 656,
 } as const;
 
 /**
@@ -987,7 +997,7 @@ add({ id: I.TROPICAL_FISH, name: 'tropical_fish', tile: tileIndex('tropical_fish
 add({ id: I.PUFFERFISH, name: 'pufferfish', tile: tileIndex('pufferfish'), food: { hunger: 1, saturation: 0.2, poison: { chance: 1, seconds: 15 }, sickness: { chance: 1, seconds: 15 } } });
 /** Items a character keeps for good: they cannot be thrown on the ground (the Emberstone and the map). */
 export const isUndroppable = (id: number): boolean => getItem(id).undroppable;
-/** What the shield-hand slot is for: a shield, an orb, a dagger, and the map (held open in that hand, so it can be read at a glance). Shift-click sends these there. */
+/** What the shield-hand slot is for: a shield, an orb, a dagger, a totem, and the map (held open in that hand, so it can be read at a glance). Shift-click sends these there. */
 export const prefersOffhand = (id: number): boolean => getItem(id).offhand || getItem(id).use === 'map';
 /** What the off hand takes: those, and a stack of torches (the click sets one down when the main hand has no use for it, as in the original). */
 export const holdsInOffhand = (id: number): boolean => prefersOffhand(id) || id === B.TORCH;
@@ -1016,6 +1026,8 @@ add({ id: I.BEAR_CLAW, name: 'bear_claw', tile: tileIndex('bear_claw'), maxStack
 add({ id: I.GILDED_SCALE, name: 'gilded_scale', tile: tileIndex('gilded_scale'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.NETHER_STAR, name: 'nether_star', tile: tileIndex('nether_star'), maxStack: 64, kind: 'Item' });
 add({ id: I.SOUL_DUST, name: 'soul_dust', tile: tileIndex('soul_dust'), maxStack: 64, kind: 'Item' });
+add({ id: I.TOTEM, name: 'totem_of_undying', tile: tileIndex('totem_of_undying'), maxStack: 1, offhand: true, kind: 'Special' });
+add({ id: I.RECOVERY_COMPASS, name: 'recovery_compass', tile: tileIndex('recovery_compass'), maxStack: 1, kind: 'Special' });
 add({ id: I.DIVER_HELM, name: 'diving_helmet', tile: tileIndex('diver_helm'), maxStack: 1, kind: 'Equipment', armor: armorDef(0, 'iron') });
 add({ id: I.OXYGEN, name: 'oxygen', tile: tileIndex('oxygen'), maxStack: 64, kind: 'Item' });
 add({ id: I.EMPTY_BOTTLE, name: 'empty_bottle', tile: tileIndex('empty_bottle'), maxStack: 16, kind: 'Item' });
@@ -1321,6 +1333,7 @@ function baseDrop(block: BlockDef, rand: () => number): Drop | null {
     case B.BEDROCK:
     case B.PORTAL:
     case B.WAYSTONE:
+    case WHEEL_STONE:
       return null;
     default: {
       const sap = leafSapling(block.id);
