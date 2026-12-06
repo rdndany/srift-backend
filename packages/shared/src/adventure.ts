@@ -41,12 +41,13 @@ import { type Column, type InstanceBoss, type InstanceGate, type InstanceMob, ty
 /** The seed of the Adventure world: a fixed one, so that everybody finds the same village and the same dungeon. */
 export const ADVENTURE_SEED = 2036;
 /**
- * Which version of the made places (the town, the castles, the villages, the portal) the generator makes. (Version 17 gave Pale Town's houses, shops, stalls and lamp posts room between them where they had run into or stood against each other. Version 16 gave the three vaults a gatehouse and a forecourt over their ramps, on a wider square. Version 15 replaced every old village, town and castle and the chapel with the new builds (Pale Town with its Undercroft, Survival Castle 2, the Small Village and the Ancient Portal): a saved world gets natural ground back where the old places stood. Version 14 put the Undercroft and the first quests in Ashbrook, a small village of its own, and left Dawnwatch the big city. Version 13 moved the whole Adventure onto the World Beyond, with outposts, vaults and Greykeep out in it; version 12 took Greykeep away: it stands in the
+ * Which version of the made places (the town, the castles, the villages, the portal) the generator makes. (Version 18 put the town
+ * wheel and its gold betting stones in Dawnwatch and Highmarket. Version 17 gave Pale Town's houses, shops, stalls and lamp posts room between them where they had run into or stood against each other. Version 16 gave the three vaults a gatehouse and a forecourt over their ramps, on a wider square. Version 15 replaced every old village, town and castle and the chapel with the new builds (Pale Town with its Undercroft, Survival Castle 2, the Small Village and the Ancient Portal): a saved world gets natural ground back where the old places stood. Version 14 put the Undercroft and the first quests in Ashbrook, a small village of its own, and left Dawnwatch the big city. Version 13 moved the whole Adventure onto the World Beyond, with outposts, vaults and Greykeep out in it; version 12 took Greykeep away: it stands in the
  * castle world now, see castleWorld.ts, and a saved world has its old ground put back, see `mendProtected`.) A saved world keeps the
  * chunks that were ever changed, as they were; a server that finds it saved an older version puts the protected places
  * back (see `WorldGenerator.mendProtected`). Raise it whenever those places are rebuilt.
  */
-export const ADVENTURE_LAYOUT = 17;
+export const ADVENTURE_LAYOUT = 18;
 /** How far the land is slid under the made places (found by a search for good ground; see the generator). */
 export const ADVENTURE_OFFSET_X = -20;
 export const ADVENTURE_OFFSET_Z = 236;
