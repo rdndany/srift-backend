@@ -3,6 +3,7 @@ import { DEFAULT_LAND_CONFIG, DEFAULT_SERVER_PORT, type LandConfigOverride } fro
 import { parseIdList } from './admin';
 import { SqliteRepo } from './db';
 import { Crowd } from './crowd';
+import { RESTART_EXIT } from './serverPower';
 import { DEV_ORIGINS, createGameServer } from './server';
 import { TokenService, tokenChainFromEnv, tokenConfigFromEnv } from './token';
 
@@ -50,6 +51,8 @@ const ORIGINS = process.env.AUTH_ORIGINS ? process.env.AUTH_ORIGINS.split(',').m
 const TOKEN_CONFIG = tokenConfigFromEnv(process.env);
 const TOKEN_CHAIN = tokenChainFromEnv(TOKEN_CONFIG, process.env);
 
+// Filled in just below, once `server` exists. A countdown is the only thing that calls it, and that takes 30 seconds.
+let restart = (): void => {};
 const server = createGameServer({
   seed: WORLD_SEED,
   databasePath: DATABASE_PATH,
@@ -81,7 +84,21 @@ const server = createGameServer({
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
   // Behind Next's /api proxy every request comes from the proxy; trust its forwarded client address.
   trustProxy: process.env.TRUST_PROXY === '1',
+  onRestart: () => restart(),
 });
+// Admin restart. A dev run (tsx watch) does not start the process again after it exits, so reload in place.
+// Production exits 75: systemd starts a fresh process. The timer exits anyway if closing sockets hangs.
+restart = () => {
+  if (process.env.NODE_ENV === 'production') {
+    console.log('[solrift] admin restart: saving and exiting');
+    const force = setTimeout(() => process.exit(RESTART_EXIT), 4000);
+    force.unref();
+    void server.close().finally(() => process.exit(RESTART_EXIT));
+    return;
+  }
+  console.log('[solrift] admin restart: reloading the world');
+  server.reload();
+};
 const port = await server.listen(PORT);
 console.log(`[solrift] server listening on :${port} (${WORLD_KIND === 'adventure' ? 'adventure world' : `seed ${WORLD_SEED}`}, db ${DATABASE_PATH})`);
 console.log(`[solrift] token: ${!TOKEN_CONFIG.mint ? 'not live (no TOKEN_MINT)' : `${TOKEN_CONFIG.mint} on ${TOKEN_CONFIG.cluster}, withdrawals ${server.token.canWithdraw ? 'open' : 'closed (no TREASURY_KEYPAIR)'}`}`);

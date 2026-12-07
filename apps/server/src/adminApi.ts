@@ -7,6 +7,7 @@ import type { Account, Repo } from './db';
 import type { GameRoom } from './room';
 import type { RoomStore } from './roomStore';
 import { formatDuration, type ServerLog } from './serverLog';
+import type { ServerPower } from './serverPower';
 import type { TokenService } from './token';
 
 /**
@@ -43,6 +44,8 @@ interface Sample {
 
 export interface AdminDeps {
   room: GameRoom;
+  /** Shutdown, start and restart. */
+  power: ServerPower;
   repo: Repo;
   store: RoomStore;
   token: TokenService;
@@ -73,7 +76,7 @@ export function parseAudit(v: unknown): AuditEntry[] {
 }
 
 export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
-  const { room, repo, store, token } = deps;
+  const { room, repo, store, token, power } = deps;
   const now = deps.now ?? Date.now;
   const startedAt = now();
   const samples: Sample[] = [];
@@ -187,6 +190,7 @@ export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
       bans: room.adminBans().length,
       admins: deps.wallets.length,
       history: samples,
+      power: power.status(),
     };
   };
 
@@ -247,6 +251,15 @@ export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
         const text = typeof body?.text === 'string' ? body.text : '';
         const err = room.adminAnnounce(text, who);
         return err ? fail(err) : done('Announced.', text.slice(0, 120));
+      }
+      case 'shutdown':
+      case 'restart': {
+        const r = power.begin(a);
+        return r.ok ? done(r.message, a) : fail(r.error);
+      }
+      case 'start': {
+        const r = power.start();
+        return r.ok ? done(r.message, 'start') : fail(r.error);
       }
       default:
         return fail('That is not something the dashboard can do.');

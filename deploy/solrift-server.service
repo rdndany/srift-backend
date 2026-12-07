@@ -14,7 +14,10 @@ WorkingDirectory=/opt/solrift
 EnvironmentFile=/etc/solrift.env
 Environment=NODE_ENV=production
 ExecStart=/opt/solrift/node_modules/.bin/tsx apps/server/src/index.ts
+# Admin Restart exits 75 and this brings the process back. Admin Shutdown does not exit: it only closes the world, so Start can open it again.
+# RestartForceExitStatus keeps a restart working if this is later changed to Restart=on-failure (a clean exit 0 would then stay down).
 Restart=always
+RestartForceExitStatus=75
 RestartSec=3
 # The world and the accounts live in /var/lib/solrift (set DATABASE_PATH=/var/lib/solrift/solrift.db): back that folder up.
 StateDirectory=solrift

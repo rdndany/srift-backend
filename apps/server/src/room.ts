@@ -505,6 +505,8 @@ export class GameRoom {
   /** The generator was changed since the world was saved: the saved terrain edits were dropped, and the land re-applies the claimed ones. */
   private generatorChanged = false;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** Set by an admin shutdown. Nobody can join until the world is opened again. */
+  closed = false;
   private pendingBlocks: number[] = [];
   private readonly dirtyChunks = new Set<string>();
   private readonly stat = { tickMsAvg: 0, tickMsMax: 0, overruns: 0, strikes: 0, kicks: 0 };
@@ -913,6 +915,27 @@ export class GameRoom {
     this.save();
   }
 
+  /** A line every player sees, without writing it into the admin audit (the countdown says this thirty times). */
+  noticeAll(text: string): void {
+    const t = text.trim().slice(0, 200);
+    if (!t) return;
+    this.broadcast({ t: 'notice', text: t });
+    this.logChat('', t);
+  }
+
+  /** Save, put everyone out (admins included) and stop the world. The process stays up so the admin page can open it again. */
+  shutDown(reason: string): void {
+    this.closed = true;
+    for (const id of [...this.members.keys()]) this.kick(id, reason);
+    this.stop();
+  }
+
+  /** Open a world that was shut down. */
+  openAgain(): void {
+    this.closed = false;
+    this.start();
+  }
+
   // ---- persistence ---------------------------------------------------------------
 
   /** What the world is stored under: the Adventure world and the World Beyond are kept apart from an overworld that happens to share their seed. */
@@ -1057,6 +1080,10 @@ export class GameRoom {
 
   /** Add a player. Returns null (after telling the connection why) when the room is full. */
   join(conn: RoomConnection, wantedName: string, accountId: string | null = null, wantedLook: number | null = null, classId: ClassId | null = null, wallet: string | null = null): number | null {
+    if (this.closed) {
+      conn.send({ t: 'kicked', reason: 'The server is shut down.' });
+      return null;
+    }
     const key = accountId && this.opts.store ? accountId : null;
     const admin = isAdminIdentity(this.opts.admins, accountId, wallet);
     // A banned wallet or character does not get in (an admin cannot be banned: the list is the owner's word).
@@ -2000,8 +2027,7 @@ export class GameRoom {
     const t = text.trim().slice(0, 200);
     if (!t) return 'Write something first.';
     this.adminNote(by, 'announce', t);
-    this.broadcast({ t: 'notice', text: `[Admin] ${t}` });
-    this.logChat('', `[Admin] ${t}`);
+    this.noticeAll(`[Admin] ${t}`);
     return null;
   }
 

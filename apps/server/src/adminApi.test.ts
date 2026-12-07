@@ -82,6 +82,7 @@ describe('the admin dashboard API', () => {
     expect(o.accounts.wallets).toBeGreaterThanOrEqual(2);
     expect(o.token.economy.days.length).toBe(14);
     expect(Array.isArray(o.history)).toBe(true);
+    expect(o.power).toEqual({ state: 'up', action: null, seconds: 0 });
   });
 
   it('refuses a POST that does not come from a known page', async () => {
@@ -190,5 +191,49 @@ describe('the admin dashboard API', () => {
   it('rejects what it does not know', async () => {
     expect((await (await post('/admin/act', { a: 'format-disk' }, bossCookie)).json()).ok).toBe(false);
     expect((await post('/admin/nothing', {}, bossCookie)).status).toBe(404);
+  });
+
+  it('warns everyone, counts down, and start cancels a shutdown or a restart', async () => {
+    const w = newWallet();
+    const cookie = await signIn(w, 'Watcher');
+    const { ws, messages } = await enter('Watcher', cookie);
+    const notice = (text: string) => messages.some((m) => m.t === 'notice' && m.text === text);
+    try {
+      const started = await (await post('/admin/act', { a: 'shutdown' }, bossCookie)).json();
+      expect(started).toMatchObject({ ok: true, message: 'The server will shut down in 30 seconds.' });
+      await until('shutdown notice', () => notice('[Admin] The server will shut down in 30 seconds.'));
+      expect((await (await post('/admin/act', { a: 'restart' }, bossCookie)).json()).ok).toBe(false);
+      const cancelled = await (await post('/admin/act', { a: 'start' }, bossCookie)).json();
+      expect(cancelled).toMatchObject({ ok: true, message: 'The countdown was cancelled. The server stays open.' });
+      await until('cancel notice', () => notice('[Admin] The countdown was cancelled. The server stays open.'));
+      expect((await (await post('/admin/act', { a: 'start' }, bossCookie)).json()).error).toBe('The server is already running.');
+
+      const restart = await (await post('/admin/act', { a: 'restart' }, bossCookie)).json();
+      expect(restart).toMatchObject({ ok: true, message: 'The server will restart in 30 seconds.' });
+      await until('restart notice', () => notice('[Admin] The server will restart in 30 seconds.'));
+      expect((await (await post('/admin/act', { a: 'start' }, bossCookie)).json()).message).toMatch(/stays open/);
+
+      const overview = await (await get('/admin/overview', bossCookie)).json();
+      expect(overview.power).toEqual({ state: 'up', action: null, seconds: 0 });
+      const { entries } = (await (await get('/admin/audit', bossCookie)).json()) as { entries: { action: string }[] };
+      expect(entries.filter((e) => e.action === 'shutdown')).toHaveLength(1);
+      expect(entries.filter((e) => e.action === 'restart')).toHaveLength(1);
+    } finally {
+      await post('/admin/act', { a: 'start' }, bossCookie);
+      ws.close();
+    }
+  });
+
+  it('reloads the world in place and keeps answering', async () => {
+    const w = newWallet();
+    const cookie = await signIn(w, 'Reloader');
+    const { ws, messages } = await enter('Reloader', cookie);
+    server.reload();
+    await until('kicked for restart', () => messages.some((m) => m.t === 'kicked' && 'reason' in m && m.reason === 'The server is restarting.'));
+    expect((await get('/admin/overview', bossCookie)).status).toBe(200);
+    const again = await enter('Reloader', cookie);
+    expect(again.joined).toBeTruthy();
+    again.ws.close();
+    ws.close();
   });
 });

@@ -9,6 +9,7 @@ import { createLeaderboardRouter } from './leaderboard';
 import { SqliteRepo, type Repo } from './db';
 import { GameRoom, STRIKES, type RoomOptions } from './room';
 import { ServerLog, closeTone, describeClose, formatDuration } from './serverLog';
+import { ServerPower } from './serverPower';
 import { TokenService, createTokenRouter, type TradeMove } from './token';
 
 export interface GameServer {
@@ -23,6 +24,8 @@ export interface GameServer {
   /** Joins, disconnects and slow ticks, for the admin dashboard. */
   log: ServerLog;
   listen(port: number): Promise<number>;
+  /** Save, put everyone out, and start the world again without exiting. Used where nothing would start the process back up. */
+  reload(): void;
   close(): Promise<void>;
 }
 
@@ -48,6 +51,11 @@ export interface GameServerOptions {
   room?: Partial<Omit<RoomOptions, 'seed'>>;
   /** Connection limits (tests and load tests change them). */
   limits?: Partial<ConnectionLimits>;
+  /**
+   * An admin restart, after its countdown. The real server exits 75 so the machine starts the process again.
+   * Tests leave this unset: the countdown still runs, and nothing exits.
+   */
+  onRestart?: () => void;
 }
 
 export interface ConnectionLimits {
@@ -172,9 +180,11 @@ export function createGameServer(opts: GameServerOptions): GameServer {
   const deskRoutes = createDeskRouter(auth, new Desk(room, repo.room), room, { trustProxy: opts.trustProxy ?? false });
   // The socket server is created just below. The dashboard's first sample runs during setup, before it exists.
   let socketServer: WebSocketServer | undefined;
+  const power = new ServerPower(room, opts.onRestart ?? (() => {}));
   // The admin dashboard: only the wallets in ADMIN_WALLETS (see adminApi.ts).
   const adminRoutes = createAdminRouter(auth, {
     room,
+    power,
     repo,
     store: repo.room,
     token,
@@ -441,12 +451,22 @@ export function createGameServer(opts: GameServerOptions): GameServer {
           resolve(typeof addr === 'object' && addr ? addr.port : port);
         });
       }),
+    reload: () => {
+      for (const id of [...room.members.keys()]) room.kick(id, 'The server is restarting.');
+      room.stop();
+      room.closed = false;
+      room.start();
+      log.note('status', 'info', 'The world was reloaded');
+    },
     close: () =>
       new Promise((resolve) => {
         clearInterval(purge);
         token.stop();
+        power.dispose();
         room.stop();
         for (const c of wss.clients) c.terminate();
+        // Drop keep-alive connections so close() can finish. A stuck close would leave the process up and the port dead.
+        http.closeAllConnections?.();
         wss.close(() =>
           http.close(() => {
             repo.close();
