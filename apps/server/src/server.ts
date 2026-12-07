@@ -327,9 +327,9 @@ export function createGameServer(opts: GameServerOptions): GameServer {
       }
     }, limits.joinTimeoutMs);
     joinTimer.unref();
-    // Soft per-connection budget: process this many messages a second, then ignore the rest until
-    // the window rolls. Never disconnect for volume — a hitch, an open mic, or a busy fight can
-    // spike the wire, and kicking for that is worse than dropping a few frames. Abuse is handled
+    // Soft per-connection budget: process this many messages a second, then ignore voice until
+    // the window rolls. Never drop input, commands or pings — a hitch or a busy fight can spike
+    // the wire, and losing those is worse than dropping a microphone frame. Abuse is handled
     // by room strikes / command buckets, not by closing the socket here.
     const MAX_MESSAGES_PER_SEC = 240;
     let windowStart = Date.now();
@@ -361,7 +361,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         windowStart = now;
         count = 0;
       }
-      if (++count > MAX_MESSAGES_PER_SEC) return;
+      count++;
 
       let parsed: unknown;
       try {
@@ -379,6 +379,7 @@ export function createGameServer(opts: GameServerOptions): GameServer {
         bad('invalid message');
         return;
       }
+      if (count > MAX_MESSAGES_PER_SEC && (msg.t === 'talk' || msg.t === 'voice')) return;
       if (msg.t === 'join') {
         if (memberId !== null) return;
         // A signed-in account plays under its own name; guests choose one.

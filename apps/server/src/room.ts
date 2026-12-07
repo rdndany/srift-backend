@@ -410,7 +410,6 @@ const ADMIN_COMMANDS = new Set(['players', 'kick', 'ban', 'unban', 'bans', 'mute
 /** What a muted player may not say. */
 const CHAT_COMMANDS = new Set(['w', 'whisper', 'tell', 'r', 'reply', 'g', 'p', 'me', 'emote']);
 
-/** Most input a player may bank while the network stalls, in seconds. */
 /** A dungeon clear pays a player who landed a hit on a mob within this many seconds of the kill. */
 const CLEAR_ENGAGED_SECONDS = 60;
 /** How long a hero stands at a Stashkeeper's counter to bank its Token Notes (a hit or a step away stops it). */
@@ -422,7 +421,8 @@ const BANK_MOVE_LIMIT = 1.5;
 /** Notes this near a hero (in blocks, on each axis) are shown to it on the ground. */
 const GROUND_VIEW_RANGE = 48;
 const MAX_BUDGET = 0.25;
-const MAX_QUEUE = 240;
+/** How many unapplied inputs a player may keep (~300 ms at 60 steps/s). Older ones are dropped so a hitch does not delay the next click. */
+const MAX_QUEUE = 18;
 /** Commands per second a player may send (a burst of CMD_BURST is allowed). */
 const CMD_RATE = 40;
 const CMD_BURST = 60;
@@ -899,7 +899,10 @@ export class GameRoom {
         next += period;
         ran++;
       }
-      if (now >= next) next = now + period; // too far behind: drop the backlog instead of spiralling
+      if (now >= next) {
+        next = now + period; // too far behind: drop the backlog instead of spiralling
+        for (const m of this.members.values()) this.trimInputQueue(m);
+      }
     }, Math.max(1, Math.floor(period / 4)));
     this.timer.unref();
   }
@@ -1189,9 +1192,8 @@ export class GameRoom {
             continue;
           }
           m.lastSeq = f.seq;
-          if (m.queue.length < MAX_QUEUE) m.queue.push({ k: 'input', f });
-          else this.strike(m, STRIKES.droppedInput, 'input flood');
-          if (!this.members.has(id)) return; // kicked
+          this.trimInputQueue(m);
+          m.queue.push({ k: 'input', f });
         }
         return;
       case 'cmd':
@@ -1201,7 +1203,7 @@ export class GameRoom {
           this.strike(m, STRIKES.forbidden, 'creative switch without cheats');
           return;
         }
-        if (m.cmdTokens < 1 || m.queue.length >= MAX_QUEUE) {
+        if (m.cmdTokens < 1) {
           this.strike(m, STRIKES.commandFlood, 'command flood');
           return;
         }
@@ -2741,6 +2743,15 @@ export class GameRoom {
     if (m.satchelJson === '' && view.slots === 0 && view.notes.length === 0 && ground.length === 0) return;
     m.satchelJson = text;
     m.conn.send({ t: 'satchel', view });
+  }
+
+  /** Drop the oldest inputs until this player is at most `MAX_QUEUE` long. Commands stay. */
+  private trimInputQueue(m: Member): void {
+    while (m.queue.length >= MAX_QUEUE) {
+      const i = m.queue.findIndex((item) => item.k === 'input');
+      if (i < 0) break;
+      m.queue.splice(i, 1);
+    }
   }
 
   /** Run as much queued input as the player's time budget allows. */

@@ -1015,15 +1015,16 @@ describe('anti-cheat v1', () => {
     expect(room.members.size).toBe(1);
   });
 
-  it('kicks an input flood', () => {
-    const reasons: string[] = [];
-    const room = makeRoom({ onViolation: (v) => reasons.push(v.reason) });
-    const c = joinAt(room, 'flooder');
-    for (let i = 0; i < 100 && room.members.size > 0; i++) c.input({ forward: 1 }, 8);
-    expect(room.members.size).toBe(0);
-    expect(kickedMsg(c)).toContain('input flood');
-    expect(c.closed).toContain('input flood');
-    expect(reasons.at(-1)).toBe('input flood');
+  it('keeps only a short input queue, so a burst does not delay the next click', () => {
+    const room = makeRoom();
+    const c = joinAt(room, 'miner');
+    room.world.setBlock(CX, FLOOR + 2, CZ - 3, B.DIRT);
+    for (let i = 0; i < 40; i++) c.input({}, 8);
+    const queued = room.members.get(c.id!)!.queue.filter((q) => q.k === 'input').length;
+    expect(queued).toBeLessThanOrEqual(18);
+    c.input({ left: true, pitch: -0.02 }, 8);
+    ticks(room, 8);
+    expect(c.snap.you.breakProgress).toBeGreaterThan(0);
   });
 
   it('kicks replayed inputs', () => {
