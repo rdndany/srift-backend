@@ -6285,7 +6285,6 @@ export class Player implements EffectOwner {
       this.addXp(reward.xp);
     }
     for (const it of rewardItems(reward, this.cls?.classId ?? null)) {
-      if (this.mode === 'survival' && skillBookAbility(it.id) !== null) continue;
       this.collectOrDrop(makeStack(it.id, it.count));
     }
     this.addCoins(rewardCoins(reward), true);

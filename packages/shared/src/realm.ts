@@ -13,7 +13,7 @@ import { XpOrbWorld } from './xpOrbs';
 import { BOBBER_LEASH, FishingWorld, type FishingEvents } from './fishing';
 import type { WorldAccess } from './headlessWorld';
 import type { LandService } from './landService';
-import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, blockDrops, getItem, skillBookAbility, toolId } from './items';
+import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, blockDrops, getItem, toolId } from './items';
 import { makeStack, type ItemStack } from './inventory';
 import { ChestMenu } from './menu';
 import { EffectField } from './abilityEffects';
@@ -386,8 +386,6 @@ export class Realm {
         }
       },
       drop: (d, x, y, z, owner) => {
-        // A skill book is not part of survival. The Codex of Aurelion is: the Gilded Tide leaves it, and the Tide is the multiplayer realm's.
-        if (!this.creativeLoot(owner) && skillBookAbility(d.id) !== null) return;
         const a = this.rand() * Math.PI * 2;
         this.drops.spawn(makeStack(d.id, d.count), x, y, z, Math.cos(a) * 1.2, 3, Math.sin(a) * 1.2, 0.5, owner, this.shareKill(owner));
       },
@@ -402,9 +400,7 @@ export class Realm {
         const fancy = this.creativeLoot(owner);
         // A Jewel Luck potion of the killer makes the jewel come more often.
         const luck = owner != null && typeof (owner as Player).fxPower === 'function' ? (owner as Player).fxPower('jewels') : 1;
-        const found = fancy
-          ? [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)]
-          : [bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)];
+        const found = [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)];
         for (const item of found) {
           if (item === null) continue;
           const a = this.rand() * Math.PI * 2;
@@ -1097,7 +1093,7 @@ export class Realm {
     }
   }
 
-  /** Uncommon, rare and epic gear and skill books belong to creative. Survival does not find them. The Codex of Aurelion does: the Gilded Tide leaves it. */
+  /** Uncommon, rare and epic gear belongs to creative. Survival does not find it. Skill books drop for every killer. */
   private creativeLoot(owner?: unknown): boolean {
     const who = owner != null ? this.players.find((p) => p === owner) : undefined;
     if (who) return who.mode === 'creative';

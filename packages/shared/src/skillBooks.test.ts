@@ -380,8 +380,8 @@ describe('skill books from quests', () => {
   });
 
   it('are handed over on completion', () => {
-    for (const c of ['warrior', 'mage', 'ranger'] as const) {
-      const s = make(c, 3, 'creative');
+    for (const mode of ['survival', 'creative'] as const) for (const c of ['warrior', 'mage', 'ranger'] as const) {
+      const s = make(c, 3, mode);
       const q = questById({ warrior: 'cl_w1', mage: 'cl_m1', ranger: 'cl_r1' }[c])!;
       s.quests!.done.add('ms00');
       s.quests!.done.add('ms01');
@@ -396,8 +396,8 @@ describe('skill books from quests', () => {
       talkTo(s, q.turnIn);
       s.apply({ t: 'quest', a: 'complete', id: q.id });
       expect(s.quests!.status(q.id)).toBe('done');
-      expect(bookCount(s, abilitiesOf(c)[0].id), c).toBe(1);
-      for (const other of ABILITIES) if (other.id !== abilitiesOf(c)[0].id) expect(bookCount(s, other.id), `${c} ${other.id}`).toBe(0);
+      expect(bookCount(s, abilitiesOf(c)[0].id), `${mode} ${c}`).toBe(1);
+      for (const other of ABILITIES) if (other.id !== abilitiesOf(c)[0].id) expect(bookCount(s, other.id), `${mode} ${c} ${other.id}`).toBe(0);
     }
   });
 });
@@ -483,7 +483,7 @@ describe('skill books from monsters', () => {
     }
   });
 
-  it('are not found, and no uncommon gear is left, when the killer is in survival', () => {
+  it('are left by a survival kill, and uncommon gear is not', () => {
     const s = make('warrior', 30);
     s.teleport(5.5, generator.hubY + 1, 8.5);
     run(s, 0.2);
@@ -491,7 +491,8 @@ describe('skill books from monsters', () => {
       const id = s.spawnMob('zombie', 5.5, generator.hubY + 1, 6.5);
       expect(s.damageMob(id, 500)).toBe(true);
     }
-    expect(s.realm.drops.drops.some((d) => skillBookAbility(d.stack.id) !== null || (d.stack.gear !== undefined && d.stack.gear.r > 0))).toBe(false);
+    expect(s.realm.drops.drops.some((d) => skillBookAbility(d.stack.id) !== null)).toBe(true);
+    expect(s.realm.drops.drops.some((d) => d.stack.gear !== undefined && d.stack.gear.r > 0)).toBe(false);
   });
 
   it('are not sold to a survival player', () => {
