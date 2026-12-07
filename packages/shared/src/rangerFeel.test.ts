@@ -202,14 +202,21 @@ describe('the dagger', () => {
     expect(hits.some((h) => h.combo)).toBe(false);
   });
 
-  it('the dagger of the off hand is short: a mob a few blocks off is out of reach, one right up against the player is not', () => {
+  it('the dagger of the off hand is short: a mob a few blocks off is out of reach, one a stride away is not', () => {
     const far = make(true);
-    const z = zombie(far, 2.5);
+    const z = zombie(far, 4);
     expect(dealt(stab(far, 20)).length).toBe(0);
     expect(z.health).toBe(z.maxHealth);
     const near = make(true);
-    zombie(near, 1);
+    zombie(near, 2);
     expect(dealt(stab(near, 20)).length).toBeGreaterThan(0);
+  });
+
+  it('stabs even when the bow in the hand is too high a level to draw', () => {
+    const s = make(true);
+    s.inventory.set(0, { id: I.BOW, count: 1, damage: 0, gear: { r: 1, l: 30, s: [] } });
+    zombie(s, 2);
+    expect(dealt(stab(s, 20)).length).toBeGreaterThan(0);
   });
 
   it('a dagger in the main hand keeps the usual reach', () => {

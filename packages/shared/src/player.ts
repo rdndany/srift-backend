@@ -125,8 +125,8 @@ const MELEE_REACH = 4;
 /** A dagger's combo: this many stabs, each within this many seconds of the last, and the last hits half as hard again. */
 const COMBO_STABS = 3;
 const COMBO_WINDOW = 1;
-/** The dagger of a ranger with a bow in the hand only reaches this far from the eye along the line of sight (the mob has to be right up against the body: about a stride at most). */
-const STAB_REACH = 1;
+/** How far an off-hand dagger reaches from the eye (blocks). Shorter than a sword (`MELEE_REACH`), but long enough for a stride of melee, not only when the bodies overlap. */
+const STAB_REACH = 2.5;
 /** While stabbing with a dagger (this many seconds after a stab) a blow taken is parried or dodged with this chance. */
 const STAB_GUARD_TIME = 0.6;
 const STAB_GUARD_CHANCE = 0.02;
@@ -2406,7 +2406,6 @@ export class Player implements EffectOwner {
   /** `dist`: how far along the line of sight the mob was hit (a stab of the off hand needs it close: see `STAB_REACH`). */
   attackMob(mob: Mob, dist = 0): void {
     if (mob.def.invulnerable) return;
-    if (this.weaponBlocked()) return; // a weapon this hero is too low a level (or the wrong class) for does not strike
     this.leaveMount(); // a quest giver is spoken to, not struck
     const held = this.held;
     const item = held ? getItem(held.id) : null;
@@ -2416,13 +2415,25 @@ export class Player implements EffectOwner {
     const hs = this.enchHeld();
     // A class weapon hits as it says (a wand or a bow in melee is a poke); anything else as before. The class multiplies it.
     // A bow (or crossbow) in the hand only pokes: a dagger in the off hand does the stabbing instead.
-    const offItem = this.offhand.get(0) ? getItem(this.offhand.get(0)!.id) : null;
-    const stab = !!offItem && offItem.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    const offStack = this.offhand.get(0);
+    const offItem = offStack ? getItem(offStack.id) : null;
+    const stab = !!offStack && offStack.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    // The bow's own lock (too high a level, the wrong class) must not also silence the dagger.
+    if (stab) {
+      const why = gearRefuse(offStack, this.gearWearer());
+      if (why) {
+        if (this.weaponNotice <= 0) {
+          this.weaponNotice = 1.5;
+          this.emit({ t: 'toast', text: why });
+        }
+        return;
+      }
+    } else if (this.weaponBlocked()) return;
     // A bow does not attack in melee at all: with no dagger in the off hand a left click does nothing to a mob.
     if (!stab && !!item && (item.use === 'bow' || item.use === 'crossbow')) return;
-    // ... and the dagger of the off hand is short: the mob must be right up against the player.
+    // ... and the dagger of the off hand is short: the mob must be within a stride.
     if (stab && dist > STAB_REACH) return;
-    const blade = stab ? offItem.weapon : weapon;
+    const blade = stab ? offItem!.weapon : weapon;
     // A dagger (in either hand) is quick: three stabs in a row, each within a second of the last, and the third goes in half as deep again.
     const dagger = stab || item?.id === I.DAGGER;
     let combo = false;
@@ -2458,15 +2469,18 @@ export class Player implements EffectOwner {
   /** A blow against the other fighter of a duel that has started. A bow does not poke; the off-hand dagger does. */
   private attackPlayer(foe: Player, dist: number): void {
     if (this.duelTarget !== foe || foe.duelTarget !== this) return;
-    if (this.weaponBlocked()) return;
     const held = this.held;
     const item = held ? getItem(held.id) : null;
     const tool = item ? item.tool : null;
     const weapon = item ? item.weapon : null;
     const d = this.look();
     const hs = this.enchHeld();
-    const offItem = this.offhand.get(0) ? getItem(this.offhand.get(0)!.id) : null;
-    const stab = !!offItem && offItem.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    const offStack = this.offhand.get(0);
+    const offItem = offStack ? getItem(offStack.id) : null;
+    const stab = !!offStack && offStack.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    if (stab) {
+      if (gearRefuse(offStack, this.gearWearer())) return;
+    } else if (this.weaponBlocked()) return;
     if (!stab && !!item && (item.use === 'bow' || item.use === 'crossbow')) return;
     if (stab && dist > STAB_REACH) return;
     const blade = stab ? offItem!.weapon : weapon;
