@@ -224,6 +224,22 @@ describe('the admin dashboard API', () => {
     }
   });
 
+  it('deletes a character, and puts them out when they are in the game', async () => {
+    const w = newWallet();
+    const cookie = await signIn(w, 'Doomed');
+    const { ws, messages } = await enter('Doomed', cookie);
+    const found = (await (await get('/admin/accounts?q=Doomed', bossCookie)).json()).accounts as { id: string; name: string; hasCharacter: boolean }[];
+    const acc = found.find((a) => a.name === 'Doomed');
+    expect(acc?.hasCharacter).toBe(true);
+    const deleted = await (await post('/admin/act', { a: 'delete-character', account: acc!.id }, bossCookie)).json();
+    expect(deleted).toMatchObject({ ok: true, message: 'Deleted Doomed.' });
+    await until('kicked after delete', () => messages.some((m) => m.t === 'kicked' && 'reason' in m && m.reason === 'This character was deleted.'));
+    const after = (await (await get('/admin/accounts?q=Doomed', bossCookie)).json()).accounts as { name: string; hasCharacter: boolean }[];
+    expect(after.some((a) => a.name === 'Doomed' && a.hasCharacter)).toBe(false);
+    expect((await (await post('/admin/act', { a: 'delete-character', account: acc!.id }, bossCookie)).json()).ok).toBe(false);
+    ws.close();
+  });
+
   it('reloads the world in place and keeps answering', async () => {
     const w = newWallet();
     const cookie = await signIn(w, 'Reloader');

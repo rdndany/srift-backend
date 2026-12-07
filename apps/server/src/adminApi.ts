@@ -261,6 +261,15 @@ export function createAdminRouter(auth: AuthService, deps: AdminDeps) {
         const r = power.start();
         return r.ok ? done(r.message, 'start') : fail(r.error);
       }
+      case 'delete-character': {
+        const accountId = typeof body?.account === 'string' ? body.account : '';
+        const acc = accountId ? repo.getAccount(accountId) : null;
+        if (!acc || acc.look === null) return fail('There is no character to delete.');
+        const playing = room.adminPlayers().find((p) => p.account === acc.id);
+        if (playing) room.kick(playing.id, 'This character was deleted.');
+        repo.deleteCharacter(acc.id, now());
+        return done(`Deleted ${acc.displayName}.`, `${acc.displayName} (${short(acc.wallet)})`);
+      }
       default:
         return fail('That is not something the dashboard can do.');
     }
