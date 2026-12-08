@@ -630,11 +630,12 @@ export class Player implements EffectOwner {
   // ---- events --------------------------------------------------------------
 
   emit(e: SessionEvent): void {
-    if (e.t === 'swing') {
+    if (e.t === 'swing' && !e.off) {
       // A weapon in the hand swings as fast as its attack speed: others see it from `swingRate`, and so does the client for its own arm.
+      // An off-hand stab does not swing this arm.
       this.swingAge = 0;
       this.swingRate = this.holdsWeapon() ? swingRate(this.cls?.stats.attackSpeed ?? 1) : 1;
-      if (this.swingRate !== 1 && !e.off) e = { ...e, rate: this.swingRate };
+      if (this.swingRate !== 1) e = { ...e, rate: this.swingRate };
     }
     this.events.push(e);
   }
@@ -1327,15 +1328,30 @@ export class Player implements EffectOwner {
     return amount;
   }
   private damageHeld(amount: number): void {
-    const s = this.held;
+    this.wearStack(this.held, amount, () => this.inventory.set(this.selected, null));
+  }
+
+  /** Wear on the off-hand piece (the dagger, when a stab lands). */
+  private damageOffhand(amount: number): void {
+    this.wearStack(this.offhand.get(0), amount, () => this.offhand.set(0, null));
+  }
+
+  private wearStack(s: ItemStack | null, amount: number, broke: () => void): void {
     const dur = s ? getItem(s.id).durability : 0;
     if (!s || dur <= 0) return;
     s.damage += wearAfterUnbreaking(amount, levelOf(s, ENCH.UNBREAKING), false, this.rand);
     if (s.damage >= dur) {
-      this.inventory.set(this.selected, null);
+      broke();
       this.emit({ t: 'sound', sound: 'stone', action: 'break', vol: 0.8 });
     }
     this.emit({ t: 'inv' });
+  }
+
+  /** The dagger in the off hand, when a left click stabs with it. Any item may be in the main hand. A bow that is already drawn does not. */
+  private stabDagger(): ItemStack | null {
+    if (this.bowDraw >= 0.02) return null;
+    const off = this.offhand.get(0);
+    return off && off.id === I.DAGGER ? off : null;
   }
 
   // ---- dungeon portals -------------------------------------------------------
@@ -2412,12 +2428,12 @@ export class Player implements EffectOwner {
     const tool = item ? item.tool : null;
     const weapon = item ? item.weapon : null;
     const d = this.look();
-    const hs = this.enchHeld();
     // A class weapon hits as it says (a wand or a bow in melee is a poke); anything else as before. The class multiplies it.
-    // A bow (or crossbow) in the hand only pokes: a dagger in the off hand does the stabbing instead.
-    const offStack = this.offhand.get(0);
+    // A dagger in the off hand does the stabbing, whatever the main hand holds. A bow that is already drawn does not.
+    const offStack = this.stabDagger();
     const offItem = offStack ? getItem(offStack.id) : null;
-    const stab = !!offStack && offStack.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    const stab = !!offStack;
+    const hs = stab ? (offStack.ench && gearUsable(offStack, this.gearWearer()) ? offStack : null) : this.enchHeld();
     // The bow's own lock (too high a level, the wrong class) must not also silence the dagger.
     if (stab) {
       const why = gearRefuse(offStack, this.gearWearer());
@@ -2461,7 +2477,8 @@ export class Player implements EffectOwner {
     if (siphon > 0 && !this.vitals.dead) this.vitals.health = Math.min(this.vitals.maxHealth, this.vitals.health + Math.round(dealt * siphon * 10) / 10);
     this.attackCooldown = (blade?.kind === 'melee' ? blade.cooldown : 0.5) / (this.cls ? this.cls.stats.attackSpeed : 1);
     this.emit(stab ? { t: 'swing', off: true } : { t: 'swing' });
-    if (tool || weapon?.kind === 'melee') this.damageHeld(1);
+    if (stab) this.damageOffhand(1);
+    else if (tool || weapon?.kind === 'melee') this.damageHeld(1);
     this.vitals.addExhaustion(EXHAUSTION.attack);
     this.emit({ t: 'inv' });
   }
@@ -2474,10 +2491,10 @@ export class Player implements EffectOwner {
     const tool = item ? item.tool : null;
     const weapon = item ? item.weapon : null;
     const d = this.look();
-    const hs = this.enchHeld();
-    const offStack = this.offhand.get(0);
+    const offStack = this.stabDagger();
     const offItem = offStack ? getItem(offStack.id) : null;
-    const stab = !!offStack && offStack.id === I.DAGGER && !!item && (item.use === 'bow' || item.use === 'crossbow');
+    const stab = !!offStack;
+    const hs = stab ? (offStack.ench && gearUsable(offStack, this.gearWearer()) ? offStack : null) : this.enchHeld();
     if (stab) {
       if (gearRefuse(offStack, this.gearWearer())) return;
     } else if (this.weaponBlocked()) return;
@@ -2508,7 +2525,8 @@ export class Player implements EffectOwner {
     if (siphon > 0 && dealt > 0 && !this.vitals.dead) this.vitals.health = Math.min(this.vitals.maxHealth, this.vitals.health + Math.round(dealt * siphon * 10) / 10);
     this.attackCooldown = (blade?.kind === 'melee' ? blade.cooldown : 0.5) / (this.cls ? this.cls.stats.attackSpeed : 1);
     this.emit(stab ? { t: 'swing', off: true } : { t: 'swing' });
-    if (tool || weapon?.kind === 'melee') this.damageHeld(1);
+    if (stab) this.damageOffhand(1);
+    else if (tool || weapon?.kind === 'melee') this.damageHeld(1);
     this.vitals.addExhaustion(EXHAUSTION.attack);
     this.emit({ t: 'inv' });
   }
@@ -2833,15 +2851,16 @@ export class Player implements EffectOwner {
     // The player's own view swings the main hand as soon as the button is down, hit or miss. Others only see swingAge.
     this.seenSwing(f, item);
     // A dagger in the off hand stabs the moment the button goes down, hit or miss. Others only see showStab.
-    this.seenStab(f, item);
+    this.seenStab(f);
   }
 
   /**
-   * A swing of the main hand while the button is held, whether or not it hits anything. A bow does not swing (a dagger
-   * in the off hand stabs instead). Mining already restarts the same clock; this covers a swing in the air.
+   * A swing of the main hand while the button is held, whether or not it hits anything. A bow does not swing, and neither
+   * does the main hand while the off-hand dagger is stabbing. Mining already restarts the same clock; this covers a swing in the air.
    */
   private seenSwing(f: InputFrame, item: ReturnType<typeof getItem> | null): void {
     if (!f.left) return;
+    if (this.stabDagger()) return;
     if (item && (item.use === 'bow' || item.use === 'crossbow')) return;
     if (this.swingAge < 0.3) return;
     this.swingAge = 0;
@@ -2849,14 +2868,11 @@ export class Player implements EffectOwner {
   }
 
   /**
-   * A stab of the dagger in the off hand, with a bow or crossbow in the main hand, whether or not it hits anything.
-   * It cannot start while the bow is drawn, and it waits out the thrust before the next one.
+   * A stab of the dagger in the off hand, whatever the main hand holds, whether or not it hits anything.
+   * It cannot start while a bow is drawn, and it waits out the thrust before the next one.
    */
-  private seenStab(f: InputFrame, item: ReturnType<typeof getItem> | null): void {
-    if (!f.left || this.bowDraw >= 0.02) return;
-    if (!item || (item.use !== 'bow' && item.use !== 'crossbow')) return;
-    const off = this.offhand.get(0);
-    if (!off || off.id !== I.DAGGER) return;
+  private seenStab(f: InputFrame): void {
+    if (!f.left || !this.stabDagger()) return;
     if (this.showStab < 0.3) return;
     this.showStab = 0;
   }

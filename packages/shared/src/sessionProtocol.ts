@@ -274,7 +274,7 @@ export type SessionEvent =
   | { t: 'mob'; kind: MobKind; sound: MobSound; vol: number; x?: number; y?: number; z?: number }
   /** A staff, wand or spellbook was cast (the sound of the weapon; the bolt and its burst are drawn from the world). */
   | { t: 'spell'; weapon: 'wand' | 'staff' | 'spellbook'; vol: number }
-  /** The hand swung (`off`: the off hand did, a dagger stabbing while a bow is in the main hand). */
+  /** The hand swung (`off`: the off hand did, a dagger stabbing). */
   /** The arm swings (`rate`: how much faster than the usual swing, for the attack speed of a weapon in the hand; left out at 1). */
   | { t: 'swing'; off?: boolean; rate?: number }
   /** A shield took a hit (`broke`: it was the last one). */

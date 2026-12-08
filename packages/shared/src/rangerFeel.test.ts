@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { B, GameSession, HeadlessWorld, I, WorldGenerator, mulberry32, type InputFrame, type Mob, type SessionEvent } from './index';
+import { B, GameSession, HeadlessWorld, I, WorldGenerator, mulberry32, toolId, type InputFrame, type Mob, type SessionEvent } from './index';
 
 /**
  * What the ranger's weapons tell the player: an arrow that hits gives a number (a headshot hits half as hard again), an arrow that
- * strikes a wall stands in it, and the dagger in the off hand stabs while a bow is in the main hand, the third stab in a row going deeper.
+ * strikes a wall stands in it, and the dagger in the off hand stabs on a left click whatever the main hand holds, the third stab in a row going deeper.
  */
 
 const SEED = 1337;
@@ -131,16 +131,23 @@ describe('the dagger', () => {
     return out;
   }
 
-  it('stabs from the off hand while a bow is in the main hand, and the off hand is what swings', () => {
-    const armed = make(true);
-    const z = zombie(armed, 1);
-    const a = stab(armed, 8);
-    const hit = dealt(a)[0];
-    expect(hit.blade).toBe(true);
-    expect(hit.amount).toBeGreaterThan(2);
-    expect(z.health).toBeLessThan(z.maxHealth);
-    expect(a.some((e) => e.t === 'swing')).toBe(true);
-    expect(a.filter((e) => e.t === 'swing').every((e) => e.t === 'swing' && e.off === true)).toBe(true);
+  it('stabs from the off hand whatever the main hand holds, and the off hand is what swings', () => {
+    for (const held of [I.BOW, I.CROSSBOW, toolId('sword', 'iron'), 0]) {
+      const armed = make(true, held || I.BOW);
+      if (held === 0) armed.inventory.set(0, null);
+      const z = zombie(armed, 1);
+      const worn = armed.offhand.get(0)!.damage;
+      const a = stab(armed, 8, z);
+      const hit = dealt(a)[0];
+      expect(hit.blade).toBe(true);
+      expect(hit.amount).toBeGreaterThan(2);
+      expect(z.health).toBeLessThan(z.maxHealth);
+      expect(a.some((e) => e.t === 'swing')).toBe(true);
+      expect(a.filter((e) => e.t === 'swing').every((e) => e.t === 'swing' && e.off === true)).toBe(true);
+      expect(armed.offhand.get(0)!.damage).toBeGreaterThan(worn);
+      const main = armed.inventory.get(0);
+      if (main) expect(main.damage).toBe(0);
+    }
   });
 
   it('a bow does not attack in melee: with no dagger in the off hand a left click does nothing', () => {
