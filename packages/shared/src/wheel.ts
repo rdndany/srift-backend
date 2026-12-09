@@ -5,12 +5,12 @@
  * (100 on 1 is 200, 100 on 3 is 400). Anyone else loses the stake. The server pays the win.
  * Nobody's purse is taken to pay someone else.
  *
- * Twenty-five slices, clockwise from the top. A 3 never sits beside another 3. The 2 is a slice
- * you can land on; the terminals still take bets on 1, 3, 5, 10 and 20.
+ * Twenty-five slices, clockwise from the top: twelve 1s, six 3s, four 5s, two 10s and one 20. A 3 never
+ * sits beside another 3. Every slice is a number you can bet on.
  */
 import type { Solid, SolidBox } from './physics';
 
-export const WHEEL_SLICES = [1, 3, 1, 10, 1, 3, 1, 5, 1, 2, 3, 1, 10, 1, 3, 1, 5, 1, 3, 1, 20, 1, 3, 1, 5] as const;
+export const WHEEL_SLICES = [1, 3, 1, 10, 1, 3, 1, 5, 1, 5, 3, 1, 10, 1, 3, 1, 5, 1, 3, 1, 20, 1, 3, 1, 5] as const;
 
 export const WHEEL_NUMBERS = [1, 3, 5, 10, 20] as const;
 
@@ -31,26 +31,37 @@ export const WHEEL_COLORS: Readonly<Record<number, string>> = {
   20: '#e15a2a',
 };
 
-/** Dawnwatch terminals, world x and z. The stone sits one above the hub ground. */
-export const DAWNWATCH_WHEEL_XZ = [
-  { x: -34, z: 9 },
-  { x: -30, z: 9 },
-  { x: -27, z: 9 },
-] as const;
+/**
+ * A wheel court: a fenced, paved place of its own in a town (like the training yard) with the wheel at the back, the three betting stones
+ * in a row in front of it, and a gate with a gravel path to the street. Blocks, inclusive. The wheel faces north (world -Z), so the
+ * stones stand to the north of it and the gate leads in from the north or the west.
+ */
+export interface WheelCourt {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** Which fence has the gate, and the coordinate along that fence of the middle of the three-block opening. */
+  gate: 'n' | 'w';
+  gateAt: number;
+  /** The gravel path from the gate to the street. */
+  path: { x0: number; z0: number; x1: number; z1: number };
+}
 
-/** The Dawnwatch wheel itself, just south of those terminals. */
-export const DAWNWATCH_WHEEL = { x: -30, z: 11 } as const;
+/** The Dawnwatch court: east of the Landing, so it is the first thing a new arrival sees. World x and z. */
+export const DAWNWATCH_COURT: WheelCourt = { x0: 12, z0: 19, x1: 26, z1: 33, gate: 'w', gateAt: 25, path: { x0: 7, z0: 25, x1: 11, z1: 25 } };
 
-/** Highmarket terminals, measured from the middle of the outpost. */
-export const HIGHMARKET_WHEEL_XZ = [
-  { x: 2, z: -20 },
-  { x: 6, z: -20 },
-  { x: 9, z: -20 },
-] as const;
+/** The Highmarket court, inside the north gate of the town. Measured from the middle of the outpost. */
+export const HIGHMARKET_COURT: WheelCourt = { x0: 4, z0: -14, x1: 14, z1: -3, gate: 'n', gateAt: 9, path: { x0: 5, z0: -15, x1: 9, z1: -15 } };
 
-/** The Highmarket wheel, just south of its terminals. */
-export const HIGHMARKET_WHEEL = { x: 6, z: -18 } as const;
+/** Where the wheel's block is in a court: in the middle, with room behind it for its stand and the fence. */
+export const courtWheel = (c: WheelCourt): { x: number; z: number } => ({ x: Math.floor((c.x0 + c.x1) / 2), z: c.z1 - 3 });
 
+/** The three betting stones of a court: a row two blocks north of the wheel. */
+export const courtTerminals = (c: WheelCourt): { x: number; z: number }[] => {
+  const w = courtWheel(c);
+  return [-3, 0, 3].map((dx) => ({ x: w.x + dx, z: w.z - 2 }));
+};
 export interface WheelTerminal {
   x: number;
   y: number;

@@ -346,7 +346,8 @@ export function placementFor(block: number, nx: number, ny: number, nz: number, 
   if (trapdoorInfoOf(block)) return trapdoorId(upper, false, ny === 0 ? dirOf(-nx, -nz) : look, trapdoorKind(block));
   if (ladderInfo(block)) return ny === 0 ? ladderId(dirOf(-nx, -nz)) : null;
   const gate = gateInfo(block);
-  if (gate && !gate.open && gate.facing === 0) return gateId(false, look, gateKind(block));
+  // A gate is put down open: you walk through it, and close it when you want it shut.
+  if (gate && !gate.open && gate.facing === 0) return gateId(true, look, gateKind(block));
   if (campfireInfo(block)) return campfireId(look, true);
   const banner = bannerInfo(block);
   if (banner && !banner.wall && banner.facing === 0) {

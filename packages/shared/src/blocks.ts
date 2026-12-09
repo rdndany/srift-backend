@@ -338,6 +338,9 @@ export const BLOCK_TILES = [
   'fletching_table_top',
   'fletching_table_side',
   'end_rod',
+  // the betting stone at the town wheels
+  'wheel_stone_top',
+  'wheel_stone_side',
 ];
 
 /** The compass sprite has one picture per needle position (the first is plain `compass`); the needle turns clockwise. */
@@ -2342,7 +2345,7 @@ DEFS.push(def(FLETCHING_TABLE, 'fletching_table', 'fletching_table_top', 'fletch
 DEFS.push(def(END_ROD, 'end_rod', 'end_rod', 'end_rod', 'end_rod', { solid: false, opaque: false, render: 'cutout', shape: 'chain', hardness: 0, light: 14, sound: 'glass' }));
 /** A town wheel: a gold stone you bet Auren on. Part of Dawnwatch and Highmarket, never in the inventory, and it cannot be broken. */
 export const WHEEL_STONE = connectId++;
-DEFS.push(def(WHEEL_STONE, 'wheel_stone', 'gold_block', 'gold_block', 'gold_block', { hardness: Infinity, light: 10, sound: 'stone' }));
+DEFS.push(def(WHEEL_STONE, 'wheel_stone', 'wheel_stone_top', 'wheel_stone_side', 'wheel_stone_side', { hardness: Infinity, light: 10, sound: 'stone' }));
 NO_ITEM_BLOCKS.add(WHEEL_STONE);
 if (connectId >= BLOCK_COUNT) throw new Error('The World Beyond ran past the block id limit');
 

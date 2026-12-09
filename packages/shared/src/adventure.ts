@@ -1,11 +1,12 @@
 import { B, IS_LIQUID, IS_SOLID, LEAF_BLOCKS, LOG_BLOCKS, WHEEL_STONE, chestId, stairId, woolId } from './blocks';
-import { DAWNWATCH_WHEEL, DAWNWATCH_WHEEL_XZ, HIGHMARKET_WHEEL, HIGHMARKET_WHEEL_XZ, type WheelTableDef } from './wheel';
+import { DAWNWATCH_COURT, HIGHMARKET_COURT, courtTerminals, courtWheel, type WheelCourt, type WheelTableDef } from './wheel';
 import { CHUNK_SIZE, SEA_LEVEL, WORLD_HEIGHT, blockIndex } from './chunk';
 import type { LootTableName } from './loot';
 import type { MobKind } from './mobs';
 import { hash2 } from './noise';
 import { NPCS, type DummyStation, type NpcStation } from './quests';
 import { Lot, type Put, lampPost } from './villageBuilders';
+import { drawTown } from './dawnwatchTown';
 import { StampWorld } from './stamp';
 import { placeVaultGate } from './vaultGate';
 import { placeSurvivalCastle2 } from './survivalCastle2';
@@ -41,14 +42,15 @@ import { type Column, type InstanceBoss, type InstanceGate, type InstanceMob, ty
 /** The seed of the Adventure world: a fixed one, so that everybody finds the same village and the same dungeon. */
 export const ADVENTURE_SEED = 2036;
 /**
- * Which version of the made places (the town, the castles, the villages, the portal) the generator makes. (Version 20 leaves the town
+ * Which version of the made places (the town, the castles, the villages, the portal) the generator makes. (Version 22 builds the town of Dawnwatch round the castle, see dawnwatchTown.ts, and takes its shopkeepers out of the court; the whole village is protected, so a saved world gets it with the next start. Version 21 moves the town wheels and their betting stones into courts of their own; a saved world gets the ground of the old spots back.
+ * Version 20 leaves the town
  * wheel in the open, as version 18 did. Version 18 put the town
  * wheel and its gold betting stones in Dawnwatch and Highmarket. Version 17 gave Pale Town's houses, shops, stalls and lamp posts room between them where they had run into or stood against each other. Version 16 gave the three vaults a gatehouse and a forecourt over their ramps, on a wider square. Version 15 replaced every old village, town and castle and the chapel with the new builds (Pale Town with its Undercroft, Survival Castle 2, the Small Village and the Ancient Portal): a saved world gets natural ground back where the old places stood. Version 14 put the Undercroft and the first quests in Ashbrook, a small village of its own, and left Dawnwatch the big city. Version 13 moved the whole Adventure onto the World Beyond, with outposts, vaults and Greykeep out in it; version 12 took Greykeep away: it stands in the
  * castle world now, see castleWorld.ts, and a saved world has its old ground put back, see `mendProtected`.) A saved world keeps the
  * chunks that were ever changed, as they were; a server that finds it saved an older version puts the protected places
  * back (see `WorldGenerator.mendProtected`). Raise it whenever those places are rebuilt.
  */
-export const ADVENTURE_LAYOUT = 20;
+export const ADVENTURE_LAYOUT = 22;
 /** How far the land is slid under the made places (found by a search for good ground; see the generator). */
 export const ADVENTURE_OFFSET_X = -20;
 export const ADVENTURE_OFFSET_Z = 236;
@@ -69,6 +71,8 @@ const FORMER_PLACES: readonly { x0: number; x1: number; z0: number; z1: number }
   { x0: -121, x1: -43, z0: 62, z1: 66 }, // the old road from Ashbrook, east
   { x0: -46, x1: -42, z0: -2, z1: 66 }, // north
   { x0: -46, x1: -38, z0: -2, z1: 2 }, // and east again to the old west gate
+  { x0: -36, x1: -25, z0: 8, z1: 13 }, // where Dawnwatch's town wheel and its betting stones stood before they moved into the wheel court
+  { x0: 0, x1: 12, z0: 168, z1: 174 }, // and the same at Highmarket, north of its gate
 ];
 
 /** Dawnwatch is levelled over x and z from -HUB_HALF up to HUB_HALF - 1, with a skirt that eases it into the land. */
@@ -387,10 +391,12 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
       return inCave && y < ash.g + 0.75 ? 'undercroft' : 'ashbrook';
     }
     if (bx >= YARD.x0 && bx <= YARD.x1 && bz >= YARD.z0 && bz <= YARD.z1) return 'training_yard';
+    if (this.inCourt(DAWNWATCH_COURT, bx, bz)) return 'wheel_court';
     if (inVillage) return 'dawnwatch';
     for (const v of VAULTS) if (this.inVault(v, bx, y, bz)) return v.id;
     for (const o of OUTPOSTS) {
       const p = this.outpostPlots.get(o.id);
+      if (o.id === 'highmarket' && this.inCourt(HIGHMARKET_COURT, bx - o.x, bz - o.z)) return 'wheel_court';
       if (p && this.inPlot(p, bx, bz, 4)) return o.id;
     }
     if (Math.hypot(bx + 0.5 - CLEARING.x, bz + 0.5 - CLEARING.z) <= CLEARING.r) return 'whisper_clearing';
@@ -725,6 +731,57 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
   }
 
   /**
+   * A wheel court, in the manner of the training yard: a cobblestone rim round a floor of two sandstones, a fence with a three-block gate
+   * and a gravel path to the street, posts with torches at the corners and the gate, and a red carpet from the gate to the middle stone.
+   * The wheel stands at the back with the three betting stones in front of it (see `courtWheel`). `put` and `pv` share one frame.
+   */
+  private buildWheelCourt(put: Put, c: WheelCourt): void {
+    const { x0, z0, x1, z1, gate, gateAt } = c;
+    const wheel = courtWheel(c);
+    const stones = courtTerminals(c);
+    const cx = wheel.x;
+    // The ground is laid by the court itself (a made place's own blocks go over the land), and what grew on it goes.
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) {
+        const rim = x === x0 || x === x1 || z === z0 || z === z1;
+        put(x, 0, z, rim ? B.COBBLE : (x + z) % 2 === 0 ? B.SANDSTONE : B.CHISELED_SANDSTONE);
+        for (let dy = 1; dy <= 7; dy++) put(x, dy, z, B.AIR);
+      }
+    }
+    for (let z = c.path.z0; z <= c.path.z1; z++) for (let x = c.path.x0; x <= c.path.x1; x++) put(x, 0, z, B.GRAVEL);
+    // The red carpet runs in from the gate to the front of the middle stone.
+    const front = stones[1].z - 1;
+    if (gate === 'n') {
+      for (let z = z0; z <= front; z++) put(gateAt, 0, z, woolId(14));
+    } else {
+      for (let x = x0; x <= cx; x++) put(x, 0, gateAt, woolId(14));
+      for (let z = gateAt; z <= front; z++) put(cx, 0, z, woolId(14));
+    }
+    const posts: [number, number][] = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
+    if (gate === 'n') posts.push([gateAt - 2, z0], [gateAt + 2, z0]);
+    else posts.push([x0, gateAt - 2], [x0, gateAt + 2]);
+    const isPost = (x: number, z: number): boolean => posts.some(([px, pz]) => px === x && pz === z);
+    const fence = (x: number, z: number): void => {
+      if (isPost(x, z)) return;
+      if (gate === 'n' && z === z0 && Math.abs(x - gateAt) <= 1) return;
+      if (gate === 'w' && x === x0 && Math.abs(z - gateAt) <= 1) return;
+      put(x, 1, z, B.FENCE);
+    };
+    for (let x = x0; x <= x1; x++) {
+      fence(x, z0);
+      fence(x, z1);
+    }
+    for (let z = z0; z <= z1; z++) {
+      fence(x0, z);
+      fence(x1, z);
+    }
+    for (const [x, z] of posts) {
+      for (let y = 1; y <= 3; y++) put(x, y, z, B.LOG);
+      put(x, 4, z, B.TORCH);
+    }
+    this.placeWheels(put, wheel, stones);
+  }
+  /**
    * A workshop: eight benches in a row (crafting tables and furnaces, see `WORKSHOP_BENCH`) under a plank roof on four posts, on a cobblestone pad
    * with a gravel path to the road. Every village and town has one, so the quests never ask anybody to make a table or a furnace of their own.
    * (`put` and `pv` are in the same frame as the spot: the plaza's middle, or the world's origin for Dawnwatch.)
@@ -803,6 +860,11 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
 
   // ---- the outposts, the vaults and the clearing -------------------------------------------------
 
+  /** Is the block inside this wheel court (its fence included)? */
+  private inCourt(c: WheelCourt, x: number, z: number): boolean {
+    return x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1;
+  }
+
   /** Is the block inside this plot's square, widened by `margin`? */
   private inPlot(p: Plot, x: number, z: number, margin = 0): boolean {
     return x >= p.cx - p.half - margin && x < p.cx + p.half + margin && z >= p.cz - p.half - margin && z < p.cz + p.half + margin;
@@ -824,18 +886,18 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     return [
       {
         id: 'dawnwatch',
-        x: DAWNWATCH_WHEEL.x,
+        x: courtWheel(DAWNWATCH_COURT).x,
         y: this.hubY + 1,
-        z: DAWNWATCH_WHEEL.z,
-        terminals: DAWNWATCH_WHEEL_XZ.map((s) => ({ x: s.x, y: this.hubY + 1, z: s.z })),
+        z: courtWheel(DAWNWATCH_COURT).z,
+        terminals: courtTerminals(DAWNWATCH_COURT).map((s) => ({ x: s.x, y: this.hubY + 1, z: s.z })),
       },
       ...(high
         ? [{
             id: 'highmarket',
-            x: high.x + HIGHMARKET_WHEEL.x,
+            x: high.x + courtWheel(HIGHMARKET_COURT).x,
             y: gy + 1,
-            z: high.z + HIGHMARKET_WHEEL.z,
-            terminals: HIGHMARKET_WHEEL_XZ.map((s) => ({ x: high.x + s.x, y: gy + 1, z: high.z + s.z })),
+            z: high.z + courtWheel(HIGHMARKET_COURT).z,
+            terminals: courtTerminals(HIGHMARKET_COURT).map((s) => ({ x: high.x + s.x, y: gy + 1, z: high.z + s.z })),
           }]
         : []),
     ];
@@ -886,7 +948,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     for (const [x, z] of [[SPAWN_X0 - 1, SPAWN_Z0 - 1], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 - 1], [SPAWN_X0 - 1, SPAWN_Z0 + SPAWN_SIZE], [SPAWN_X0 + SPAWN_SIZE, SPAWN_Z0 + SPAWN_SIZE]]) lampPost(hubPut, x, z);
     this.buildYard(hubPut);
     this.workshop(WORKSHOPS.dawnwatch, hubPut, (x0, z0, x1, z1, b) => this.pave(x0, z0, x1, z1, b));
-    this.placeWheels(hubPut, DAWNWATCH_WHEEL, DAWNWATCH_WHEEL_XZ);
+    this.buildWheelCourt(hubPut, DAWNWATCH_COURT);
+    drawTown(hubPut);
 
     for (const o of OUTPOSTS) {
       const g = this.outpostY.get(o.id) ?? hub;
@@ -903,7 +966,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
         this.stamp(g, (w) => placeSmallVillage(w, o.x + VILLAGE_ANCHOR.x, g, o.z + VILLAGE_ANCHOR.z, 3));
       }
       this.workshop(WORKSHOPS[o.id], put, pv);
-      if (o.id === 'highmarket') this.placeWheels(put, HIGHMARKET_WHEEL, HIGHMARKET_WHEEL_XZ);
+      if (o.id === 'highmarket') this.buildWheelCourt(put, HIGHMARKET_COURT);
     }
 
     // The Ancient Portal across the end of the road: its frame stands on x = DUNGEON_X.

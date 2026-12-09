@@ -1014,6 +1014,8 @@ export class GameRoom {
       store.setJson(layoutKey, ADVENTURE_LAYOUT);
     }
     this.world.loadEdited(chunks);
+    // What the built-in world differs by from the terrain is worked out now, while nobody is here to wait for it, not at the first join.
+    this.world.diffAgainstTerrain();
     const state = parseWorldState(store.getJson(`world:${this.storeSeed}`));
     if (state) this.realm.loadState(state);
   }

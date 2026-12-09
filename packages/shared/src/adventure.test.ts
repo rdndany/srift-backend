@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { WHEEL_STONE } from './blocks';
 import {
   ADVENTURE_SEED,
   AdventureWorldGenerator,
@@ -313,6 +314,19 @@ describe('the adventure world', () => {
     expect(gen.mendProtected(0, -6, saved)).toBe(false);
     const far = gen.generateChunk(20, 20);
     expect(gen.mendProtected(20, 20, far)).toBe(false);
+  });
+
+  it('takes the old betting stone out of a world saved before the wheels moved into their courts', () => {
+    // Dawnwatch's first stone stood at (-34, 9), in the chunk (-3, 0); a world saved with it keeps it until the layout is mended.
+    const saved = gen.generateChunk(-3, 0);
+    const at = blockIndex(-34 + 3 * CHUNK_SIZE, gen.hubY + 1, 9);
+    saved[at] = WHEEL_STONE;
+    expect(gen.mendProtected(-3, 0, saved)).toBe(true);
+    expect(saved[at]).not.toBe(WHEEL_STONE);
+    expect([...saved]).toEqual([...gen.generateChunk(-3, 0)]);
+    // The stones that stand now are not touched by it.
+    const court = gen.wheelStones()[0];
+    expect(gen.generateChunk(Math.floor(court.x / CHUNK_SIZE), Math.floor(court.z / CHUNK_SIZE))[blockIndex(((court.x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE, court.y, ((court.z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE)]).toBe(WHEEL_STONE);
   });
 
   it('has a gravel road from the village to the chapel', () => {

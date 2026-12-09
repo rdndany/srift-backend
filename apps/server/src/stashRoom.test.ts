@@ -53,10 +53,13 @@ const open = (store: MemoryRoomStore) => new GameRoom({ seed: 1, kind: 'adventur
 const WALLET = 'wallet-one';
 
 describe('the Stash on a server', () => {
-  it('has a Stashkeeper in the village, standing on open ground', () => {
+  it('has a Stashkeeper in the town, behind the counter of the Stash stall on the Parade', () => {
     const n = NPCS.find((x) => x.id === STASHKEEPER)!;
     expect(n).toBeTruthy();
-    expect(Math.abs(n.x - -2.5) + Math.abs(n.z - 1.5)).toBeLessThan(0.01);
+    expect(n.x).toBeGreaterThan(-13);
+    expect(n.x).toBeLessThan(-7);
+    expect(n.z).toBeGreaterThan(20);
+    expect(n.z).toBeLessThan(25);
   });
 
   it('keeps what one character puts in for the other characters of the wallet, and writes it down at once', () => {

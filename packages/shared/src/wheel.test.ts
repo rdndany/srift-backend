@@ -56,17 +56,17 @@ describe('the town wheel', () => {
     const count = (n: number) => WHEEL_SLICES.filter((m) => m === n).length;
     expect(count(1)).toBe(12);
     expect(count(3)).toBe(6);
-    expect(count(5)).toBe(3);
-    expect(count(2)).toBe(1);
+    expect(count(5)).toBe(4);
     expect(count(10)).toBe(2);
     expect(count(20)).toBe(1);
     for (let i = 0; i < WHEEL_SLICES.length; i++) {
       if (WHEEL_SLICES[i] === 3) expect(WHEEL_SLICES[(i + 1) % WHEEL_SLICES.length]).not.toBe(3);
     }
-    expect([...WHEEL_SLICES]).toEqual([1, 3, 1, 10, 1, 3, 1, 5, 1, 2, 3, 1, 10, 1, 3, 1, 5, 1, 3, 1, 20, 1, 3, 1, 5]);
+    expect([...WHEEL_SLICES]).toEqual([1, 3, 1, 10, 1, 3, 1, 5, 1, 5, 3, 1, 10, 1, 3, 1, 5, 1, 3, 1, 20, 1, 3, 1, 5]);
     expect(WHEEL_NUMBERS).toEqual([1, 3, 5, 10, 20]);
     expect(wheelPayout(100, 1)).toBe(200);
     expect(wheelPayout(100, 3)).toBe(400);
+    expect(wheelPayout(100, 10)).toBe(1100);
     expect(wheelRoll(() => 0)).toBe(0);
   });
 

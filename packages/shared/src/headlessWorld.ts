@@ -30,6 +30,12 @@ interface Chunk extends PlantChunk {}
 /** A world with no rendering: chunks are generated on demand, synchronously. */
 export class HeadlessWorld implements WorldAccess {
   private readonly chunks = new Map<number, Chunk>();
+  /**
+   * What each edited chunk differs by from the generated terrain ([x, y, z, id, ...]), kept until the chunk changes. Working it out means
+   * making the terrain of the chunk again, and every player that joins asks for all of them: without this the server stands still for
+   * as long as that takes (seconds, in a world that has been built in) each time somebody comes in, and so does everybody already there.
+   */
+  private readonly diffs = new Map<number, number[]>();
 
   /** Called for every block that changes (the server turns these into network messages). */
   onChange: ((x: number, y: number, z: number, id: number) => void) | null = null;
@@ -64,6 +70,7 @@ export class HeadlessWorld implements WorldAccess {
     if (c.data[idx] === id) return false;
     c.data[idx] = id;
     c.modified = true;
+    this.diffs.delete(chunkKey(c.cx, c.cz));
     this.onChange?.(x, y, z, id);
     return true;
   }
@@ -87,6 +94,7 @@ export class HeadlessWorld implements WorldAccess {
 
   forgetChunk(cx: number, cz: number): void {
     this.chunks.delete(chunkKey(cx, cz));
+    this.diffs.delete(chunkKey(cx, cz));
   }
 
   chunkCoords(): { cx: number; cz: number }[] {
@@ -110,12 +118,19 @@ export class HeadlessWorld implements WorldAccess {
     const out: number[] = [];
     for (const c of this.chunks.values()) {
       if (!c.modified) continue;
-      const base = this.generator.generateChunk(c.cx, c.cz);
-      for (let i = 0; i < c.data.length; i++) {
-        if (c.data[i] === base[i]) continue;
-        // blockIndex layout: (y * 16 + z) * 16 + x
-        out.push(c.cx * CHUNK_SIZE + (i & 15), i >> 8, c.cz * CHUNK_SIZE + ((i >> 4) & 15), c.data[i]);
+      const key = chunkKey(c.cx, c.cz);
+      let diff = this.diffs.get(key);
+      if (!diff) {
+        diff = [];
+        const base = this.generator.generateChunk(c.cx, c.cz);
+        for (let i = 0; i < c.data.length; i++) {
+          if (c.data[i] === base[i]) continue;
+          // blockIndex layout: (y * 16 + z) * 16 + x
+          diff.push(c.cx * CHUNK_SIZE + (i & 15), i >> 8, c.cz * CHUNK_SIZE + ((i >> 4) & 15), c.data[i]);
+        }
+        this.diffs.set(key, diff);
       }
+      for (let i = 0; i < diff.length; i++) out.push(diff[i]);
     }
     return out;
   }
@@ -126,6 +141,7 @@ export class HeadlessWorld implements WorldAccess {
       if (c.data.length !== CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT) continue;
       if (this.generator.instanceAt(c.cx * CHUNK_SIZE, c.cz * CHUNK_SIZE) >= 0) continue; // a dungeon copy left over from an earlier run
       this.chunks.set(chunkKey(c.cx, c.cz), { cx: c.cx, cz: c.cz, data: c.data, modified: true });
+      this.diffs.delete(chunkKey(c.cx, c.cz));
       this.onChunk?.(c.cx, c.cz, c.data);
     }
   }

@@ -323,12 +323,12 @@ describe('placing', () => {
     expect(canStayAt(ladderId(0), world, CX + 2, FLOOR + 1, CZ)).toBe(false);
   });
 
-  it('puts a gate across the way you look and a trapdoor against the wall you click', () => {
+  it('puts down a gate open, across the way you look, and a trapdoor against the wall you click', () => {
     const { s, world } = make();
     s.inventory.set(0, makeStack(gateId(false, 0), 2));
     s.teleport(CX + 0.5, FLOOR + 1, CZ + 0.5, EAST, 0);
     s.useOn(CX + 3, FLOOR, CZ, 0, 1, 0);
-    expect(gateInfo(world.getBlock(CX + 3, FLOOR + 1, CZ))).toEqual({ open: false, facing: 0 });
+    expect(gateInfo(world.getBlock(CX + 3, FLOOR + 1, CZ))).toEqual({ open: true, facing: 0 });
     expect(placementFor(trapdoorId(false, false, 0), -1, 0, 0, 0, 0.9)).toBe(trapdoorId(true, false, 0));
     expect(placementFor(trapdoorId(false, false, 0), 0, 1, 0, 0)).toBe(trapdoorId(false, false, 3));
   });
