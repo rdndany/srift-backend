@@ -200,16 +200,56 @@ describe('endermen', () => {
     expect(h.log.hits).toHaveLength(0);
   });
 
+  /** The pitch that puts the crosshair on the eyes of an enderman standing on the ground (y 1), `d` blocks off, from a player at y 1 (eyes 1.62 up). The eyes are 2.55 up. */
+  const eyePitch = (d: number, aim = 2.55) => Math.atan2(1 + aim - 2.62, d);
+
   it('go for a player who stares at them', () => {
     const h = harness();
     h.player.yaw = 0; // yaw 0 faces -z
-    h.player.pitch = Math.atan2(3.47 - 2.62, 9);
+    h.player.pitch = eyePitch(9);
     const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
     h.run(0.5);
     expect(e.aggro).toBe(true);
+    expect(h.log.sounds).toContain('stare');
+    // (Held still while the player keeps looking: see below. Looking away lets it come.)
+    h.player.yaw = Math.PI;
     h.run(8);
     expect(h.log.hits.length).toBeGreaterThan(0);
     expect(h.log.hits[0]).toMatchObject({ amount: 7, source: 'enderman' });
+  });
+
+  it('are angered only by a crosshair on their eyes: not by the body, the legs or the sky above their head', () => {
+    for (const aim of [0.3, 1.4, 1.8, 3.4]) {
+      const h = harness();
+      h.player.yaw = 0;
+      h.player.pitch = eyePitch(9, aim);
+      const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
+      h.run(2);
+      expect(e.aggro, `aiming ${aim} blocks up`).toBe(false);
+    }
+    // ...and a few degrees to the side is just as much a miss at that range.
+    const side = harness();
+    side.player.yaw = 0.12;
+    side.player.pitch = eyePitch(9);
+    const e = side.mgr.spawn('enderman', 0.5, 1, -8.5);
+    side.run(2);
+    expect(e.aggro).toBe(false);
+  });
+
+  it('take a moment of eye contact: a glance is not enough', () => {
+    const h = harness();
+    h.player.yaw = 0;
+    h.player.pitch = eyePitch(9);
+    const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
+    h.run(0.15);
+    expect(e.aggro).toBe(false);
+    h.player.yaw = Math.PI; // looked away: it starts over
+    h.run(1);
+    h.player.yaw = 0;
+    h.run(0.15);
+    expect(e.aggro).toBe(false);
+    h.run(0.3);
+    expect(e.aggro).toBe(true);
   });
 
   it('cannot be stared at through a wall', () => {
@@ -217,9 +257,75 @@ describe('endermen', () => {
     for (let y = 1; y <= 4; y++) for (let x = -2; x <= 2; x++) w.set(x, y, -4, B.STONE);
     const h = harness({ world: w });
     h.player.yaw = 0;
-    h.player.pitch = Math.atan2(3.47 - 2.62, 9);
+    h.player.pitch = eyePitch(9);
     const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
     h.run(1);
+    expect(e.aggro).toBe(false);
+  });
+
+  it('can be stared at across tall grass: only solid blocks are in the way', () => {
+    const w = flat();
+    for (let y = 1; y <= 3; y++) w.set(0, y, -4, B.TALL_GRASS);
+    const h = harness({ world: w });
+    h.player.yaw = 0;
+    h.player.pitch = eyePitch(9);
+    const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
+    h.run(1);
+    expect(e.aggro).toBe(true);
+  });
+
+  it('angered by whoever looks at them, not whoever is nearest', () => {
+    const h = harness();
+    const far = { x: 0.5, y: 1, z: 0.5, alive: true, invulnerable: false, yaw: 0, pitch: eyePitch(9), ref: 'far' };
+    const near = { x: 5.5, y: 1, z: -5.5, alive: true, invulnerable: false, yaw: Math.PI, pitch: 0, ref: 'near' };
+    h.env.players = [far, near];
+    const e = h.mgr.spawn('enderman', 0.5, 1, -8.5);
+    h.run(0.6);
+    expect(e.aggro).toBe(true);
+    expect(e.tank).toBe('far');
+  });
+
+  it('stand perfectly still while the player they hunt looks them in the eye, and strike once the eyes are off them', () => {
+    const h = harness({ world: high() });
+    h.player.y = 20;
+    h.player.yaw = 0;
+    h.player.pitch = Math.atan2(20 + 2.55 - 21.62, 9);
+    const e = h.mgr.spawn('enderman', 0.5, 20, -8.5);
+    e.aggro = true;
+    e.teleportTimer = 99;
+    h.run(3);
+    expect(Math.hypot(e.body.x - 0.5, e.body.z + 8.5)).toBeLessThan(0.3);
+    expect(h.log.hits).toHaveLength(0);
+    h.player.yaw = Math.PI;
+    h.run(6);
+    expect(h.log.hits.length).toBeGreaterThan(0);
+    expect(Math.hypot(e.body.x - 0.5, e.body.z - 0.5)).toBeLessThan(2.5);
+  });
+
+  it('blink away at random when looked in the eye from close by', () => {
+    const h = harness({ world: high() });
+    h.player.y = 20;
+    h.player.yaw = 0;
+    h.player.pitch = Math.atan2(20 + 2.55 - 21.62, 3);
+    const e = h.mgr.spawn('enderman', 0.5, 20, -2.5);
+    e.aggro = true;
+    h.run(0.3);
+    expect(blinksOf(h)).toBeGreaterThan(0);
+    expect(dist(e.body, h.player)).toBeGreaterThan(6);
+  });
+
+  it('are not angered by a blow that has nobody behind it (and blink away from it)', () => {
+    const h = harness({ world: high() });
+    h.player.y = 20;
+    const e = h.mgr.spawn('enderman', 6.5, 20, 0.5);
+    let blinked = 0;
+    for (let n = 0; n < 12; n++) {
+      const before = blinksOf(h);
+      h.mgr.damage(e, 1, 0, 0, h.events, true, false, false); // fire, a fall, a blast
+      h.run(0.2);
+      if (blinksOf(h) > before) blinked++;
+    }
+    expect(blinked).toBeGreaterThanOrEqual(8);
     expect(e.aggro).toBe(false);
   });
 
@@ -243,15 +349,104 @@ describe('endermen', () => {
     expect(dist(e.body, h.player)).toBeLessThan(6);
   });
 
-  it('blink toward a hunted player who is far away, but only then', () => {
+  it('blink toward a hunted player who is far away, but only then: sixteen blocks closer, after a wait unseen', () => {
     const h = harness({ invulnerable: false, world: high() });
     h.player.y = 20;
     const e = h.mgr.spawn('enderman', 36.5, 20, 0.5);
     e.aggro = true;
-    e.teleportTimer = 0; // ready to blink
-    h.run(0.5);
+    h.run(1);
+    expect(blinks(h)).toBe(0); // it waits first
+    h.run(1);
     expect(blinks(h)).toBe(1);
-    expect(dist(e.body, h.player)).toBeLessThan(10);
+    expect(dist(e.body, h.player)).toBeGreaterThan(8);
+    expect(dist(e.body, h.player)).toBeLessThan(28);
+    // Within sixteen blocks it walks, and does not blink.
+    const near = harness({ invulnerable: false, world: high() });
+    near.player.y = 20;
+    const n = near.mgr.spawn('enderman', 14.5, 20, 0.5);
+    n.aggro = true;
+    near.run(4);
+    expect(blinks(near)).toBe(0);
+  });
+
+  it('do not blink toward a player who keeps looking at them: they walk up, and hold still at sixteen blocks', () => {
+    const h = harness({ invulnerable: false, world: high() });
+    h.player.y = 20;
+    h.player.yaw = Math.PI / 2; // faces -x
+    h.player.pitch = Math.atan2(20 + 2.55 - 21.62, 30);
+    const e = h.mgr.spawn('enderman', -29.5, 20, 0.5);
+    e.aggro = true;
+    h.run(3);
+    h.player.pitch = Math.atan2(20 + 2.55 - 21.62, Math.abs(e.body.x - 0.5)); // keeps their eyes on it as it comes
+    h.run(0.1);
+    for (let i = 0; i < 80; i++) {
+      h.player.pitch = Math.atan2(20 + 2.55 - 21.62, Math.abs(e.body.x - 0.5));
+      h.run(0.1);
+    }
+    expect(blinks(h)).toBe(0);
+    expect(Math.abs(e.body.x - 0.5)).toBeGreaterThan(14.5);
+    expect(Math.abs(e.body.x - 0.5)).toBeLessThan(17);
+  });
+
+  it('pick up the odd block, set it down again, and drop it if they die', () => {
+    const w = flat();
+    for (let y = 1; y <= 3; y++) for (let x = 4; x <= 8; x++) for (let z = -2; z <= 3; z++) if (!(x === 6 && z === 0)) w.set(x, y, z, B.DIRT);
+    const h = harness({ world: w, invulnerable: true });
+    const taken: number[][] = [];
+    const put: number[][] = [];
+    h.events.takeBlock = (x, y, z, id) => {
+      w.set(x, y, z, B.AIR);
+      taken.push([x, y, z, id]);
+      return true;
+    };
+    h.events.putBlock = (x, y, z, id) => {
+      w.set(x, y, z, id);
+      put.push([x, y, z, id]);
+      return true;
+    };
+    const e = h.mgr.spawn('enderman', 6.5, 1, 0.5);
+    h.run(3);
+    expect(e.carried).toBe(B.DIRT);
+    expect(taken).toHaveLength(1);
+    expect(e.aggro).toBe(false);
+    // It is set down again, on solid ground, some time later (a hundred seconds, on average).
+    for (let t = 0; t < 900 && e.carried !== 0; t += 5) h.run(5);
+    expect(e.carried).toBe(0);
+    expect(put).toHaveLength(1);
+    const [, py, , id] = put[0]!;
+    expect(id).toBe(B.DIRT);
+    expect(w.getBlock(put[0]![0]!, py! - 1, put[0]![2]!)).not.toBe(B.AIR);
+
+    // Killed while carrying, it drops the block.
+    e.carried = B.SAND;
+    h.log.drops.length = 0;
+    h.mgr.damage(e, 9999, 1, 0, h.events, true, true, true);
+    expect(h.log.drops.some((d) => d.id === B.SAND)).toBe(true);
+  });
+
+  it('leave a block where it is when the place is not theirs to take from', () => {
+    const w = flat();
+    for (let y = 1; y <= 3; y++) for (let x = 4; x <= 8; x++) for (let z = -2; z <= 3; z++) if (!(x === 6 && z === 0)) w.set(x, y, z, B.DIRT);
+    const h = harness({ world: w, invulnerable: true });
+    let asked = 0;
+    h.events.takeBlock = () => {
+      asked++;
+      return false;
+    };
+    const e = h.mgr.spawn('enderman', 6.5, 1, 0.5);
+    h.run(5);
+    expect(asked).toBeGreaterThan(0);
+    expect(e.carried).toBe(0);
+  });
+
+  it('take only what the original lets them: dirt, sand, flowers and the like, never stone or a chest', () => {
+    const w = flat();
+    for (let y = 1; y <= 3; y++) for (let x = 4; x <= 8; x++) for (let z = -2; z <= 3; z++) if (!(x === 6 && z === 0)) w.set(x, y, z, B.STONE);
+    const h = harness({ world: w, invulnerable: true });
+    h.events.takeBlock = () => true;
+    const e = h.mgr.spawn('enderman', 6.5, 1, 0.5);
+    h.run(10);
+    expect(e.carried).toBe(0);
   });
 
   it('blink out of the way of arrows (almost always, taking no damage) and then hunt the archer', () => {

@@ -170,7 +170,7 @@ export interface PartyMemberView {
 
 export type SessionMessage = InputFrame | Command;
 
-export type MobSound = 'say' | 'hurt' | 'death' | 'hiss' | 'shoot' | 'teleport' | 'yes' | 'no';
+export type MobSound = 'say' | 'hurt' | 'death' | 'hiss' | 'shoot' | 'teleport' | 'yes' | 'no' | 'stare';
 
 /** What a boss fight makes a sound of (see the `bossFx` event) and the spells a boss may wind up. */
 export type BossFxKind = 'wake' | 'cast' | 'release' | 'phase' | 'down' | 'step' | 'swing';

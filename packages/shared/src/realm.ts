@@ -451,7 +451,32 @@ export class Realm {
         this.emitNear(x, y, z, { t: 'burst', id: B.GLASS, x: Math.floor(x), y: Math.floor(y), z: Math.floor(z), count: 10 });
       },
       door: (x, y, z, open) => this.setDoor(x, y, z, open),
+      takeBlock: (x, y, z, id) => this.enderTake(x, y, z, id),
+      putBlock: (x, y, z, id) => this.enderPut(x, y, z, id),
     };
+  }
+
+  /**
+   * An enderman lifts the block at (x, y, z) into its arms. Not out of a protected place or somebody's claimed land, and nothing that
+   * has contents or is not the block it thinks it is.
+   */
+  private enderTake(x: number, y: number, z: number, id: number): boolean {
+    if (this.world.getBlock(x, y, z) !== id || this.isGriefProof(x, y, z)) return false;
+    this.world.setBlock(x, y, z, B.AIR);
+    this.settleAround(x, y, z, false);
+    return true;
+  }
+
+  /** ...and sets one down: on an empty cell over solid ground, in the open (no player or creature stands in the cell), and where the block can stay. */
+  private enderPut(x: number, y: number, z: number, id: number): boolean {
+    if (this.world.getBlock(x, y, z) !== B.AIR || this.isGriefProof(x, y, z)) return false;
+    if (!canStayAt(id, this.world, x, y, z)) return false;
+    if (this.players.some((p) => bodyOverlapsBlock(p.body, x, y, z))) return false;
+    if (this.mobs.mobs.some((m) => !m.dead && bodyOverlapsBlock(m.body, x, y, z))) return false;
+    this.world.setBlock(x, y, z, id);
+    this.blockChanged(x, y, z);
+    this.checkFall(x, y, z);
+    return true;
   }
 
   /** 0 (night) .. 1 (full day), including storm darkness and lightning. */

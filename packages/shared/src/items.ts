@@ -1125,6 +1125,17 @@ export function getItem(id: number): ItemDef {
   return ITEMS.get(id) ?? UNKNOWN;
 }
 
+/**
+ * Does the dagger of the off hand stab on a left click with this (an item id; 0 for nothing) in the main hand? Only with an empty hand,
+ * or a bow or crossbow (which have no melee of their own and take both hands, so the dagger takes the click over). Anything else keeps its own
+ * left click: a pickaxe mines and swings, a sword strikes, an axe chops, food is eaten, a block is hit with.
+ */
+export function offhandStabsWith(heldId: number): boolean {
+  if (!heldId) return true;
+  const use = getItem(heldId).use;
+  return use === 'bow' || use === 'crossbow';
+}
+
 /** Every item in a stable display order (for the creative palette). */
 export function allItems(): ItemDef[] {
   return [...ITEMS.values()].sort((a, b) => a.id - b.id);

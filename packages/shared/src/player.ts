@@ -53,7 +53,7 @@ import { BAG_SLOTS, bagInventory, strandedSlots } from './bags';
 import { depositMatching, organizeContainer, organizeInventory } from './organize';
 import { formatEmberTime, EMBER_CAST, EMBER_COOLDOWN, EMBER_MOVE_LIMIT } from './emberstone';import { MOUNTS, MOUNT_BITE, MOUNT_BLOCK_TEXT, MOUNT_HOWL, MOUNT_CAST, MOUNT_MOVE_LIMIT, MOUNT_STEP_HEIGHT, MOUNTED_EYE, RIDE_CHECK, RIDE_GRACE, mountBlocker, mountDef, rideEnclosed, mountSpeedText, type MountId, type MountView } from './mounts';
 import { Container, HOTBAR_SLOTS, canMerge, cloneStack, makeStack, maxStackOf, type ItemStack } from './inventory';
-import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
+import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, offhandStabsWith, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
 import { AnvilMenu, ChestMenu, CraftingMenu, EnchantMenu, CreativeMenu, FurnaceMenu, GrindstoneMenu, TradeMenu, type Menu } from './menu';
 import { tooltipName } from './tooltip';
 import { noteTier } from './noteDrops';
@@ -1347,11 +1347,24 @@ export class Player implements EffectOwner {
     this.emit({ t: 'inv' });
   }
 
-  /** The dagger in the off hand, when a left click stabs with it. Any item may be in the main hand. A bow that is already drawn does not. */
+  /**
+   * The dagger in the off hand, when a left click stabs with it: only with an empty main hand or a bow or a crossbow in it (see `offhandStabsWith`);
+   * every other item has its own left click. A bow that is already drawn does not.
+   */
   private stabDagger(): ItemStack | null {
     if (this.bowDraw >= 0.02) return null;
+    if (!offhandStabsWith(this.held?.id ?? 0)) return null;
     const off = this.offhand.get(0);
     return off && off.id === I.DAGGER ? off : null;
+  }
+
+  /**
+   * Whether the left button stabs with the off-hand dagger right now (what is drawn). Not when an empty hand is aimed at a block:
+   * then the click is a punch at the block, as mining it, and not a stab. (A mob in the line of sight clears the block target.)
+   */
+  private stabsNow(): boolean {
+    if (!this.stabDagger()) return false;
+    return !(!this.held && this.target);
   }
 
   // ---- dungeon portals -------------------------------------------------------
@@ -2860,7 +2873,7 @@ export class Player implements EffectOwner {
    */
   private seenSwing(f: InputFrame, item: ReturnType<typeof getItem> | null): void {
     if (!f.left) return;
-    if (this.stabDagger()) return;
+    if (this.stabsNow()) return;
     if (item && (item.use === 'bow' || item.use === 'crossbow')) return;
     if (this.swingAge < 0.3) return;
     this.swingAge = 0;
@@ -2872,7 +2885,7 @@ export class Player implements EffectOwner {
    * It cannot start while a bow is drawn, and it waits out the thrust before the next one.
    */
   private seenStab(f: InputFrame): void {
-    if (!f.left || !this.stabDagger()) return;
+    if (!f.left || !this.stabsNow()) return;
     if (this.showStab < 0.3) return;
     this.showStab = 0;
   }

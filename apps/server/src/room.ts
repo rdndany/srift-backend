@@ -3104,6 +3104,7 @@ export class GameRoom {
         ...(mob.health < mob.maxHealth || mob.elite ? { hp: Math.max(0, Math.ceil(mob.health)), mx: Math.round(mob.maxHealth) } : {}),
         ...(mob.elite ? { el: 1 as const } : {}),
         ...(mob.aggro && !mob.evade ? { ag: 1 as const } : {}),
+        ...(mob.carried ? { cb: mob.carried } : {}),
       });
     }
 

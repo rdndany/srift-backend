@@ -966,8 +966,39 @@ const PLAYER_KILL_WINDOW = 5;
 const MAX_STEP = 0.05;
 /** Past this, an island animal waits where it is. Closer than the distance at which a low view unloads its chunk. */
 const ANIMAL_HOLD = 96;
-/** A hunting enderman blinks to a player only when they are farther than this (never while fighting). */
+/**
+ * The enderman, as in Minecraft:
+ * - it is angered only by a player whose crosshair is on its eyes (`ENDER_EYE` of its height up) for `ENDER_STARE_DELAY` seconds, and
+ *   only when the angle between the line of sight and the line to its eyes is smaller than the eye can be told from the head
+ *   (`lookedAt`, the same sum the original does: the dot of the two directions must top 1 - 0.025 / distance);
+ * - an angry one holds still while the player it hunts looks at it from `ENDER_FREEZE` blocks or less, and blinks away if they do so
+ *   from closer than `ENDER_NEAR`; it blinks `ENDER_BLINK` blocks toward a player who is farther than that, once they have not looked at it for
+ *   `ENDER_WAIT` seconds;
+ * - a calm one picks up and sets down a few kinds of block (`ENDER_HOLDABLE`).
+ */
+/** How high its eyes are, as a share of its height (the original's 2.55 of 2.9 blocks). */
+const ENDER_EYE = 2.55 / 2.9;
+/** Seconds of unbroken eye contact it takes to anger one (5 ticks). */
+const ENDER_STARE_DELAY = 0.25;
+/** An angry enderman that is looked at stands still within this many blocks. */
+const ENDER_FREEZE = 16;
+/** Looked at this close, an angry one blinks away instead. */
+const ENDER_NEAR = 4;
+/** An angry one farther than this from its prey (and not looked at) blinks closer. */
 const ENDERMAN_TELEPORT_RANGE = 16;
+/** How far toward the prey that blink goes, and how long (seconds) it waits unseen first (30 ticks). */
+const ENDER_BLINK = 16;
+const ENDER_WAIT = 1.5;
+/** What a calm enderman picks up (from within two blocks sideways and three up of where it stands) and sets down again. */
+const ENDER_HOLDABLE: Record<number, true> = {};
+for (const id of [
+  B.GRASS, B.DIRT, B.COARSE_DIRT, B.PODZOL, B.MYCELIUM, B.SAND, B.RED_SAND, B.GRAVEL, B.CLAY, B.CACTUS, B.TNT, B.PUMPKIN, B.MELON,
+  B.ROSE, B.DANDELION, B.TULIP_RED, B.TULIP_ORANGE, B.TULIP_WHITE, B.TULIP_PINK, B.OXEYE_DAISY, B.CORNFLOWER, B.ALLIUM, B.AZURE_BLUET, B.BLUE_ORCHID,
+  B.BROWN_MUSHROOM, B.RED_MUSHROOM,
+]) ENDER_HOLDABLE[id] = true;
+/** Chances per second (the original's one in 20 and one in 2000 per tick, over 20 ticks): to pick something up, and to set it down. */
+const ENDER_TAKE_RATE = 1 - Math.pow(1 - 1 / 20, 20);
+const ENDER_PUT_RATE = 1 - Math.pow(1 - 1 / 2000, 20);
 /** By day a villager stays within this many blocks of home. */
 const VILLAGER_LEASH = 14;
 /** A quest giver turns to look at a player this close. */
@@ -1077,6 +1108,26 @@ export function isOpenToSky(world: BlockReader, x: number, y: number, z: number)
     if (IS_LEAVES[id]) {
       if (++leaves >= 8) return false;
     } else if (IS_SOLID[id] || IS_LIQUID[id]) return false;
+  }
+  return true;
+}
+
+/**
+ * Can an eye at the first point see the second? Only solid blocks stop the line (air, plants and water let it through), which
+ * is how an enderman is looked at over a field of tall grass but not through a wall. `stop` ends the line that far short of the second point
+ * (to look at a block's face rather than into it).
+ */
+function lineClear(world: BlockReader, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, stop = 0): boolean {
+  const dx = tx - ox;
+  const dy = ty - oy;
+  const dz = tz - oz;
+  const end = Math.hypot(dx, dy, dz) - stop;
+  if (end <= 0) return true;
+  const len = end + stop;
+  const n = Math.ceil(end / 0.15);
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * end;
+    if (IS_SOLID[world.getBlock(Math.floor(ox + (dx / len) * t), Math.floor(oy + (dy / len) * t), Math.floor(oz + (dz / len) * t))]) return false;
   }
   return true;
 }
@@ -1204,7 +1255,11 @@ export interface MobEvents {
   fx?(kind: MobFx, x: number, y: number, z: number, x2?: number, y2?: number, z2?: number): void;
   /** A blast that breaks blocks (outside protected places) and hurts what is near it: `harm` is the share of a full blast's damage (1 when left out; 0 only breaks things, quietly). */
   explode(x: number, y: number, z: number, radius: number, source: Mob, harm?: number): void;
-  sound(kind: 'say' | 'hurt' | 'death' | 'hiss' | 'shoot' | 'teleport' | 'yes' | 'no', mob: Mob): void;
+  sound(kind: 'say' | 'hurt' | 'death' | 'hiss' | 'shoot' | 'teleport' | 'yes' | 'no' | 'stare', mob: Mob): void;
+  /** An enderman picks up the block at (x, y, z). Returns false when it may not be taken (a protected or claimed place): the block is then left where it is. */
+  takeBlock?(x: number, y: number, z: number, id: number): boolean;
+  /** An enderman sets the block it carries down at (x, y, z) (an empty cell on solid ground). Returns false when it may not be set there. */
+  putBlock?(x: number, y: number, z: number, id: number): boolean;
   /** A villager opens or closes a door (the lower half is at y). Returns false when it could not (somebody is in the way). */
   door?(x: number, y: number, z: number, open: boolean): boolean;
   drop(drop: Drop, x: number, y: number, z: number, owner?: unknown): void;
@@ -1463,6 +1518,13 @@ export class Mob {
   leapCooldown = 2;
   teleportTimer = 4;
   pendingTeleport = false;
+  /** Enderman: seconds of unbroken eye contact so far (it is angered at `ENDER_STARE_DELAY`), and, once angry, seconds since it was last looked at from afar. */
+  stareTime = 0;
+  farTime = 0;
+  /** Enderman: seconds before it will blink away again from a player who looks it in the eye from close by. */
+  blinkCool = 0;
+  /** Enderman: the block it carries (0: none). Drawn in its arms, dropped when it dies. */
+  carried = 0;
   /** Wander heading in the air or water: pitch and speed. */
   floatPitch = 0;
   floatSpeed = 0;
@@ -1899,9 +1961,10 @@ export class MobManager {
     // A training dummy takes anything and starts over once it has taken all it has.
     if (mob.kind === 'dummy' && mob.health <= 0) mob.health = mob.maxHealth;
     mob.hurtTime = 0;
-    // A hit enderman turns on whoever hit it and stands its ground. (It only blinks away from damage that
-    // has no one to fight: water, and arrows, which are dodged in `stepArrow`.)
-    if (mob.kind === 'enderman') mob.aggro = true;
+    // A hit enderman turns on whoever hit it (see above) and stands its ground. It blinks away from damage that has no one to fight (water,
+    // fire, lava, a fall, a blast: nearly always, as in the original) and from arrows, which are dodged in `stepArrow`. Such a blow does
+    // not make it angry with anybody.
+    if (mob.kind === 'enderman' && !byPlayer && this.rand() < 0.9) mob.pendingTeleport = true;
     // An armor stand stays where it was set. A hit does not send it sliding off its block.
     if (knock && mob.kind !== 'armor_stand' && !mob.def.boss) {
       const len = Math.hypot(kx, kz) || 1;
@@ -1947,6 +2010,11 @@ export class MobManager {
     mob.tank = null;
     mob.evade = false;
     events.sound('death', mob);
+    // An enderman drops what it was carrying (whatever killed it, and whether or not loot is dropped).
+    if (mob.carried !== 0) {
+      if (ITEMS.has(mob.carried)) events.drop({ id: mob.carried, count: 1 }, mob.body.x, mob.body.y + 0.6, mob.body.z);
+      mob.carried = 0;
+    }
     if (mob.sincePlayerHit < PLAYER_KILL_WINDOW) events.killed?.(mob);
     if (dropLoot && !mob.noDrops && mob.growTimer <= 0) {
       // Meat comes cooked from a mob that dies in flames.
@@ -2455,15 +2523,30 @@ export class MobManager {
     m.attackCooldown -= dt;
     m.shootCooldown -= dt;
 
+    // An enderman is angered by eyes meeting its own: a player whose crosshair rests on them for a moment (not the nearest one, necessarily).
+    // From then on it hunts that player (unless somebody does it more harm).
+    if (m.def.provoke === 'stare' && !m.aggro && !m.evade) {
+      const starer = this.stareOf(m, env);
+      if (starer) {
+        m.stareTime += dt;
+        if (m.stareTime >= ENDER_STARE_DELAY) {
+          m.aggro = true;
+          m.stareTime = 0;
+          m.farTime = 0;
+          m.threat.set(starer.ref ?? starer, 0.01);
+          env.player = starer;
+          dist = Math.hypot(m.body.x - starer.x, m.body.z - starer.z);
+          events.sound('stare', m);
+        }
+      } else m.stareTime = 0;
+    }
+
     const p = env.player;
     let canTarget = m.def.hostile && p.alive && !p.invulnerable && dist <= m.def.detect;
     // Nobody is hunted inside a soul lantern's ward.
     if (canTarget && env.ward?.(p.x, p.y, p.z)) canTarget = false;
     if (canTarget && m.def.provoke === 'daylight') canTarget = m.aggro || !m.exposed || env.daylight < 0.5;
-    if (canTarget && m.def.provoke === 'stare') {
-      if (!m.aggro && this.isStaredAt(m, env, dist)) m.aggro = true;
-      canTarget = m.aggro;
-    }
+    if (canTarget && m.def.provoke === 'stare') canTarget = m.aggro;
 
     // A guard hunts only what it can see, and then so do the guards beside it.
     if (m.guard && canTarget && !m.aggro) {
@@ -2472,7 +2555,7 @@ export class MobManager {
       else canTarget = false;
     }
 
-    if (m.kind === 'enderman') this.thinkTeleport(m, env, dt, dist, canTarget);
+    if (m.kind === 'enderman' && this.thinkEnderman(m, env, dt, canTarget)) return;
 
     if (m.kind === 'npc') {
       this.thinkNpc(m, env);
@@ -2568,6 +2651,7 @@ export class MobManager {
 
     if (!canTarget) {
       if (m.fuse >= 0) m.fuse = -1;
+      if (m.kind === 'enderman' && !m.aggro) this.thinkCarry(m, env, events, dt);
       if (m.love > 0 && this.seekMate(m, env)) return;
       if (this.tempt(m, env)) return;
       m.path = null;
@@ -2690,60 +2774,172 @@ export class MobManager {
     m.hopTimer = (m.kind === 'slime' ? 0.55 : 0.32) + rand() * 0.3;
   }
 
-  /** Has the player's crosshair been on this mob (an enderman's trigger)? */
-  private isStaredAt(m: Mob, env: MobEnv, dist: number): boolean {
-    const p = env.player;
-    if (p.yaw === undefined || p.pitch === undefined || dist > 48) return false;
-    const ex = m.body.x - p.x;
-    const ey = m.body.y + m.height * 0.85 - (p.y + 1.62);
-    const ez = m.body.z - p.z;
+  /**
+   * Is this player's crosshair on the eyes of the enderman? As in the original: the direction they look in and the direction to its
+   * eyes (2.55 of its 2.9 blocks up) must nearly agree (the dot of the two tops 1 - 0.025 / distance, so about five degrees at ten blocks:
+   * the head, not the body or the legs), and nothing solid may stand between the two pairs of eyes.
+   */
+  private lookedAt(m: Mob, p: MobPlayer, world: BlockReader): boolean {
+    if (p.yaw === undefined || p.pitch === undefined) return false;
+    const ox = p.x;
+    const oy = p.y + 1.62;
+    const oz = p.z;
+    const ex = m.body.x - ox;
+    const ey = m.body.y + m.height * ENDER_EYE - oy;
+    const ez = m.body.z - oz;
     const len = Math.hypot(ex, ey, ez) || 1;
     const cp = Math.cos(p.pitch);
     const dot = (ex * -Math.sin(p.yaw) * cp + ey * Math.sin(p.pitch) + ez * -Math.cos(p.yaw) * cp) / len;
-    if (dot < 1 - 0.025 / Math.max(1, len * 0.06)) return false;
-    const hit = raycast(env.world, p.x, p.y + 1.62, p.z, ex / len, ey / len, ez / len, len);
-    return !hit;
+    if (dot <= 1 - 0.025 / len) return false;
+    return lineClear(world, ox, oy, oz, m.body.x, m.body.y + m.height * ENDER_EYE, m.body.z);
+  }
+
+  /** The nearest player (alive, and a target) who has their crosshair on this enderman's eyes, or null. */
+  private stareOf(m: Mob, env: MobEnv): MobPlayer | null {
+    const players = env.players && env.players.length > 0 ? env.players : [env.player];
+    let best: MobPlayer | null = null;
+    let bestD = Infinity;
+    for (const q of players) {
+      if (!q.alive || q.invulnerable || q.yaw === undefined) continue;
+      const d = Math.hypot(q.x - m.body.x, q.y - m.body.y, q.z - m.body.z);
+      if (d > m.def.detect || d >= bestD) continue;
+      if (env.ward?.(q.x, q.y, q.z)) continue;
+      if (!this.lookedAt(m, q, env.world)) continue;
+      best = q;
+      bestD = d;
+    }
+    return best;
   }
 
   /**
-   * Endermen blink: to a player they are hunting once that player is far off (never while fighting up close),
-   * away from water or an arrow, and, when caught out in the open by day, off to somewhere covered.
+   * What an enderman does besides walk and hit. Returns true when it has used up the step (it is standing frozen).
+   * - It blinks when it has to (out of the water, away from an arrow, fire or a fall: `pendingTeleport`) and, caught in the open by
+   *   day, off to somewhere covered.
+   * - Angry, and looked at by the player it hunts: from `ENDER_NEAR` blocks or less it blinks off at random; from up to `ENDER_FREEZE`
+   *   blocks it stands perfectly still (it will not move or strike) until they look away.
+   * - Angry, and not looked at, with its prey farther than `ENDERMAN_TELEPORT_RANGE` blocks: after `ENDER_WAIT` seconds it blinks
+   *   `ENDER_BLINK` blocks toward them.
    */
-  private thinkTeleport(m: Mob, env: MobEnv, dt: number, dist: number, hunting: boolean): void {
+  private thinkEnderman(m: Mob, env: MobEnv, dt: number, hunting: boolean): boolean {
     m.teleportTimer -= dt;
+    m.blinkCool -= dt;
     const sunburnt = env.daylight > 0.6 && m.openSky && !m.aggro;
     if (sunburnt && m.teleportTimer <= 0) m.pendingTeleport = true;
-    const far = hunting && dist > ENDERMAN_TELEPORT_RANGE;
-    if (!m.pendingTeleport && (m.teleportTimer > 0 || !far)) return;
-    if (m.teleportTimer <= 0) m.teleportTimer = 3 + env.rand() * 5;
-    const toward = far && !m.pendingTeleport;
-    const shade = sunburnt && !toward;
-    m.pendingTeleport = false;
-    const p = env.player;
-    for (let i = 0; i < (shade ? 30 : 12); i++) {
-      const a = env.rand() * Math.PI * 2;
-      const r = toward ? 4 + env.rand() * 3 : 8 + env.rand() * 10;
-      const x = Math.floor((toward ? p.x : m.body.x) + Math.cos(a) * r);
-      const z = Math.floor((toward ? p.z : m.body.z) + Math.sin(a) * r);
-      const y0 = Math.floor((toward ? p.y : m.body.y) + 4);
-      for (let y = y0; y > y0 - 12 && y > 1; y--) {
-        if (!IS_SOLID[env.world.getBlock(x, y - 1, z)] || IS_LIQUID[env.world.getBlock(x, y - 1, z)]) continue;
-        let clear = true;
-        for (let k = 0; k < 3 && clear; k++) {
-          const id = env.world.getBlock(x, y + k, z);
-          if (IS_SOLID[id] || IS_LIQUID[id]) clear = false;
-        }
-        if (!clear) break;
-        if (shade && isOpenToSky(env.world, x + 0.5, y, z + 0.5)) break;
-        m.body.x = x + 0.5;
-        m.body.y = y;
-        m.body.z = z + 0.5;
-        m.body.vx = m.body.vz = m.body.vy = 0;
-        m.path = null;
-        m.teleported = true;
-        return;
-      }
+    if (m.pendingTeleport) {
+      if (m.teleportTimer <= 0) m.teleportTimer = 3 + env.rand() * 5;
+      m.pendingTeleport = false;
+      this.enderBlink(m, env, m.body.x, m.body.y, m.body.z, 8, 18, sunburnt ? 30 : 12, sunburnt);
     }
+    if (!hunting || !m.aggro || m.evade) {
+      m.farTime = 0;
+      return false;
+    }
+    const p = env.player;
+    const d = Math.hypot(p.x - m.body.x, p.y - m.body.y, p.z - m.body.z);
+    if (this.lookedAt(m, p, env.world)) {
+      m.farTime = 0;
+      if (d < ENDER_NEAR && m.blinkCool <= 0) {
+        m.blinkCool = 0.3 + env.rand() * 0.3;
+        this.enderBlink(m, env, m.body.x, m.body.y, m.body.z, 8, 30, 16, false);
+      }
+      if (d > ENDER_FREEZE) return false;
+      // Held by the player's eyes: it does not move, jump or strike.
+      m.cmd.forward = 0;
+      m.cmd.speed = 0;
+      m.path = null;
+      this.face(m, p.x, p.z);
+      return true;
+    }
+    if (d > ENDERMAN_TELEPORT_RANGE) {
+      m.farTime += dt;
+      if (m.farTime >= ENDER_WAIT) {
+        m.farTime = this.blinkToward(m, env, p) ? 0 : ENDER_WAIT - 0.2;
+      }
+    } else m.farTime = 0;
+    return false;
+  }
+
+  /** It blinks `ENDER_BLINK` blocks toward the player (a few blocks off either way), onto ground that fits it. */
+  private blinkToward(m: Mob, env: MobEnv, p: MobPlayer): boolean {
+    const b = m.body;
+    const ex = p.x - b.x;
+    const ey = p.y - b.y;
+    const ez = p.z - b.z;
+    const len = Math.hypot(ex, ey, ez) || 1;
+    for (let i = 0; i < 12; i++) {
+      const x = Math.floor(b.x + (ex / len) * ENDER_BLINK + (env.rand() - 0.5) * 8);
+      const z = Math.floor(b.z + (ez / len) * ENDER_BLINK + (env.rand() - 0.5) * 8);
+      // The ground is looked for from a little above the line to the player, down a good way (hills lie between).
+      const y0 = Math.floor(b.y + (ey / len) * ENDER_BLINK) + 8;
+      if (this.blinkTo(m, env, x, y0, z, false, 24)) return true;
+    }
+    return false;
+  }
+
+  /** Blink to somewhere `rMin` to `rMax` blocks round (cx, cz) that fits it; `shade` wants a spot the sky does not reach. */
+  private enderBlink(m: Mob, env: MobEnv, cx: number, cy: number, cz: number, rMin: number, rMax: number, tries: number, shade: boolean): boolean {
+    for (let i = 0; i < tries; i++) {
+      const a = env.rand() * Math.PI * 2;
+      const r = rMin + env.rand() * (rMax - rMin);
+      if (this.blinkTo(m, env, Math.floor(cx + Math.cos(a) * r), Math.floor(cy) + 4, Math.floor(cz + Math.sin(a) * r), shade, 12)) return true;
+    }
+    return false;
+  }
+
+  /** Stand on the first ground found going down from (x, y0, z) for `drop` blocks, if three blocks of clear air stand over it (and no sky, with `shade`). */
+  private blinkTo(m: Mob, env: MobEnv, x: number, y0: number, z: number, shade: boolean, drop: number): boolean {
+    for (let y = y0; y > y0 - drop && y > 1; y--) {
+      if (!IS_SOLID[env.world.getBlock(x, y - 1, z)] || IS_LIQUID[env.world.getBlock(x, y - 1, z)]) continue;
+      let clear = true;
+      for (let k = 0; k < 3 && clear; k++) {
+        const id = env.world.getBlock(x, y + k, z);
+        if (IS_SOLID[id] || IS_LIQUID[id]) clear = false;
+      }
+      if (!clear) return false;
+      if (shade && isOpenToSky(env.world, x + 0.5, y, z + 0.5)) return false;
+      m.body.x = x + 0.5;
+      m.body.y = y;
+      m.body.z = z + 0.5;
+      m.body.vx = m.body.vz = m.body.vy = 0;
+      m.path = null;
+      m.teleported = true;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * A calm enderman picks up a block now and then (one of `ENDER_HOLDABLE`, from within two blocks sideways of it and up to three up) and
+   * much more rarely sets it down again nearby, on solid ground: it is carried in its arms, and dropped if it dies. Not in a place
+   * the realm keeps safe (`takeBlock`, `putBlock`).
+   */
+  private thinkCarry(m: Mob, env: MobEnv, events: MobEvents, dt: number): void {
+    const rand = env.rand;
+    const b = m.body;
+    if (m.carried === 0) {
+      if (!events.takeBlock || rand() >= ENDER_TAKE_RATE * dt) return;
+      const x = Math.floor(b.x - 2 + rand() * 4);
+      const y = Math.floor(b.y + rand() * 3);
+      const z = Math.floor(b.z - 2 + rand() * 4);
+      const id = env.world.getBlock(x, y, z);
+      if (!ENDER_HOLDABLE[id] || !this.canReach(m, env, x, y, z)) return;
+      if (events.takeBlock(x, y, z, id)) m.carried = id;
+      return;
+    }
+    if (!events.putBlock || rand() >= ENDER_PUT_RATE * dt) return;
+    const x = Math.floor(b.x - 1 + rand() * 2);
+    const y = Math.floor(b.y + rand() * 2);
+    const z = Math.floor(b.z - 1 + rand() * 2);
+    if (env.world.getBlock(x, y, z) !== B.AIR) return;
+    const below = env.world.getBlock(x, y - 1, z);
+    if (!IS_SOLID[below] || IS_LIQUID[below] || !this.canReach(m, env, x, y, z)) return;
+    if (events.putBlock(x, y, z, m.carried)) m.carried = 0;
+  }
+
+  /** Can the enderman see the middle of this cell from where it stands (nothing solid in between)? */
+  private canReach(m: Mob, env: MobEnv, x: number, y: number, z: number): boolean {
+    const b = m.body;
+    return lineClear(env.world, Math.floor(b.x) + 0.5, Math.floor(b.y) + 0.5, Math.floor(b.z) + 0.5, x + 0.5, y + 0.5, z + 0.5, 0.6);
   }
 
   /** Does the mob need to jump to keep walking along (dx,dz)? */

@@ -131,8 +131,8 @@ describe('the dagger', () => {
     return out;
   }
 
-  it('stabs from the off hand whatever the main hand holds, and the off hand is what swings', () => {
-    for (const held of [I.BOW, I.CROSSBOW, toolId('sword', 'iron'), 0]) {
+  it('stabs from the off hand with a bow, a crossbow or an empty hand, and the off hand is what swings', () => {
+    for (const held of [I.BOW, I.CROSSBOW, 0]) {
       const armed = make(true, held || I.BOW);
       if (held === 0) armed.inventory.set(0, null);
       const z = zombie(armed, 1);
@@ -148,6 +148,54 @@ describe('the dagger', () => {
       const main = armed.inventory.get(0);
       if (main) expect(main.damage).toBe(0);
     }
+  });
+
+  it('does not stab with anything else in the main hand: a pickaxe, a sword or a block keeps its own left click', () => {
+    for (const held of [toolId('pickaxe', 'iron'), toolId('sword', 'iron'), toolId('axe', 'iron'), B.DIRT, I.DAGGER]) {
+      const s = make(true, held);
+      const z = zombie(s, 1);
+      const worn = s.offhand.get(0)!.damage;
+      const es = stab(s, 8, z);
+      // the main hand swings (not the off hand) and the off-hand dagger is untouched
+      expect(es.filter((e) => e.t === 'swing').every((e) => e.t === 'swing' && e.off !== true)).toBe(true);
+      expect(s.offhand.get(0)!.damage).toBe(worn);
+      expect(s.showStab).toBeGreaterThan(0.3);
+      expect(s.swingAge).toBeLessThan(0.5);
+    }
+  });
+
+  it('an empty hand aimed at a block punches it and does not stab, but a mob in front of the block is stabbed', () => {
+    const s = make(true, I.BOW);
+    s.inventory.set(0, null);
+    for (let y = FLOOR + 1; y <= FLOOR + 3; y++) for (let x = CX - 2; x <= CX + 2; x++) s.world.setBlock(x, y, CZ - 3, B.DIRT);
+    stab(s, 6);
+    expect(s.target).not.toBeNull();
+    expect(s.showStab).toBeGreaterThan(0.3);
+    expect(s.swingAge).toBeLessThan(0.5);
+    // a mob between the player and the block: it is stabbed, and the block is not what is aimed at
+    const z = zombie(s, 1);
+    const es = stab(s, 8, z);
+    expect(es.some((e) => e.t === 'swing' && e.off === true)).toBe(true);
+    expect(z.health).toBeLessThan(z.maxHealth);
+    // and in the air, with nothing to aim at, it stabs
+    const air = make(true, I.BOW);
+    air.inventory.set(0, null);
+    air.drainEvents();
+    stab(air, 6);
+    expect(air.target).toBeNull();
+    expect(air.showStab).toBeLessThan(0.3);
+  });
+
+  it('the off-hand dagger is back as soon as the main hand is a bow or empty again', () => {
+    const s = make(true, toolId('pickaxe', 'iron'));
+    const z = zombie(s, 1);
+    stab(s, 4, z);
+    expect(s.showStab).toBeGreaterThan(0.3);
+    s.inventory.set(0, null);
+    s.drainEvents();
+    const es = stab(s, 8, z);
+    expect(es.some((e) => e.t === 'swing' && e.off === true)).toBe(true);
+    expect(s.showStab).toBeLessThan(0.7);
   });
 
   it('a bow does not attack in melee: with no dagger in the off hand a left click does nothing', () => {

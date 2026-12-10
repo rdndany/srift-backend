@@ -353,6 +353,8 @@ export interface MobView {
   el?: 1;
   /** In a fight (it has someone it is answering). Left out when it is at rest, including on the way home after it gave up. */
   ag?: 1;
+  /** The block an enderman carries in its arms (a block id). Left out when it carries nothing. */
+  cb?: number;
 }
 
 export interface ArrowView {
