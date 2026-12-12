@@ -451,6 +451,16 @@ export class WorldGenerator {
     return -1;
   }
 
+  /** What a copy is: a `dungeon` (entered through its portal in the land) or a `gauntlet` (an arena a key's gate leads to; see gauntlet.ts). */
+  instanceKind(_slot: number): 'dungeon' | 'gauntlet' {
+    return 'dungeon';
+  }
+
+  /** The middle of a gauntlet's arena (null for anything else): where its waves come out, and where its chests are set down. */
+  gauntletArena(_slot: number): { x: number; z: number; floor: number } | null {
+    return null;
+  }
+
   /**
    * What a player needs to go into the dungeon: a minimum level, and/or an item (a key dropped by a monster, say)
    * that is used up when a new copy is opened. None means anybody may enter.

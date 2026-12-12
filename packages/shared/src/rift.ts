@@ -70,7 +70,7 @@ export const RIFT_GRADE_DEFS: Record<RiftGrade, RiftGradeDef> = {
       [{ kind: 'enderman', count: 2 }, { kind: 'cave_spider', count: 4 }, { kind: 'creeper', count: 2 }],
       [{ kind: 'shade', count: 2 }, { kind: 'moss_lurker', count: 1, elite: 4 }],
     ],
-    reward: { xp: 320, coins: 160, gearLevel: [5, 10], gearRarity: [45, 42, 13], tome: 0.35 },
+    reward: { xp: 320, coins: 160, gearLevel: [6, 12], gearRarity: [45, 42, 13], tome: 0.35 },
     chest: 'temple',
   },
   epic: {
@@ -85,7 +85,7 @@ export const RIFT_GRADE_DEFS: Record<RiftGrade, RiftGradeDef> = {
       [{ kind: 'ashen_knight', count: 2 }, { kind: 'hollow_priest', count: 1 }],
       [{ kind: 'shade', count: 2 }, { kind: 'ashen_knight', count: 1, elite: 5 }, { kind: 'hollow_priest', count: 1, elite: 3 }],
     ],
-    reward: { xp: 800, coins: 400, gearLevel: [8, 14], gearRarity: [10, 50, 40], tome: 0.6 },
+    reward: { xp: 800, coins: 400, gearLevel: [10, 20], gearRarity: [10, 50, 40], tome: 0.6 },
     chest: 'relic',
   },
 };

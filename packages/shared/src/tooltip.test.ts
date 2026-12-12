@@ -7,7 +7,7 @@ describe('item tooltips', () => {
   it('an iron sword matches the original: name, kind, attack damage', () => {
     const lines = tooltipLines(makeStack(toolId('sword', 'iron'), 1));
     expect(lines[0]).toEqual({ text: 'Iron Sword', color: 'name' });
-    expect(lines[1]).toEqual({ text: 'Equipment', color: 'kind' });
+    expect(lines[1]).toEqual({ text: 'Common Equipment', color: 'name' });
     expect(lines[2]).toEqual({ text: '+6 Attack Damage', color: 'stat' });
   });
 

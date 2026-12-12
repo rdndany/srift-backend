@@ -53,7 +53,7 @@ import { BAG_SLOTS, bagInventory, strandedSlots } from './bags';
 import { depositMatching, organizeContainer, organizeInventory } from './organize';
 import { formatEmberTime, EMBER_CAST, EMBER_COOLDOWN, EMBER_MOVE_LIMIT } from './emberstone';import { MOUNTS, MOUNT_BITE, MOUNT_BLOCK_TEXT, MOUNT_HOWL, MOUNT_CAST, MOUNT_MOVE_LIMIT, MOUNT_STEP_HEIGHT, MOUNTED_EYE, RIDE_CHECK, RIDE_GRACE, mountBlocker, mountDef, rideEnclosed, mountSpeedText, type MountId, type MountView } from './mounts';
 import { Container, HOTBAR_SLOTS, canMerge, cloneStack, makeStack, maxStackOf, type ItemStack } from './inventory';
-import { I, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, offhandStabsWith, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
+import { I, weaponBase, OXYGEN_SECONDS, PEARL_TRIP_DAMAGE, accessoryOfItem, bagSlotsOf, bedItemColor, companionOfItem, wingOfItem, blockDrops, breakTime, canHarvest, dyeColor, getItem, harvestHint, holdsInOffhand, offhandStabsWith, prefersOffhand, isUndroppable, mountOfItem, outfitItems, outfitSetFits, outfitSetOfItem, POTION_LABEL, potionName, potionOfItem, describePotion, silkKeeps, skillBookAbility, usedOnBlock, type ItemDef, type ItemUse, type PotionEffect, type WeaponDef } from './items';
 import { AnvilMenu, ChestMenu, CraftingMenu, EnchantMenu, CreativeMenu, FurnaceMenu, GrindstoneMenu, TradeMenu, type Menu } from './menu';
 import { tooltipName } from './tooltip';
 import { noteTier } from './noteDrops';
@@ -165,7 +165,7 @@ export const SLEEP_EYE = 0.2;
 
 /** Starting hotbar for creative mode. */
 /** Uses of the item in the main hand that keep the use button for themselves: a shield in the off hand is not raised by it. */
-const TAKES_THE_BUTTON: ReadonlySet<ItemUse> = new Set<ItemUse>(['xp_bottle', 'pearl', 'emberstone', 'skill_book', 'codex', 'repair_kit', 'potion', 'bucket', 'armor_stand', 'fishing_rod']);
+const TAKES_THE_BUTTON: ReadonlySet<ItemUse> = new Set<ItemUse>(['xp_bottle', 'pearl', 'emberstone', 'skill_book', 'codex', 'rift_key', 'repair_kit', 'potion', 'bucket', 'armor_stand', 'fishing_rod']);
 
 export const CREATIVE_HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.GLASS, B.SAND, B.GLOWSTONE];
 
@@ -698,7 +698,7 @@ export class Player implements EffectOwner {
           // Right-clicking a skill book in the bags reads it (it never goes onto the cursor).
           if (c.button === 1 && !this.menu.cursor) {
             const slot = this.menu.slots[c.slot];
-            if (slot && slot.container === this.inventory && slot.kind === 'normal' && (this.learnFromBook(slot.index) || this.openCodex(slot.index) || this.useRepairKit(slot.index) || this.drinkPotion(slot.index) || this.equipHorn(slot.index) || this.equipOutfit(slot.index) || this.equipCompanion(slot.index) || this.equipWings(slot.index) || this.equipAccessory(slot.index))) return;
+            if (slot && slot.container === this.inventory && slot.kind === 'normal' && (this.learnFromBook(slot.index) || this.openCodex(slot.index) || this.useRiftKey(slot.index) || this.useRepairKit(slot.index) || this.drinkPotion(slot.index) || this.equipHorn(slot.index) || this.equipOutfit(slot.index) || this.equipCompanion(slot.index) || this.equipWings(slot.index) || this.equipAccessory(slot.index))) return;
           }
           // A jewel on the cursor, clicked on a piece of equipment, is used on it (instead of swapping places with it).
           if (c.button === 0 && this.useJewelOnSlot(c.slot)) {
@@ -1355,7 +1355,7 @@ export class Player implements EffectOwner {
     if (this.bowDraw >= 0.02) return null;
     if (!offhandStabsWith(this.held?.id ?? 0)) return null;
     const off = this.offhand.get(0);
-    return off && off.id === I.DAGGER ? off : null;
+    return off && weaponBase(off.id) === I.DAGGER ? off : null;
   }
 
   /**
@@ -2464,7 +2464,7 @@ export class Player implements EffectOwner {
     if (stab && dist > STAB_REACH) return;
     const blade = stab ? offItem!.weapon : weapon;
     // A dagger (in either hand) is quick: three stabs in a row, each within a second of the last, and the third goes in half as deep again.
-    const dagger = stab || item?.id === I.DAGGER;
+    const dagger = stab || (!!item && weaponBase(item.id) === I.DAGGER);
     let combo = false;
     if (dagger) {
       this.stabs = this.stabAge < COMBO_WINDOW ? this.stabs + 1 : 1;
@@ -2514,7 +2514,7 @@ export class Player implements EffectOwner {
     if (!stab && !!item && (item.use === 'bow' || item.use === 'crossbow')) return;
     if (stab && dist > STAB_REACH) return;
     const blade = stab ? offItem!.weapon : weapon;
-    const dagger = stab || item?.id === I.DAGGER;
+    const dagger = stab || (!!item && weaponBase(item.id) === I.DAGGER);
     let combo = false;
     if (dagger) {
       this.stabs = this.stabAge < COMBO_WINDOW ? this.stabs + 1 : 1;
@@ -2624,6 +2624,12 @@ export class Player implements EffectOwner {
     // ---- codex: right-click to open it ----
     if (rightPressed && item?.use === 'codex') {
       this.openCodex(this.selected);
+      this.hudProgress = 0;
+      return;
+    }
+    // ---- rift key: right-click to open a gate to a rift gauntlet in front of you ----
+    if (rightPressed && item?.use === 'rift_key') {
+      this.useRiftKey(this.selected);
       this.hudProgress = 0;
       return;
     }
@@ -3502,6 +3508,14 @@ export class Player implements EffectOwner {
     this.codexOpened(landed);
     this.emit({ t: 'inv' });
     return true;
+  }
+
+  /**
+   * Use a Rift Key of the bags (`index` is its slot): a gate to a rift gauntlet stands up in front of the player and the key is used up (see `Realm.openRiftGate`).
+   * Returns whether the slot held a key (so the click that used it does not pick it up).
+   */
+  useRiftKey(index: number): boolean {
+    return this.realm.openRiftGate(this, index);
   }
 
   /** Whether any piece that wears out (armor, shield, tools, weapons, the bow and the like) in the bags, the hands or on the body has worn. */
@@ -4627,8 +4641,8 @@ export class Player implements EffectOwner {
     this.castCooldown = weapon.cooldown / (cls ? cls.stats.attackSpeed : 1);
     const radius = weapon.radius ?? 0;
     // Each weapon has its own look: a wand's bolt is spell 3 and bursts as 'wand_hit', a staff's is spell 4 and 'staff_hit'; the spellbook's is spell 2 and 'bolt'.
-    const wand = itemId === I.WAND;
-    const staff = itemId === I.STAFF;
+    const wand = weaponBase(itemId) === I.WAND;
+    const staff = weaponBase(itemId) === I.STAFF;
     // The Hollow King's staff throws fireballs: they burn what they hit.
     const fire = itemId === HK.STAFF;
     const arrow = this.mobs.castBolt(eye.x + d.x * 0.6, eye.y + d.y * 0.6 - 0.1, eye.z + d.z * 0.6, d.x, d.y, d.z, weapon.speed ?? 18, fire ? 1 : wand ? 3 : staff ? 4 : 2, (hx, hy, hz, target) => {
@@ -4638,7 +4652,7 @@ export class Player implements EffectOwner {
       this.boltBurst(hx, hy, hz, null, weapon.damage, weapon.kind, radius, fire ? 5 : 0, fire ? 'fireball_burst' : wand ? 'wand_hit' : staff ? 'staff_hit' : 'bolt', fire ? 1 : 0.6);
     });
     // Its own sound for each (a wand zaps, a staff booms, a spellbook hums), heard by the players near.
-    this.realm.emitNear(eye.x, eye.y, eye.z, { t: 'spell', weapon: itemId === I.STAFF || itemId === HK.STAFF ? 'staff' : itemId === I.SPELLBOOK ? 'spellbook' : 'wand', vol: 0.8 });
+    this.realm.emitNear(eye.x, eye.y, eye.z, { t: 'spell', weapon: weaponBase(itemId) === I.STAFF || itemId === HK.STAFF ? 'staff' : weaponBase(itemId) === I.SPELLBOOK ? 'spellbook' : 'wand', vol: 0.8 });
     this.emit({ t: 'swing' });
   }
 

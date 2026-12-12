@@ -2,7 +2,7 @@ import { B } from './blocks';
 import { MAX_LEVEL } from './experience';
 import type { GearStat } from './gear';
 import { cloneStack, type ItemStack } from './inventory';
-import { I, accessoryOfItem, getItem, type ItemDef } from './items';
+import { I, accessoryOfItem, getItem, weaponBase, type ItemDef } from './items';
 import { HK, isHollowKingItem } from './hollowKingData';
 
 /**
@@ -193,7 +193,7 @@ export function parsePenalty(raw: unknown): number | undefined {
 // ---- what an item is ---------------------------------------------------------------------------------------
 
 const isMelee = (item: ItemDef): boolean => item.tool?.kind === 'sword' || item.tool?.kind === 'axe' || item.weapon?.kind === 'melee';
-const isCaster = (item: ItemDef): boolean => item.weapon?.kind === 'spell' || item.id === I.ORB;
+const isCaster = (item: ItemDef): boolean => item.weapon?.kind === 'spell' || weaponBase(item.id) === I.ORB;
 const isRanged = (item: ItemDef): boolean => item.use === 'bow' || item.use === 'crossbow' || item.weapon?.kind === 'ranged';
 
 function fits(item: ItemDef, g: Group): boolean {
@@ -247,7 +247,7 @@ export function canInscribe(id: number): boolean {
 }
 
 /**
- * How many glyphs a piece can hold: one, and one more for each rarity a found piece has (an epic piece holds four). A ring or necklace of
+ * How many glyphs a piece can hold: one, and one more for each rarity a found piece has (an epic piece holds four, a legendary one five). A ring or necklace of
  * diamond holds two, a book one.
  */
 export function glyphSockets(s: ItemStack | null | undefined): number {

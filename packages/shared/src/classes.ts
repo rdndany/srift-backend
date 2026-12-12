@@ -1,4 +1,4 @@
-import { I, toolId } from './items';
+import { I, toolId, weaponBase } from './items';
 import { TUNING } from './tuning';
 
 /**
@@ -147,8 +147,8 @@ export const LEVEL_SCALING = {
  * numbers). The orb sharpens spells and deepens the mana pool; a dagger in the off hand makes hits land more often and harder.
  */
 export function offhandModifier(id: number): StatModifier | null {
-  if (id === I.ORB) return { damage: { spell: 1.12 }, resource: 20, resourceRegen: 1.5 };
-  if (id === I.DAGGER) return { critChance: 0.05, critDamage: 0.1 };
+  if (weaponBase(id) === I.ORB) return { damage: { spell: 1.12 }, resource: 20, resourceRegen: 1.5 };
+  if (weaponBase(id) === I.DAGGER) return { critChance: 0.05, critDamage: 0.1 };
   return null;
 }
 

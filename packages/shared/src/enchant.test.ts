@@ -258,7 +258,7 @@ describe('the altar offers', () => {
 
   it('gives rarer pieces more sockets', () => {
     expect(glyphSockets(sword())).toBe(1);
-    for (const r of [1, 2, 3] as const) expect(glyphSockets({ ...sword(), gear: { r, l: 1, s: [['might', 3]] } })).toBe(1 + r);
+    for (const r of [1, 2, 3, 4] as const) expect(glyphSockets({ ...sword(), gear: { r, l: 1, s: [['might', 3]] } })).toBe(1 + r);
     expect(glyphSockets(makeStack(I.BOOK))).toBe(1);
     expect(glyphSockets(null)).toBe(0);
   });

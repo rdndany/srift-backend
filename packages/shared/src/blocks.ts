@@ -1,4 +1,5 @@
-import { ARMOR_MATERIALS, ARMOR_SLOTS, OUTFIT_CLASSES } from './armor';
+import { ARMOR_MATERIALS, ARMOR_SLOTS, OUTFIT_CLASSES, TIER_ARMOR_NAMES } from './armor';
+import { TIER_WEAPON_NAMES } from './tierWeapons';
 import { COMPANIONS } from './companions';
 import { WINGS } from './wings';
 import { ACCESSORY_KINDS, ACCESSORY_MATERIALS } from './accessories';
@@ -341,6 +342,10 @@ export const BLOCK_TILES = [
   // the betting stone at the town wheels
   'wheel_stone_top',
   'wheel_stone_side',
+  // the shimmer in the gates of the Rift Gauntlet, one colour for each grade of rift (see `gauntlet.ts`)
+  'portal_faint',
+  'portal_unstable',
+  'portal_raging',
 ];
 
 /** The compass sprite has one picture per needle position (the first is plain `compass`); the needle turns clockwise. */
@@ -580,6 +585,14 @@ export const ITEM_TILES = [
   'totem_of_undying',
   'recovery_compass',
   ...Array.from({ length: COMPASS_FRAMES - 1 }, (_, i) => `recovery_compass_${i + 1}`),
+  // the keys of the Rift Gauntlet, one for each grade of rift (see `gauntlet.ts`)
+  'faint_rift_key',
+  'unstable_rift_key',
+  'raging_rift_key',
+  // the armor of the classes, three kinds in six tiers (see `armor.ts`)
+  ...TIER_ARMOR_NAMES,
+  // the class weapons of the tiers above Recruit (see `tierWeapons.ts`)
+  ...TIER_WEAPON_NAMES,
 ] as const;
 
 /** All atlas tiles: block textures first (stable indices), then item sprites. */
@@ -774,6 +787,10 @@ export const B = {
   PORTAL: 1080,
   /** The Dawnwatch waystone: a glowing pillar in the middle of the village. Part of a made place, never in the inventory, and it cannot be broken. */
   WAYSTONE: 1081,
+  /** The shimmer in the gate a Rift Key opens, one colour for each grade (faint: teal, unstable: violet, raging: red). Part of a made place, never in the inventory. */
+  PORTAL_FAINT: 1082,
+  PORTAL_UNSTABLE: 1083,
+  PORTAL_RAGING: 1084,
 
   // ---- the new world (1100 and up): see worldgen.ts ----
   COARSE_DIRT: 1100,
@@ -1641,6 +1658,9 @@ const DEFS: BlockDef[] = [
   def(B.POWERED_UP_PZ, 'powered_rail', 'rail_powered_z', 'rail_powered_z', 'rail_powered_z', { solid: false, opaque: false, render: 'cutout', shape: 'flat', hardness: 0.7, sound: 'stone' }),
   def(B.POWERED_UP_NZ, 'powered_rail', 'rail_powered_z', 'rail_powered_z', 'rail_powered_z', { solid: false, opaque: false, render: 'cutout', shape: 'flat', hardness: 0.7, sound: 'stone' }),
   def(B.PORTAL, 'portal', 'portal', 'portal', 'portal', { solid: false, opaque: false, render: 'translucent', cullSame: true, hardness: Infinity, light: 11, sound: 'glass' }),
+  def(B.PORTAL_FAINT, 'portal_faint', 'portal_faint', 'portal_faint', 'portal_faint', { solid: false, opaque: false, render: 'translucent', cullSame: true, hardness: Infinity, light: 12, sound: 'glass' }),
+  def(B.PORTAL_UNSTABLE, 'portal_unstable', 'portal_unstable', 'portal_unstable', 'portal_unstable', { solid: false, opaque: false, render: 'translucent', cullSame: true, hardness: Infinity, light: 12, sound: 'glass' }),
+  def(B.PORTAL_RAGING, 'portal_raging', 'portal_raging', 'portal_raging', 'portal_raging', { solid: false, opaque: false, render: 'translucent', cullSame: true, hardness: Infinity, light: 13, sound: 'glass' }),
   def(B.WAYSTONE, 'waystone', 'waystone_top', 'waystone_top', 'waystone_side', { hardness: Infinity, light: 13, sound: 'stone' }),
   // ---- the new world: soils, rock and bricks of clay ----
   def(B.COARSE_DIRT, 'coarse_dirt', 'coarse_dirt', 'coarse_dirt', 'coarse_dirt', { hardness: 0.5, tool: 'shovel', sound: 'gravel' }),

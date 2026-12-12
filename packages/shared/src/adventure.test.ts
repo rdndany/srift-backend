@@ -15,6 +15,7 @@ import {
   HUB_HALF,
   HeadlessWorld,
   I,
+  GAUNTLET_SLOTS,
   INSTANCE_LENGTH,
   INSTANCE_SLOTS,
   INSTANCE_STRIDE,
@@ -388,12 +389,15 @@ describe('the dungeon copies', () => {
   const slots = [0, 1, 7, INSTANCE_SLOTS - 1];
 
   it('lie in a field of their own: a slot for each stride of z, and nothing around them', () => {
-    expect(gen.instanceCount()).toBe(INSTANCE_SLOTS);
+    // (the arenas of the Rift Gauntlet follow the copies of the dungeon along the same field)
+    expect(gen.instanceCount()).toBe(INSTANCE_SLOTS + GAUNTLET_SLOTS);
     expect(gen.instanceAt(INSTANCE_X0, INSTANCE_Z0)).toBe(0);
     expect(gen.instanceAt(INSTANCE_X0 + INSTANCE_LENGTH - 1, INSTANCE_Z0 + INSTANCE_STRIDE - 1)).toBe(0);
     expect(gen.instanceAt(INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE)).toBe(1);
     expect(gen.instanceAt(INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE * INSTANCE_SLOTS - 1)).toBe(INSTANCE_SLOTS - 1);
-    for (const [x, z] of [[INSTANCE_X0 - 1, INSTANCE_Z0], [INSTANCE_X0 + INSTANCE_LENGTH, INSTANCE_Z0], [INSTANCE_X0, INSTANCE_Z0 - 1], [INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE * INSTANCE_SLOTS], [0, 0], [92, 0]]) {
+    expect(gen.instanceAt(INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE * INSTANCE_SLOTS)).toBe(INSTANCE_SLOTS);
+    expect(gen.instanceAt(INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE * (INSTANCE_SLOTS + GAUNTLET_SLOTS) - 1)).toBe(INSTANCE_SLOTS + GAUNTLET_SLOTS - 1);
+    for (const [x, z] of [[INSTANCE_X0 - 1, INSTANCE_Z0], [INSTANCE_X0 + INSTANCE_LENGTH, INSTANCE_Z0], [INSTANCE_X0, INSTANCE_Z0 - 1], [INSTANCE_X0, INSTANCE_Z0 + INSTANCE_STRIDE * (INSTANCE_SLOTS + GAUNTLET_SLOTS)], [0, 0], [92, 0]]) {
       expect(gen.instanceAt(x, z), `${x},${z}`).toBe(-1);
     }
     for (const s of slots) {
@@ -402,7 +406,7 @@ describe('the dungeon copies', () => {
       expect(gen.instanceAt(b.x1, b.z1)).toBe(s);
     }
     expect(gen.instanceBounds(-1)).toBeNull();
-    expect(gen.instanceBounds(INSTANCE_SLOTS)).toBeNull();
+    expect(gen.instanceBounds(INSTANCE_SLOTS + GAUNTLET_SLOTS)).toBeNull();
     // An ordinary world has none.
     const plain = makeGenerator(5);
     expect(plain.instanceCount()).toBe(0);
@@ -463,7 +467,7 @@ describe('the dungeon copies', () => {
       expect(-Math.sin(e.yaw)).toBeCloseTo(1);
     }
     expect(gen.instanceEntry(-1)).toBeNull();
-    expect(gen.instanceEntry(INSTANCE_SLOTS)).toBeNull();
+    expect(gen.instanceEntry(INSTANCE_SLOTS + GAUNTLET_SLOTS)).toBeNull();
   });
 
   it('are a cave system with two gates: the lush levels are open, the iron gates shut the deep caves and the Molten Heart until their cages are broken', () => {

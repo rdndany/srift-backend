@@ -64,7 +64,7 @@ describe('the relics of the Hollow King', () => {
     expect(getItem(HK.CUIRASS).armor!.durability).toBeGreaterThan(getItem(armorId(1, 'diamond')).armor!.durability);
   });
 
-  it('are made epic, with fire inscribed that fits them, and always glow with ember', () => {
+  it('are made legendary, with fire inscribed that fits them, and always glow with ember', () => {
     for (const id of HOLLOW_KING_IDS) {
       const stack = hollowKingRelic(id, rand);
       expect(stack.id).toBe(id);
@@ -74,7 +74,7 @@ describe('the relics of the Hollow King', () => {
         expect(stack.gear).toBeUndefined();
         continue;
       }
-      expect(stack.gear?.r).toBe(3);
+      expect(stack.gear?.r).toBe(4);
       const glyphs = stack.ench ?? [];
       expect(glyphs.length).toBeGreaterThan(0);
       expect(glyphs.length).toBeLessThanOrEqual(glyphSockets(stack));
@@ -97,7 +97,7 @@ describe('the relics of the Hollow King', () => {
       const stack = hollowKingRelic(id, rand);
       expect(tooltipName(stack)).toBe(HK_NAMES[id]);
       const lines = tooltipLines(stack);
-      expect(lines[0].color).toBe('epic');
+      expect(lines[0].color).toBe('legendary');
       expect(lines.some((l) => l.text.includes('Hollow King'))).toBe(true);
     }
     const seen = new Set<number>();
@@ -109,14 +109,14 @@ describe('the relics of the Hollow King', () => {
 const idle = (): InputFrame => ({ t: 'frame', dt: 1 / 20, locked: true, yaw: 0, pitch: 0, forward: 0, strafe: 0, jump: false, sprint: false, sneak: false, left: false, right: false });
 const generator = makeGenerator(ADVENTURE_SEED, 'adventure') as AdventureWorldGenerator;
 
-describe('only the Hollow King leaves the relics, and only as Epic', () => {
-  it('says Epic on every one, the ring and the necklace too', () => {
+describe('only the Hollow King leaves the relics, and only as Legendary', () => {
+  it('says Legendary on every one, the ring and the necklace too', () => {
     for (const id of HOLLOW_KING_IDS) {
       const lines = tooltipLines(hollowKingRelic(id, mulberry32(id)));
-      expect(lines[1].text.startsWith('Epic ')).toBe(true);
-      expect(lines[1].color).toBe('epic');
+      expect(lines[1].text.startsWith('Legendary ')).toBe(true);
+      expect(lines[1].color).toBe('legendary');
     }
-    for (let i = 0; i < 50; i++) expect(hollowKingRelic(HOLLOW_KING_IDS[i % 9], mulberry32(i)).gear?.r ?? 3).toBe(3);
+    for (let i = 0; i < 50; i++) expect(hollowKingRelic(HOLLOW_KING_IDS[i % 9], mulberry32(i)).gear?.r ?? 4).toBe(4);
   });
 
   it('are in no loot table and in no roll of found gear', () => {

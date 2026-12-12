@@ -1,9 +1,10 @@
 import { B, type ToolKind, type ToolMaterial } from './blocks';
 import { bagPrice, bagStock } from './bags';
-import { gearValue, rollGear, type GearRoll, type Rarity } from './gear';
+import { ARMOR_TYPES, type ArmorType } from './armor';
+import { gearItemFor, gearValue, rollGear, type GearRoll, type Rarity } from './gear';
 import { mulberry32 } from './noise';
 import type { ItemStack } from './inventory';
-import { I, armorId, bagSlotsOf, companionItemId, mountItemId, necklaceId, ringId, skillBookAbility, toolId, wingItemId } from './items';
+import { I, tierArmorId, bagSlotsOf, companionItemId, mountItemId, necklaceId, ringId, skillBookAbility, toolId, wingItemId } from './items';
 import { worldMounts } from './mounts';
 import { COMPANIONS } from './companions';
 import { WINGS } from './wings';
@@ -80,9 +81,6 @@ export interface ShopDef {
   stock: readonly ShopItem[];
 }
 
-type ArmorSet = 'leather' | 'gold' | 'iron' | 'diamond';
-/** The four pieces of an armor set, helmet to boots, at the given prices. */
-const armorSet = (material: ArmorSet, prices: [number, number, number, number]): ShopItem[] => prices.map((price, slot) => ({ id: armorId(slot, material), count: 1, price }));
 const tool = (kind: ToolKind, material: ToolMaterial, price: number): ShopItem => ({ id: toolId(kind, material), count: 1, price });
 const ware = (id: number, count: number, price: number): ShopItem => ({ id, count, price });
 /** The rings and the necklaces (see accessories.ts), leather to diamond, at the given prices: the rings first, then the necklaces. */
@@ -93,11 +91,22 @@ const jewelry = (): ShopItem[] => [
 ];
 /** A piece of gear of a rarity and level, for a class (or anyone), with stats that are always the same ones. It costs eight times what it sells for (the merchants sell all three rarities). */
 const piece = (id: number, rarity: Rarity, level: number, cls?: ClassId): ShopItem => {
+  id = gearItemFor(id, level);
   const gear = rollGear(id, level, rarity, cls, mulberry32(id * 131 + level * 7 + rarity))!;
   return { id, count: 1, price: gearValue(gear) * 8, gear };
 };
-/** All four pieces of an armor set with stats (helmet to boots), for anyone. */
-const armorPieces = (material: ArmorSet, rarity: Rarity, level: number): ShopItem[] => [0, 1, 2, 3].map((slot) => piece(armorId(slot, material), rarity, level));
+/** The Common armor of the classes that Hilda sells: every kind, at the tiers whose materials a hero has by then (Recruit, Ironbound, Stormwrought). The higher the tier, the more it costs; light armor is the cheapest, heavy the dearest. */
+const KIND_PRICE: Record<ArmorType, number> = { light: 0.7, medium: 0.85, heavy: 1 };
+const TIER_PRICES: readonly [number, readonly [number, number, number, number]][] = [
+  [1, [40, 64, 56, 32]],
+  [2, [150, 240, 210, 120]],
+  [4, [520, 830, 720, 420]],
+];
+const kindSets = (): ShopItem[] =>
+  ARMOR_TYPES.flatMap((type) => TIER_PRICES.flatMap(([tier, prices]) => prices.map((price, slot) => ({ id: tierArmorId(tier, type, slot), count: 1, price: Math.round(price * KIND_PRICE[type]) }))));
+/** Found-quality armor of every kind: an Uncommon, a Rare and an Epic piece of each of the first three tiers, for the class that wears the kind. */
+const kindPieces = (): ShopItem[] =>
+  ARMOR_TYPES.flatMap((type) => [[1, 3, 1], [2, 8, 2], [3, 13, 3]].flatMap(([tier, level, rarity]) => [0, 1, 2, 3].map((slot) => piece(tierArmorId(tier, type, slot), rarity as Rarity, level))));
 
 /**
  * The merchants of Dawnwatch, one trade each, as in the towns of World of Warcraft: the armorer sells armor and
@@ -149,22 +158,12 @@ export const SHOPS: readonly ShopDef[] = [
     npc: 'hilda',
     line: 'Armor does not make you brave, it makes you alive. Try the leather first, the iron when you have earned it. Rings and necklaces are in the glass case: right-click one to wear it, two rings and a necklace at a time.',
     stock: [
-      ...armorSet('leather', [40, 64, 56, 32]),
-      ...armorSet('iron', [150, 240, 210, 120]),
-      ...armorSet('diamond', [520, 830, 720, 420]),
+      ...kindSets(),
       ware(I.SHIELD, 1, 120),
       piece(I.SHIELD, 1, 4, 'warrior'),
       piece(I.SHIELD, 2, 10, 'warrior'),
       piece(I.SHIELD, 3, 16, 'warrior'),
-      ...armorPieces('leather', 1, 3),
-      ...armorPieces('leather', 2, 5),
-      ...armorPieces('leather', 3, 5),
-      ...armorPieces('iron', 1, 8),
-      ...armorPieces('iron', 2, 12),
-      ...armorPieces('iron', 3, 12),
-      ...armorPieces('diamond', 1, 14),
-      ...armorPieces('diamond', 2, 18),
-      ...armorPieces('diamond', 3, 20),
+      ...kindPieces(),
       ...jewelry(),
       ...bagStock([3, 4]),
     ],

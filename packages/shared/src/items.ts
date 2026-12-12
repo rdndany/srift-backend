@@ -5,7 +5,8 @@ import { COMPANIONS, type CompanionDef } from './companions';
 import { WINGS, type WingDef } from './wings';
 import { ACCESSORY_KINDS, ACCESSORY_MATERIALS, accessoryDef, type AccessoryDef, type AccessoryKind, type AccessoryMaterial } from './accessories';
 import { OUTFITS, type OutfitDef } from './outfitData';
-import { ARMOR_MATERIALS, ARMOR_SLOTS, OUTFIT_CLASSES, armorDef, hollowKingArmorDef, outfitDef, type ArmorDef, type ArmorMaterial, type OutfitClass } from './armor';
+import { TIER_WEAPON_BASE, TIER_WEAPON_COUNT, TIER_WEAPON_DURABILITY, tierWeaponName } from './tierWeapons';
+import { ARMOR_MATERIALS, ARMOR_SLOTS, ARMOR_TIERS, ARMOR_TYPES, OUTFIT_CLASSES, tierArmorName, armorDef, hollowKingArmorDef, outfitDef, tierArmorDef, type ArmorDef, type ArmorMaterial, type ArmorType, type OutfitClass } from './armor';
 import { HK, HK_ARMOR, HK_BLADE_STATS, HK_CROSSBOW_STATS, HK_ITEM_NAMES, HK_NECKLACE_STATS, HK_RING_STATS, HK_STAFF_STATS } from './hollowKingData';
 import {
   B,
@@ -224,6 +225,13 @@ export const I = {
   WARDEN_SCROLL: 502,
   HOLLOW_BONE: 503,
   HOLLOW_SIGIL: 504,
+  /**
+   * The keys of the Rift Gauntlet, one for each grade of rift (see `gauntlet.ts`). Monsters leave them now and then; the stronger the monster, the better the key.
+   * Right-click one in the bags to open a gate of the grade a few steps in front of you, which takes you and your party into a gauntlet of waves.
+   */
+  FAINT_RIFT_KEY: 505,
+  UNSTABLE_RIFT_KEY: 506,
+  RAGING_RIFT_KEY: 507,
   /** The quest items of the Adventure story (600..616, see questDrops.ts): they drop only while their quest is active, and cannot be sold, traded, stored or dropped. */
   RIFT_SINGED_RAG: 600,
   TORN_SATCHEL_SCRAP: 601,
@@ -640,6 +648,36 @@ export function armorId(slotIndex: number, material: ArmorMaterial): number {
   return ARMOR_BASE + ARMOR_MATERIALS.indexOf(material) * ARMOR_SLOTS.length + slotIndex;
 }
 
+/** The armor of the classes takes ids 720..791: TIER_ARMOR_BASE + (tier - 1) * 12 + kind * 4 + slot. */
+const TIER_ARMOR_BASE = 720;
+
+export function tierArmorId(tier: number, type: ArmorType, slotIndex: number): number {
+  return TIER_ARMOR_BASE + (Math.min(ARMOR_TIERS, Math.max(1, Math.floor(tier))) - 1) * ARMOR_TYPES.length * ARMOR_SLOTS.length + ARMOR_TYPES.indexOf(type) * ARMOR_SLOTS.length + slotIndex;
+}
+
+/** The weapons that come in tiers, by the id of their Recruit item (see `tierWeapons.ts`). */
+export const TIERED_WEAPONS: readonly number[] = [I.GREATSWORD, I.DAGGER, I.STAFF, I.WAND, I.SPELLBOOK, I.CROSSBOW, I.BOW, I.SHIELD, I.ORB];
+
+/** The weapon of a tier (2..6 are items of their own; tier 1, or anything that does not come in tiers, is the plain item). */
+export function tierWeaponId(base: number, tier: number): number {
+  const w = TIERED_WEAPONS.indexOf(weaponBase(base));
+  if (w < 0 || tier <= 1) return weaponBase(base);
+  return TIER_WEAPON_BASE + (Math.min(6, Math.floor(tier)) - 2) * TIERED_WEAPONS.length + w;
+}
+
+/** The plain weapon a weapon is a tier of (a Riftborn Staff: the staff); every other id is its own. Ask this where the code asks "is it a staff?". */
+export function weaponBase(id: number): number {
+  const i = id - TIER_WEAPON_BASE;
+  return i >= 0 && i < TIER_WEAPON_COUNT ? TIERED_WEAPONS[i % TIERED_WEAPONS.length] : id;
+}
+
+/** The tier of a class weapon (1 for the plain one, 2..6), or 0 for any other item. */
+export function weaponTier(id: number): number {
+  const i = id - TIER_WEAPON_BASE;
+  if (i >= 0 && i < TIER_WEAPON_COUNT) return 2 + Math.floor(i / TIERED_WEAPONS.length);
+  return TIERED_WEAPONS.includes(id) ? 1 : 0;
+}
+
 /** Hits a shield takes before it breaks (each block costs one plus the damage it stopped). */
 export const SHIELD_DURABILITY = 336;
 
@@ -711,6 +749,7 @@ export type ItemUse =
   | 'crossbow' // held to wind, shoots when it is wound all the way
   | 'skill_book' // teaches its ability
   | 'codex' // opens into a piece of epic gear and is used up
+  | 'rift_key' // right-click: opens a gate to a rift gauntlet in front of you, and is used up
   | 'repair_kit' // right-click, then click one piece of gear that carries a wear bar: it is made whole again and the kit is used up
   | 'potion' // drunk: see `POTIONS`
   | 'horn' // goes in the mount slot
@@ -822,6 +861,9 @@ const NOT_ITEMS = new Set<number>([
   B.DEAD_BUSH,
   B.BEDROCK,
   B.PORTAL,
+  B.PORTAL_FAINT,
+  B.PORTAL_UNSTABLE,
+  B.PORTAL_RAGING,
   B.WAYSTONE,
   B.SNOW,
   B.BED_FOOT_PX,
@@ -1007,6 +1049,9 @@ add({ id: I.EMBERSTONE, name: 'emberstone', tile: tileIndex('emberstone'), maxSt
 add({ id: I.WARDEN_SCROLL, name: 'warden_scroll', tile: tileIndex('warden_scroll'), maxStack: 16, kind: 'Material' });
 add({ id: I.HOLLOW_BONE, name: 'hollow_bone', tile: tileIndex('hollow_bone'), maxStack: 16, kind: 'Material' });
 add({ id: I.HOLLOW_SIGIL, name: 'hollow_sigil', tile: tileIndex('hollow_sigil'), maxStack: 8, kind: 'Special' });
+add({ id: I.FAINT_RIFT_KEY, name: 'faint_rift_key', tile: tileIndex('faint_rift_key'), maxStack: 16, use: 'rift_key', kind: 'Special' });
+add({ id: I.UNSTABLE_RIFT_KEY, name: 'unstable_rift_key', tile: tileIndex('unstable_rift_key'), maxStack: 16, use: 'rift_key', kind: 'Special' });
+add({ id: I.RAGING_RIFT_KEY, name: 'raging_rift_key', tile: tileIndex('raging_rift_key'), maxStack: 16, use: 'rift_key', kind: 'Special' });
 add({ id: I.RIFT_SINGED_RAG, name: 'rift_singed_rag', tile: tileIndex('rift_singed_rag'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.TORN_SATCHEL_SCRAP, name: 'torn_satchel_scrap', tile: tileIndex('torn_satchel_scrap'), maxStack: 64, undroppable: true, kind: 'Quest item' });
 add({ id: I.DROWNED_REED_CHARM, name: 'drowned_reed_charm', tile: tileIndex('drowned_reed_charm'), maxStack: 64, undroppable: true, kind: 'Quest item' });
@@ -1089,6 +1134,25 @@ for (const material of ARMOR_MATERIALS) {
     const armor = armorDef(slotIndex, material);
     add({ id: armorId(slotIndex, material), name: `${material}_${slot}`, tile: tileIndex(`${material}_${slot}`), maxStack: 1, armor });
   });
+}
+
+// The class weapons of tiers 2..6: the stats and the way of use of the plain one, a tier's name and picture, and a longer life.
+for (let tier = 2; tier <= 6; tier++) {
+  TIERED_WEAPONS.forEach((base, w) => {
+    const plain = ITEMS.get(base)!;
+    const name = tierWeaponName(w, tier);
+    add({ ...plain, id: tierWeaponId(base, tier), name, tile: tileIndex(name), fuel: 0, durability: Math.round(plain.durability * TIER_WEAPON_DURABILITY[tier - 1]) });
+  });
+}
+
+// The armor of the classes: three kinds, six tiers (see `tierArmorDef`).
+for (let tier = 1; tier <= ARMOR_TIERS; tier++) {
+  for (const type of ARMOR_TYPES) {
+    ARMOR_SLOTS.forEach((_, slotIndex) => {
+      const name = tierArmorName(tier, type, slotIndex);
+      add({ id: tierArmorId(tier, type, slotIndex), name, tile: tileIndex(name), maxStack: 1, armor: tierArmorDef(slotIndex, type, tier) });
+    });
+  }
 }
 
 // The clothes of the classes: armor slots, no defense, no wear (see ArmorDef.outfit).
@@ -1343,6 +1407,9 @@ function baseDrop(block: BlockDef, rand: () => number): Drop | null {
     case B.SPAWNER:
     case B.BEDROCK:
     case B.PORTAL:
+    case B.PORTAL_FAINT:
+    case B.PORTAL_UNSTABLE:
+    case B.PORTAL_RAGING:
     case B.WAYSTONE:
     case WHEEL_STONE:
       return null;

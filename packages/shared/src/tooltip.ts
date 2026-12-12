@@ -7,11 +7,15 @@ import { wingBonusText } from './wings';
 import { CLASSES, offhandModifier, type ClassId } from './classes';
 import { formatEmberTime, EMBER_CAST, EMBER_COOLDOWN } from './emberstone';
 import { COMPANION_LEVEL, NECKLACE_LEVEL, RING_LEVEL, WING_LEVEL } from './equipLevel';
-import { gearSuffix, glyphLine, optionStat, rarityDef, resourceNameOf, rolledStats, statLine } from './gear';
+import { canRollGear, gearSuffix, glyphLine, gradeName, optionStat, rarityDef, resourceNameOf, rolledStats, statLine } from './gear';
+import { GEAR_TIERS, gearTierOf, gearTierText } from './gearTiers';
+import { classOfArmorType } from './armor';
 import { forgeHint, jewelDef, jewelKind } from './jewels';
 import { HK_LORE, HK_NAMES, isHollowKingItem } from './hollowKingData';
-import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, PEARL_TRIP_DAMAGE, bagSlotsOf, getItem, isUndroppable, companionOfItem, wingOfItem, accessoryOfItem, mountOfItem, outfitSetOfItem, describePotion, potionOfItem, skillBookAbility, type ItemKind } from './items';
+import { BOTTLE_XP_MAX, BOTTLE_XP_MIN, I, PEARL_TRIP_DAMAGE, bagSlotsOf, getItem, isUndroppable, companionOfItem, wingOfItem, accessoryOfItem, mountOfItem, outfitSetOfItem, describePotion, potionOfItem, skillBookAbility, weaponTier, type ItemKind } from './items';
 import { MOUNT_CAST, mountDef, mountSpeedText } from './mounts';
+import { GAUNTLET_DEFS, riftKeyGrade } from './gauntlet';
+import { RIFT_GRADE_DEFS } from './rift';
 import { itemAbout } from './itemAbout';
 import { CAMPFIRE_COOK_SECONDS } from './campfire';
 import { RAIN_BOTTLE_SECONDS } from './survival';
@@ -22,10 +26,10 @@ import { abilityCost, castCost, scaled } from './tuning';
  * kind of thing it is, its numbers (damage, armor, mining speed, hunger, hardness...), its enchantments and
  * how much wear is left.
  */
-export type TipColor = 'name' | 'rare' | 'kind' | 'stat' | 'good' | 'dim' | 'ench' | 'warn' | 'uncommon' | 'superior' | 'epic' | 'jewel';
+export type TipColor = 'name' | 'rare' | 'kind' | 'stat' | 'good' | 'dim' | 'ench' | 'warn' | 'uncommon' | 'superior' | 'epic' | 'legendary' | 'jewel';
 
-/** The colour of a name by rarity of found gear: green, blue, purple. */
-export const rarityTone = (r: number): TipColor => (r >= 3 ? 'epic' : r === 2 ? 'superior' : 'uncommon');
+/** The colour of a name by the grade of a piece of gear: green, blue, purple, orange (Common is white). */
+export const rarityTone = (r: number): TipColor => (r >= 4 ? 'legendary' : r === 3 ? 'epic' : r === 2 ? 'superior' : r === 1 ? 'uncommon' : 'name');
 
 export interface TipLine {
   text: string;
@@ -128,13 +132,22 @@ function useHelp(id: number, item: ReturnType<typeof getItem>): TipLine[] {
   return [];
 }
 
+/** What a piece is, without the material of another game in front of it: "Chestplate", "Sword", "Greatsword". */
+function gearBaseName(item: ReturnType<typeof getItem>): string {
+  if (item.armor) return title(item.armor.slot);
+  if (item.tool) return title(item.tool.kind);
+  return title(item.name);
+}
+
 /** The name an item shows: the one an anvil gave it, or for a Glyph Tome what it holds ("Tome of Keen Edge"). */
 export function tooltipName(stack: ItemStack): string {
   const item = getItem(stack.id);
   const plus = stack.gear?.u ? ` +${stack.gear.u}` : '';
   if (stack.name) return stack.name + plus;
   if (HK_NAMES[stack.id]) return HK_NAMES[stack.id] + plus;
-  if (stack.gear) return `${title(item.name)} ${gearSuffix(stack.gear)}`.trim() + plus;
+  // A found piece is called by its tier ("Ironbound Chestplate of Might"); a plain one that only has jewels on it keeps its own name.
+  // (The armor of the classes has its tier in its own name: an Ironbound Cuirass.)
+  if (stack.gear) return `${stack.gear.r > 0 && !item.armor?.tier && weaponTier(stack.id) <= 1 ? `${gearTierOf(stack.gear.l).name} ${gearBaseName(item)}` : title(item.name)} ${gearSuffix(stack.gear)}`.trim() + plus;
   const jewel = jewelKind(stack.id);
   if (jewel) return jewelDef(jewel).name;
   const mount = mountDef(mountOfItem(stack.id));
@@ -174,10 +187,19 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
   const palOf = companionOfItem(stack.id);
   const wingsOf = wingOfItem(stack.id);
   const jewelryOf = accessoryOfItem(stack.id);
-  const nameColor: TipColor = isHollowKingItem(stack.id) ? 'epic' : jewelryOf ? (jewelryOf.material === 'diamond' ? 'epic' : jewelryOf.material === 'gold' ? 'rare' : jewelryOf.material === 'iron' ? 'good' : 'name') : wingsOf ? (wingsOf.tier === 2 ? 'epic' : 'superior') : palOf ? 'epic' : setOf ? (setOf.tier === 'epic' ? 'epic' : setOf.tier === 'rare' ? 'superior' : 'uncommon') : hornOf ? (hornOf.speed >= 2 ? 'epic' : hornOf.speed > 1.6 ? 'superior' : 'uncommon') : bagSlots > 0 ? bagTone(stack.id) : rolled ? rarityTone(rolled.r) : stack.gear || jewels ? 'jewel' : enchanted || item.storesEnchants ? 'rare' : 'name';
+  const nameColor: TipColor = isHollowKingItem(stack.id) ? 'legendary' : jewelryOf ? (jewelryOf.material === 'diamond' ? 'epic' : jewelryOf.material === 'gold' ? 'rare' : jewelryOf.material === 'iron' ? 'good' : 'name') : wingsOf ? (wingsOf.tier === 2 ? 'epic' : 'superior') : palOf ? 'epic' : setOf ? (setOf.tier === 'epic' ? 'epic' : setOf.tier === 'rare' ? 'superior' : 'uncommon') : hornOf ? (hornOf.speed >= 2 ? 'epic' : hornOf.speed > 1.6 ? 'superior' : 'uncommon') : bagSlots > 0 ? bagTone(stack.id) : rolled ? rarityTone(rolled.r) : stack.gear || jewels ? 'jewel' : enchanted || item.storesEnchants ? 'rare' : 'name';
   const lines: TipLine[] = [{ text: tooltipName(stack), color: nameColor, ...(stack.name ? { italic: true } : {}) }];
-  // (A relic of the Hollow King is Epic, always: the ring and the necklace have no roll to say so.)
-  lines.push(isHollowKingItem(stack.id) ? { text: `${rarityDef(3).name} ${itemKind(stack.id)}`, color: 'epic' } : { text: rolled ? `${rarityDef(rolled.r).name} ${itemKind(stack.id)}` : itemKind(stack.id), color: rolled ? rarityTone(rolled.r) : 'kind' });
+  // (A relic of the Hollow King is Legendary, always: the ring and the necklace have no roll to say so. A plain piece of armor or a weapon is Common.)
+  const plainGear = !rolled && canRollGear(stack.id) && !item.armor?.outfit;
+  lines.push(
+    isHollowKingItem(stack.id)
+      ? { text: `${rarityDef(4).name} ${itemKind(stack.id)}`, color: 'legendary' }
+      : rolled
+        ? { text: `${rarityDef(rolled.r).name} ${itemKind(stack.id)}`, color: rarityTone(rolled.r) }
+        : plainGear
+          ? { text: `${gradeName(0)} ${itemKind(stack.id)}`, color: 'name' }
+          : { text: itemKind(stack.id), color: 'kind' },
+  );
 
   if (isHollowKingItem(stack.id)) {
     lines.push({ text: 'Relic of the Hollow King: burns with ember fire', color: 'ench' });
@@ -306,6 +328,14 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     lines.push({ text: 'A new dungeon uses it up; coming back to one that is still open does not', color: 'dim' });
     lines.push({ text: 'Made from a Warden Scroll and a Hollow Bone', color: 'dim' });
   }
+  const keyGrade = riftKeyGrade(stack.id);
+  if (keyGrade) {
+    const def = GAUNTLET_DEFS[keyGrade];
+    lines.push({ text: 'Right-click to open a gate in front of you, and step through it', color: 'good' });
+    lines.push({ text: `${def.waves.length} waves of ${RIFT_GRADE_DEFS[keyGrade].name.replace(' Rift', '')} rift monsters, a warden last, in an arena of your own`, color: 'dim' });
+    lines.push({ text: 'Your party may come too. The key is used up; a sealed gauntlet pays xp, coins and chests, and may return a key', color: 'dim' });
+    lines.push({ text: 'Left now and then by monsters of the wild: the stronger the monster, the better the key', color: 'dim' });
+  }
   if (stack.id === I.WARDEN_SCROLL || stack.id === I.HOLLOW_BONE) {
     lines.push({ text: 'Half of a Hollow Sigil: put it in a crafting grid with the other half', color: 'dim' });
   }
@@ -319,6 +349,12 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
   } else if (item.armor) {
     lines.push({ text: `+${item.armor.defense} Armor`, color: 'stat' });
     if (item.armor.toughness > 0) lines.push({ text: `+${num(item.armor.toughness)} Armor Toughness`, color: 'stat' });
+    if (item.armor.type) {
+      const owner = classOfArmorType(item.armor.type);
+      const wrong = !!viewerClass && viewerClass !== owner;
+      lines.push({ text: `${title(item.armor.type)} armor: worn by the ${CLASSES[owner].name}${wrong ? `, not your ${CLASSES[viewerClass!].name}` : ''}`, color: wrong ? 'warn' : 'stat' });
+      if (!stack.gear || stack.gear.r === 0) lines.push({ text: `Tier ${item.armor.tier}: ${gearTierText(GEAR_TIERS[(item.armor.tier ?? 1) - 1])}`, color: 'dim' });
+    }
   }
   const taught = skillBookAbility(stack.id);
   const ability = taught ? ABILITY_BY_ID.get(taught) : undefined;
@@ -411,6 +447,7 @@ export function tooltipLines(stack: ItemStack | null, viewerClass?: ClassId | nu
     }
     if (gear.r > 0) {
       const low = viewerLevel !== undefined && viewerLevel < gear.l;
+      if (!isHollowKingItem(stack.id)) lines.push({ text: `Tier ${gearTierOf(gear.l).id}: ${gearTierText(gearTierOf(gear.l))}`, color: 'dim' });
       lines.push({ text: `Requires level ${gear.l}`, color: low ? 'warn' : 'stat' });
     }
     const resource = resourceNameOf(gear.c ?? (viewerClass ?? undefined));

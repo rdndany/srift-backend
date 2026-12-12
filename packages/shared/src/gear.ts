@@ -3,7 +3,9 @@ import { CLASSES, CLASS_IDS, CLASS_LEVELS, isClassId, type ClassId, type StatMod
 import { ENCHANTS, glyphStat } from './enchant';
 import type { ItemStack } from './inventory';
 import { NECKLACE_LEVEL, RING_LEVEL } from './equipLevel';
-import { I, accessoryOfItem, armorId, getItem, toolId } from './items';
+import { ARMOR_TYPES, armorTypeOfClass, classOfArmorType, CLASS_ARMOR_TYPE } from './armor';
+import { gearTierOf } from './gearTiers';
+import { I, accessoryOfItem, getItem, tierArmorId, tierWeaponId, weaponBase } from './items';
 import type { MobKind } from './mobs';
 
 /**
@@ -20,7 +22,11 @@ export const GEAR_STATS = ['vit', 'might', 'aim', 'arcane', 'crit', 'haste', 'wa
 export type GearStat = (typeof GEAR_STATS)[number];
 export const isGearStat = (x: unknown): x is GearStat => typeof x === 'string' && (GEAR_STATS as readonly string[]).includes(x);
 
-export type Rarity = 1 | 2 | 3;
+/**
+ * The grade of a piece of gear. A plain piece (crafted, or bought without stats) is Common and has no roll; found pieces are Uncommon, Rare or
+ * Epic, with one, two or three stats; Legendary is only for the named relics (it rolls four stats, and nothing drops it by chance).
+ */
+export type Rarity = 1 | 2 | 3 | 4;
 
 export interface RarityDef {
   id: Rarity;
@@ -37,7 +43,14 @@ export const RARITIES: readonly RarityDef[] = [
   { id: 1, name: 'Uncommon', stats: 1, power: 1, value: 3 },
   { id: 2, name: 'Rare', stats: 2, power: 1.25, value: 7 },
   { id: 3, name: 'Epic', stats: 3, power: 1.55, value: 16 },
+  { id: 4, name: 'Legendary', stats: 4, power: 1.85, value: 32 },
 ];
+
+/** The most rolled stats a piece can have (a Legendary one). */
+export const MAX_GEAR_STATS = 4;
+
+/** The name of a grade: 0 (a plain piece, or one that only has jewels on it) is Common. */
+export const gradeName = (r: number): string => (r > 0 ? rarityDef(r).name : 'Common');
 
 export const rarityDef = (r: number): RarityDef => RARITIES[Math.min(RARITIES.length, Math.max(1, Math.floor(r))) - 1];
 
@@ -127,7 +140,7 @@ export function primaryStat(id: number): GearStat | null {
   if (item.weapon) return item.weapon.kind === 'melee' ? 'might' : item.weapon.kind === 'ranged' ? 'aim' : 'arcane';
   if (item.tool?.kind === 'sword') return 'might';
   if (item.use === 'bow') return 'aim';
-  if (id === I.ORB) return 'arcane';
+  if (weaponBase(id) === I.ORB) return 'arcane';
   return null;
 }
 
@@ -144,6 +157,9 @@ export function rollGear(id: number, level: number, rarity: Rarity, cls: ClassId
   const def = rarityDef(rarity);
   const l = clampLevel(level);
   const growth = 1 + LEVEL_GROWTH * (l - 1);
+  // The armor of a class is only ever for that class.
+  const kind = getItem(id).armor?.type;
+  if (kind) cls = classOfArmorType(kind) as ClassId;
   const pool = [...POOL[cls ?? 'any']];
   const stats: GearStat[] = [];
   const first = primaryStat(id);
@@ -161,8 +177,14 @@ export function rollGear(id: number, level: number, rarity: Rarity, cls: ClassId
   return { r: def.id, l, ...(cls ? { c: cls } : {}), s };
 }
 
+/** The item a piece of gear of this level is: a class weapon takes the tier of its level (a staff found at level 12 is an Emberforged Staff). */
+export function gearItemFor(id: number, level: number): number {
+  return tierWeaponId(id, gearTierOf(clampLevel(level)).id);
+}
+
 /** A fresh stack of `id` with its stats rolled (a plain stack if it cannot carry any). */
 export function gearStack(id: number, level: number, rarity: Rarity, cls: ClassId | undefined, rand: () => number): ItemStack {
+  id = gearItemFor(id, level);
   const stack: ItemStack = { id, count: 1, damage: 0 };
   const gear = rollGear(id, level, rarity, cls, rand);
   if (gear) stack.gear = gear;
@@ -246,26 +268,30 @@ export function allStats(id: number, g: GearRoll): [GearStat, number][] {
   return out;
 }
 
-/** The material of a piece found at this level: leather and stone, then iron, then diamond. */
-function materialFor(level: number): 'leather' | 'iron' | 'diamond' {
-  return level <= 5 ? 'leather' : level <= 12 ? 'iron' : 'diamond';
+/** The four pieces of the armor a class wears at this level's tier (anyone: the armor of a kind picked by `pick`). */
+function armorFor(level: number, kind: (typeof ARMOR_TYPES)[number]): number[] {
+  const tier = gearTierOf(level).id;
+  return [0, 1, 2, 3].map((slot) => tierArmorId(tier, kind, slot));
 }
 
-/** What a piece for a class (or for anyone) can be. */
-function candidates(level: number, cls: ClassId | undefined): number[] {
-  const m = materialFor(level);
-  const armor = [0, 1, 2, 3].map((slot) => armorId(slot, m));
-  const sword = toolId('sword', m === 'leather' ? 'stone' : m);
-  if (cls === 'warrior') return [...armor, ...armor, I.GREATSWORD, I.SHIELD, sword];
-  if (cls === 'mage') return [...armor, ...armor, I.STAFF, I.WAND, I.SPELLBOOK, I.ORB];
-  if (cls === 'ranger') return [...armor, ...armor, I.BOW, I.CROSSBOW, I.DAGGER];
-  return armor;
+/** What a piece for a class (or for anyone) can be: armor of its kind and weapons of its tier. */
+function candidates(level: number, cls: ClassId | undefined, rand: () => number): number[] {
+  const tier = gearTierOf(level).id;
+  const w = (id: number): number => tierWeaponId(id, tier);
+  if (cls) {
+    const armor = armorFor(level, CLASS_ARMOR_TYPE[cls]);
+    if (cls === 'warrior') return [...armor, ...armor, w(I.GREATSWORD), w(I.SHIELD)];
+    if (cls === 'mage') return [...armor, ...armor, w(I.STAFF), w(I.WAND), w(I.SPELLBOOK), w(I.ORB)];
+    return [...armor, ...armor, w(I.BOW), w(I.CROSSBOW), w(I.DAGGER)];
+  }
+  // For anyone: armor, of any kind (it is made for the class that wears that kind).
+  return armorFor(level, ARMOR_TYPES[Math.floor(rand() * ARMOR_TYPES.length)]);
 }
 
 /** A found piece of gear: a random one of the kinds that fit, at this level, for this class or for anyone. */
 export function randomGear(level: number, rarity: Rarity, cls: ClassId | undefined, rand: () => number): ItemStack {
   const l = clampLevel(level);
-  const list = candidates(l, cls);
+  const list = candidates(l, cls, rand);
   return gearStack(list[Math.floor(rand() * list.length)], l, rarity, cls, rand);
 }
 
@@ -290,12 +316,12 @@ export const GEAR_DROPS: Partial<Record<MobKind, GearDrop>> = {
   spider: { chance: 0.035, level: [1, 5], rarity: COMMON },
   cave_spider: { chance: 0.035, level: [3, 7], rarity: COMMON },
   creeper: { chance: 0.04, level: [2, 7], rarity: COMMON },
-  enderman: { chance: 0.1, level: [8, 14], rarity: [55, 35, 10] },
+  enderman: { chance: 0.1, level: [10, 18], rarity: [55, 35, 10] },
   moss_lurker: { chance: 0.07, level: [4, 9], rarity: [62, 30, 8] },
   spore_puff: { chance: 0.02, level: [3, 7], rarity: COMMON },
   ember_wraith: { chance: 0.09, level: [6, 11], rarity: [55, 35, 10] },
-  ashen_knight: { chance: 0.14, level: [6, 12], rarity: [50, 38, 12] },
-  hollow_priest: { chance: 0.2, level: [7, 13], rarity: [40, 42, 18] },
+  ashen_knight: { chance: 0.14, level: [8, 15], rarity: [50, 38, 12] },
+  hollow_priest: { chance: 0.2, level: [9, 16], rarity: [40, 42, 18] },
   shade: { chance: 0.08, level: [6, 11], rarity: [55, 35, 10] },
 };
 
@@ -331,6 +357,8 @@ export interface Wearer {
 
 /** Can this wearer use the piece (its level reached and its class right)? A plain item always can. */
 export function gearUsable(stack: ItemStack | null, who: Wearer | null): boolean {
+  const kind = stack ? getItem(stack.id).armor?.type : undefined;
+  if (kind && who && armorTypeOfClass(who.id) !== kind) return false; // each class wears its own kind of armor
   const g = stack?.gear;
   if (!g || g.r === 0) return true; // a plain piece that went through a jewel has no level or class to ask for
   if (!who) return false;
@@ -340,6 +368,8 @@ export function gearUsable(stack: ItemStack | null, who: Wearer | null): boolean
 /** Why this piece cannot be put on, or null when it can. A plain item always can. */
 export function gearRefuse(stack: ItemStack | null, who: Wearer | null): string | null {
   if (gearUsable(stack, who)) return null;
+  const kind = stack ? getItem(stack.id).armor?.type : undefined;
+  if (kind && who && armorTypeOfClass(who.id) !== kind) return `${kind[0].toUpperCase()}${kind.slice(1)} armor is for a ${CLASSES[classOfArmorType(kind) as ClassId].name}.`;
   const g = stack?.gear;
   if (!g || g.r === 0) return null;
   if (g.c && who && who.level >= g.l && g.c !== who.id) return `That is for a ${CLASSES[g.c].name}.`;
@@ -432,11 +462,11 @@ export function parseGear(raw: unknown, itemId?: number): GearRoll | undefined {
   const o = raw as { r?: unknown; l?: unknown; c?: unknown; s?: unknown; u?: unknown; o?: unknown };
   const r = Number(o.r);
   const l = Number(o.l);
-  if (!Number.isInteger(r) || r < 0 || r > 3 || !Number.isFinite(l) || !Array.isArray(o.s)) return undefined;
+  if (!Number.isInteger(r) || r < 0 || r > RARITIES.length || !Number.isFinite(l) || !Array.isArray(o.s)) return undefined;
   if (itemId !== undefined && !canRollGear(itemId)) return undefined;
   const s: [GearStat, number][] = [];
   for (const e of r === 0 ? [] : o.s) {
-    if (s.length >= 3) break;
+    if (s.length >= MAX_GEAR_STATS) break;
     if (!Array.isArray(e) || !isGearStat(e[0]) || s.some(([k]) => k === e[0])) continue;
     const v = Number(e[1]);
     if (!Number.isFinite(v)) continue;

@@ -17,6 +17,7 @@ import { CAVE_SITE, CAVE_SPAWNS } from './paleCave';
 import { I } from './items';
 import { DEEP_U, DEEP_V, DEEP_V0, buildHollowDeep, type DeepModel } from './hollowDeep';
 import { BeyondWorldGenerator } from './beyondWorld';
+import { ARENA_ENTRY_Z, ARENA_FLOOR, ARENA_WIPE, GAUNTLET_SLOTS, carveArena } from './gauntlet';
 import { ASHBROOK_ROAD_TURN_X, CLEARING, OUTPOSTS, VAULTS, VAULT_HALF, WORKSHOPS, WORKSHOP_BENCH, outpostById, type VaultDef, type WorkshopSpot } from './outposts';
 import type { RealmMap, RealmSite } from './beyondRealms';
 import { type Column, type InstanceBoss, type InstanceGate, type InstanceMob, type InstanceRequirement, type ProtectedArea } from './worldgen';
@@ -244,7 +245,7 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     // Nor beside the dungeon field, whose people would otherwise be heard through the rock.
     const R = 96;
     const nearField = (rx: number, rz: number): boolean =>
-      (rx + 1) * R > INSTANCE_X0 - 140 && rx * R < INSTANCE_X0 + INSTANCE_LENGTH + 140 && (rz + 1) * R > INSTANCE_Z0 - 140 && rz * R < INSTANCE_Z0 + INSTANCE_SLOTS * INSTANCE_STRIDE + 140;
+      (rx + 1) * R > INSTANCE_X0 - 140 && rx * R < INSTANCE_X0 + INSTANCE_LENGTH + 140 && (rz + 1) * R > INSTANCE_Z0 - 140 && rz * R < INSTANCE_Z0 + (INSTANCE_SLOTS + GAUNTLET_SLOTS) * INSTANCE_STRIDE + 140;
     v.siteInRegion = (rx, rz) => ((rx >= -1 && rx <= 1 && rz >= -1 && rz <= 1) || nearField(rx, rz) ? null : natural(rx, rz));
 
     const heights = (xs: number[], zs: number[]): number[] => zs.flatMap((z) => xs.map((x) => this.columnAt(x, z).height));
@@ -381,7 +382,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
   override zoneAt(x: number, y: number, z: number): string | null {
     const bx = Math.floor(x);
     const bz = Math.floor(z);
-    if (this.instanceAt(bx, bz) >= 0) return 'hollow_cellar';
+    const copy = this.instanceAt(bx, bz);
+    if (copy >= 0) return copy >= INSTANCE_SLOTS ? 'rift_gauntlet' : 'hollow_cellar';
     const inVillage = bx >= -HUB_HALF && bx < HUB_HALF && bz >= -HUB_HALF && bz < HUB_HALF;
     // Ashbrook: below its ground inside the Undercroft's box (the cave and the stair down to it; the first step on the stair is already in the town) is the Undercroft.
     const ash = this.outpostPlots.get('ashbrook');
@@ -406,8 +408,9 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
 
   // ---- the dungeon copies ---------------------------------------------------------------------
 
+  /** The copies of the Hollow Cellar come first, and the arenas of the Rift Gauntlet (see gauntlet.ts) follow them, along the same field. */
   override instanceCount(): number {
-    return INSTANCE_SLOTS;
+    return INSTANCE_SLOTS + GAUNTLET_SLOTS;
   }
 
   override instanceAt(x: number, z: number): number {
@@ -415,10 +418,23 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     const bz = Math.floor(z);
     if (bx < INSTANCE_X0 || bx >= INSTANCE_X0 + INSTANCE_LENGTH || bz < INSTANCE_Z0) return -1;
     const slot = Math.floor((bz - INSTANCE_Z0) / INSTANCE_STRIDE);
-    return slot < INSTANCE_SLOTS ? slot : -1;
+    return slot < INSTANCE_SLOTS + GAUNTLET_SLOTS ? slot : -1;
+  }
+
+  override instanceKind(slot: number): 'dungeon' | 'gauntlet' {
+    return slot >= INSTANCE_SLOTS ? 'gauntlet' : 'dungeon';
+  }
+
+  /** The middle of an arena: half way along its copy, with the floor at `ARENA_FLOOR`. */
+  override gauntletArena(slot: number): { x: number; z: number; floor: number } | null {
+    if (!(slot >= INSTANCE_SLOTS && slot < INSTANCE_SLOTS + GAUNTLET_SLOTS)) return null;
+    return { x: INSTANCE_X0 + (INSTANCE_LENGTH >> 1), z: INSTANCE_Z0 + slot * INSTANCE_STRIDE + (INSTANCE_STRIDE >> 1), floor: ARENA_FLOOR };
   }
 
   override instanceBounds(slot: number): { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number } | null {
+    const arena = this.gauntletArena(slot);
+    // An arena is wiped over a square round the hall: the rest of its copy is rock that nobody can change.
+    if (arena) return { x0: arena.x - ARENA_WIPE, y0: 1, z0: arena.z - ARENA_WIPE, x1: arena.x + ARENA_WIPE - 1, y1: WORLD_HEIGHT - 1, z1: arena.z + ARENA_WIPE - 1 };
     if (!(slot >= 0 && slot < INSTANCE_SLOTS)) return null;
     const z0 = INSTANCE_Z0 + slot * INSTANCE_STRIDE;
     return { x0: INSTANCE_X0, y0: 1, z0, x1: INSTANCE_X0 + INSTANCE_LENGTH - 1, y1: WORLD_HEIGHT - 1, z1: z0 + INSTANCE_STRIDE - 1 };
@@ -441,6 +457,9 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
 
   /** The camp at the top of the caves, a few steps in front of the way out, facing the caves (+x). */
   override instanceEntry(slot: number): { x: number; y: number; z: number; yaw: number } | null {
+    const arena = this.gauntletArena(slot);
+    // (in an arena: in front of the portal back, facing the middle, which is north)
+    if (arena) return { x: arena.x + 0.5, y: arena.floor + 1, z: arena.z + ARENA_ENTRY_Z + 0.5, yaw: 0 };
     if (!(slot >= 0 && slot < INSTANCE_SLOTS)) return null;
     const e = this.deep.entry;
     return { x: INSTANCE_X0 + e.u + 0.5, y: e.y, z: this.roomZ + slot * INSTANCE_STRIDE + e.v + 0.5, yaw: e.yaw };
@@ -503,6 +522,11 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     const blocks = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * WORLD_HEIGHT);
     blocks.fill(B.STONE, blockIndex(0, 1, 0));
     blocks.fill(B.BEDROCK, 0, blockIndex(0, 1, 0));
+    const arena = this.gauntletArena(slot);
+    if (arena) {
+      carveArena(blocks, ox, oz, arena.x, arena.z);
+      return blocks;
+    }
     this.deep.fillChunk(blocks, ox, oz, INSTANCE_X0, INSTANCE_Z0 + slot * INSTANCE_STRIDE, blockIndex);
     return blocks;
   }
@@ -539,6 +563,8 @@ export class AdventureWorldGenerator extends BeyondWorldGenerator {
     // The dungeon is free to dig and build in (its walls and seals are bedrock): only the bars of its gates and the portal back stay.
     const slot = this.instanceAt(bx, bz);
     if (slot < 0) return false;
+    // An arena of the Rift Gauntlet is not to be dug in or built in (the way out and the way in stay where they are).
+    if (slot >= INSTANCE_SLOTS) return true;
     return this.deep.protectedAt(bx - INSTANCE_X0, by, bz - (INSTANCE_Z0 + slot * INSTANCE_STRIDE - DEEP_V0));
   }
 

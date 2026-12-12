@@ -181,7 +181,7 @@ describe('what the off hand adds to a class', () => {
 describe('tooltips', () => {
   it('call the orb, the dagger and the class weapons Equipment, like the shield, and list what they do', () => {
     const kind = (id: number) => tooltipLines(makeStack(id))[1];
-    for (const id of [I.SHIELD, I.ORB, I.DAGGER, I.WAND, I.STAFF, I.SPELLBOOK, I.GREATSWORD, I.CROSSBOW]) expect(kind(id)).toMatchObject({ text: 'Equipment' });
+    for (const id of [I.SHIELD, I.ORB, I.DAGGER, I.WAND, I.STAFF, I.SPELLBOOK, I.GREATSWORD, I.CROSSBOW]) expect(kind(id).text).toMatch(/^(Common )?Equipment$/); // (a plain piece that can carry stats is Common)
     const orb = tooltipLines(makeStack(I.ORB)).map((l) => l.text);
     expect(orb).toContain('+12% Spell Damage');
     expect(orb).toContain('Held in the off hand');

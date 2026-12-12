@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  gearTierOf,
   ADVENTURE_SEED,
   B,
   BLOOM_CHANCE,
@@ -377,7 +378,7 @@ describe('saving, copying and sending', () => {
     expect(parseGear({ r: 0, l: 20, c: 'mage', s: [['might', 40]], u: 2 }, I.GREATSWORD)).toEqual({ r: 0, l: 1, s: [], u: 2 });
     // The attribute stays within its cap.
     expect(parseGear({ r: 1, l: 2, s: [['vit', 2]], o: ['crit', 500] }, armorId(1, 'iron'))?.o).toEqual(['crit', STAT_INFO.crit.cap]);
-    expect(parseGear({ r: 4, l: 2, s: [['vit', 2]] }, armorId(1, 'iron'))).toBeUndefined();
+    expect(parseGear({ r: 5, l: 2, s: [['vit', 2]] }, armorId(1, 'iron'))).toBeUndefined();
   });
 
   it('is not merged with a plain one', () => {
@@ -397,14 +398,14 @@ describe('what it says', () => {
     expect(text.some((t) => t.includes('Enhancement'))).toBe(false);
     expect(text.some((t) => t.startsWith('Bloom: '))).toBe(true);
     expect(text.some((t) => t.startsWith('Requires level'))).toBe(false);
-    expect(text).toContain('Equipment');
+    expect(text).toContain('Common Equipment');
     // What the upgrade gave a plain piece shows as its own stat lines, in gold.
     for (const [stat, v] of plusStats(piece.id, 5)) expect(lines.some((l) => l.text === statLine(stat, v) && l.color === 'jewel')).toBe(true);
   });
 
   it('a found piece keeps its rarity and gets the level on its name', () => {
     const found: ItemStack = { id: I.GREATSWORD, count: 1, damage: 0, gear: { r: 3, l: 12, c: 'warrior', s: [['might', 20], ['crit', 5], ['haste', 6]], u: 9 } };
-    expect(tooltipName(found)).toBe('Greatsword of Might +9');
+    expect(tooltipName(found)).toBe(`${gearTierOf(12).name} Greatsword of Might +9`);
     const lines = tooltipLines(found);
     expect(lines[0].color).toBe('epic');
     expect(lines[1].text).toBe('Epic Equipment');

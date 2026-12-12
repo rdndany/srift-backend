@@ -152,6 +152,7 @@ export const ZONES: readonly ZoneDef[] = [
   { id: 'training_yard', name: 'Training Yard', sub: 'Hit the dummies to test your damage and abilities' },
   { id: 'wheel_court', name: 'Wheel Court', sub: 'Put your Auren on a number and watch the wheel turn' },
   { id: 'hollow_cellar', name: 'The Hollow Cellar', sub: 'Dungeon' },
+  { id: 'rift_gauntlet', name: 'The Rift Gauntlet', sub: 'Waves of the rift, and a warden at the end' },
   { id: 'reed_grotto', name: 'The Reed Grotto', sub: 'Cold water under the marsh' },
   { id: 'sand_crypt', name: 'The Sand Crypt', sub: 'Bones in the dry dark' },
   { id: 'frost_vault', name: 'The Frost Vault', sub: 'Ice that does not melt' },

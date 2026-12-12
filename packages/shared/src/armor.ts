@@ -11,6 +11,7 @@
  * starving or the void. Every piece takes `max(1, floor(damage / 4))` wear when you are hit.
  */
 
+import { GEAR_TIERS } from './gearTiers';
 import { HK_DEFENSE, HK_DURABILITY, HK_TOUGHNESS } from './hollowKingData';
 
 export const ARMOR_SLOTS = ['helmet', 'chestplate', 'leggings', 'boots'] as const;
@@ -41,8 +42,102 @@ export const MAX_DEFENSE = 20;
 export const OUTFIT_CLASSES = ['warrior', 'mage', 'ranger'] as const;
 export type OutfitClass = (typeof OUTFIT_CLASSES)[number];
 
+// ---- the armor of the classes: three kinds, six tiers ------------------------------------------------------------------
+
+/** How heavy a suit is. Each class wears one kind: the Warrior heavy, the Ranger medium, the Mage light. */
+export const ARMOR_TYPES = ['light', 'medium', 'heavy'] as const;
+export type ArmorType = (typeof ARMOR_TYPES)[number];
+
+export const CLASS_ARMOR_TYPE: Record<OutfitClass, ArmorType> = { warrior: 'heavy', ranger: 'medium', mage: 'light' };
+
+/** The kind of armor a class wears (null for an id that is not a class). */
+export const armorTypeOfClass = (classId: string): ArmorType | null => (CLASS_ARMOR_TYPE as Record<string, ArmorType | undefined>)[classId] ?? null;
+
+/** The class that wears a kind of armor. */
+export const classOfArmorType = (type: ArmorType): OutfitClass => OUTFIT_CLASSES.find((c) => CLASS_ARMOR_TYPE[c] === type) ?? 'warrior';
+
+/** The tiers of armor (the same six as `GEAR_TIERS`: one for every five levels). */
+export const ARMOR_TIERS = 6;
+
+/** What a whole suit gives at each tier (helmet to boots added up). Heavy beats medium beats light; the Hollow King's armor (20) beats them all. */
+const SET_DEFENSE: Record<ArmorType, readonly number[]> = {
+  light: [3, 5, 6, 8, 10, 12],
+  medium: [5, 7, 9, 11, 13, 15],
+  heavy: [7, 9, 12, 15, 17, 19],
+};
+/** Extra resistance against strong hits, for the heaviest suits of the last tiers. */
+const SET_TOUGHNESS: Record<ArmorType, readonly number[]> = {
+  light: [0, 0, 0, 0, 0, 0],
+  medium: [0, 0, 0, 0, 1, 1],
+  heavy: [0, 0, 0, 1, 2, 2],
+};
+/** How a suit is shared among its pieces: a chestplate carries the most. */
+const SLOT_SHARE: readonly [number, number, number, number] = [0.15, 0.4, 0.3, 0.15];
+/** Durability of a piece = this x the slot's base (leather is 5, diamond 33). */
+const TIER_DURABILITY: readonly number[] = [5, 8, 12, 17, 24, 33];
+/** The material a piece falls back to where only the four plain materials are drawn (the figure of a player wearing it). */
+const TIER_LOOK: readonly ArmorMaterial[] = ['leather', 'iron', 'gold', 'iron', 'diamond', 'diamond'];
+
+/** Share a suit's defense among its four pieces (the pieces always add up to the total). */
+function splitDefense(total: number): [number, number, number, number] {
+  const raw = SLOT_SHARE.map((s) => s * total);
+  const out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((v, i) => [v - out[i], i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, i] of order) {
+    if (left-- <= 0) break;
+    out[i]++;
+  }
+  return out as [number, number, number, number];
+}
+
+/** The defense of one piece of a class's armor (tiers count from 1). */
+export function tierArmorDefense(type: ArmorType, tier: number, slotIndex: number): number {
+  return splitDefense(SET_DEFENSE[type][clampTier(tier) - 1])[slotIndex] ?? 0;
+}
+
+const clampTier = (tier: number): number => Math.min(ARMOR_TIERS, Math.max(1, Math.floor(tier) || 1));
+
+/** A piece of the armor of a class: its kind, its tier (1..6), its slot. */
+export function tierArmorDef(slotIndex: number, type: ArmorType, tier: number): ArmorDef {
+  const t = clampTier(tier);
+  return {
+    slot: ARMOR_SLOTS[slotIndex],
+    slotIndex,
+    material: TIER_LOOK[t - 1],
+    defense: tierArmorDefense(type, t, slotIndex),
+    toughness: SET_TOUGHNESS[type][t - 1],
+    durability: TIER_DURABILITY[t - 1] * SLOT_DURABILITY[slotIndex],
+    type,
+    tier: t,
+  };
+}
+
+/** What a piece of class armor is called, by kind: a hood, a cap or a helm, a robe, a jerkin or a cuirass... */
+export const TIER_ARMOR_PIECES: Record<ArmorType, readonly [string, string, string, string]> = {
+  light: ['hood', 'robe', 'trousers', 'slippers'],
+  medium: ['cap', 'jerkin', 'leggings', 'boots'],
+  heavy: ['helm', 'cuirass', 'greaves', 'sabatons'],
+};
+
+/** The name (and picture) of a piece of class armor, such as `ironbound_cuirass`. */
+export function tierArmorName(tier: number, type: ArmorType, slotIndex: number): string {
+  return `${GEAR_TIERS[Math.min(ARMOR_TIERS, Math.max(1, Math.floor(tier))) - 1].name.toLowerCase()}_${TIER_ARMOR_PIECES[type][slotIndex]}`;
+}
+
+/** Every picture a piece of class armor needs, in id order (the atlas lists them last). */
+export const TIER_ARMOR_NAMES: readonly string[] = Array.from({ length: ARMOR_TIERS * ARMOR_TYPES.length * ARMOR_SLOTS.length }, (_, i) => {
+  const tier = Math.floor(i / (ARMOR_TYPES.length * ARMOR_SLOTS.length)) + 1;
+  const type = ARMOR_TYPES[Math.floor(i / ARMOR_SLOTS.length) % ARMOR_TYPES.length];
+  return tierArmorName(tier, type, i % ARMOR_SLOTS.length);
+});
+
 export interface ArmorDef {
   slot: ArmorSlot;
+  /** Set for the armor of the classes (see `tierArmorDef`): worn only by the class that wears this kind. */
+  type?: ArmorType;
+  /** The tier (1..6) of that armor. */
+  tier?: number;
   /** Set for the clothes of a class (a Warrior's helm, a Mage's robe): worn like armor, but only for the look: no defense, never wears out. */
   outfit?: OutfitClass;
   /** 0 = helmet .. 3 = boots. */

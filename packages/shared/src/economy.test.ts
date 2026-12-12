@@ -4,7 +4,7 @@ import {
   B,
   CURRENCY,
   GameSession,
-  armorId,
+  tierArmorId,
   HeadlessWorld,
   I,
   MAX_COINS,
@@ -119,7 +119,7 @@ describe('the shops', () => {
   it('keep to their trade: armor at the armorer, blades at the weaponsmith, bows with the ranger, magic with the arcanist', () => {
     const stock = (npc: string) => shopOf(npc)!.stock.map((w) => getItem(w.id));
     // Twelve plain pieces and every set again in uncommon, rare and epic, with rolled stats.
-    expect(stock('hilda').filter((i) => i.armor).length).toBe(12 + 36);
+    expect(stock('hilda').filter((i) => i.armor).length).toBe(36 + 36);
     expect(stock('hilda').some((i) => i.shield)).toBe(true);
     expect(stock('garrick').filter((i) => skillBookAbility(i.id) === null).every((i) => i.tool?.kind === 'sword' || i.weapon)).toBe(true);
     expect(shopOf('fenna')!.stock.some((w) => w.id === I.BOW)).toBe(true);
@@ -261,17 +261,17 @@ describe('buying and selling', () => {
     s.clearInventory();
     s.addCoins(1000);
     const hilda = shopOf('hilda')!;
-    const i = hilda.stock.findIndex((w) => w.id === armorId(0, 'iron'));
+    const i = hilda.stock.findIndex((w) => w.id === tierArmorId(2, 'heavy', 0));
     talkTo(s, 'hilda');
     s.apply({ t: 'shop', a: 'buy', i, n: 1 });
-    expect(s.inventory.countOf(armorId(0, 'iron'))).toBe(1);
+    expect(s.inventory.countOf(tierArmorId(2, 'heavy', 0))).toBe(1);
     expect(s.coins).toBe(1000 - hilda.stock[i].price);
     // The same index at the general goods merchant is something else entirely.
     s.closeMenu();
     talkTo(s, 'tobin');
     const before = s.coins;
     s.apply({ t: 'shop', a: 'buy', i, n: 1 });
-    expect(s.inventory.countOf(armorId(0, 'iron'))).toBe(1);
+    expect(s.inventory.countOf(tierArmorId(2, 'heavy', 0))).toBe(1);
     expect(s.coins).toBe(before - (shopOf('tobin')!.stock[i]?.price ?? 0));
   });
   it('stops when the coins run out, taking nothing for what it cannot give', () => {

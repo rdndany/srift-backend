@@ -10,7 +10,7 @@ export * from './hollowKingData';
 export const HK_LEVEL = 9;
 
 /**
- * The glyphs each relic is made with: a relic is a found piece of epic gear (so it has stats to roll), and it comes with
+ * The glyphs each relic is made with: a relic is a piece of legendary gear (so it has four stats to roll), and it comes with
  * fire already inscribed: the armor shrugs fire off, the blade, the bolts and the staff set things alight. The armor holds four
  * glyphs, so those are full; the ring and the necklace carry none and keep their two sockets free for the player.
  */
@@ -30,7 +30,7 @@ const HK_CLASS: Record<number, ClassId> = { [HK.BLADE]: 'warrior', [HK.STAFF]: '
 /** A fresh relic: epic, with rolled stats, and with its glyphs of fire. */
 export function hollowKingRelic(id: number, rand: () => number): ItemStack {
   if (!HOLLOW_KING_IDS.includes(id)) throw new Error(`not a relic of the Hollow King: ${id}`);
-  const stack = gearStack(id, HK_LEVEL, 3, HK_CLASS[id], rand);
+  const stack = gearStack(id, HK_LEVEL, 4, HK_CLASS[id], rand);
   const glyphs = HK_GLYPHS[id];
   if (glyphs) stack.ench = glyphs.map(([g, r]): Enchant => [g, r]);
   return stack;

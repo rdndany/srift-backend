@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_GEAR_STATS,
+  classOfArmorType,
+  type ClassId,
+  gearTierOf,
   ADVENTURE_SEED,
   CLASS_IDS,
   NPCS,
@@ -94,7 +98,10 @@ describe('rolling gear', () => {
         expect(v).toBeLessThanOrEqual(STAT_INFO[k].cap);
         expect(Number.isInteger(v)).toBe(true);
       }
-      expect(g.c).toBe(cls);
+      // (The armor of a class is only ever for that class, even when none was asked for.)
+      if (cls) expect(g.c).toBe(cls);
+      else if (getItem(stack.id).armor?.type) expect(g.c).toBe(classOfArmorType(getItem(stack.id).armor!.type!));
+      else expect(g.c).toBeUndefined();
       expect(stack.count).toBe(1);
     }
   });
@@ -134,12 +141,21 @@ describe('rolling gear', () => {
     }
   });
 
-  it('the material follows the level', () => {
+  it('the tier of the armor follows the level, and its kind follows the class', () => {
     const rand = mulberry32(2);
-    const mats = (level: number): Set<string> => new Set(Array.from({ length: 80 }, () => getItem(randomGear(level, 1, undefined, rand).id).armor!.material));
-    expect([...mats(3)]).toEqual(['leather']);
-    expect([...mats(9)]).toEqual(['iron']);
-    expect([...mats(16)]).toEqual(['diamond']);
+    const armorOf = (level: number, cls?: ClassId): Set<string> => {
+      const out = new Set<string>();
+      for (let n = 0; n < 120; n++) {
+        const a = getItem(randomGear(level, 1, cls, rand).id).armor;
+        if (a?.type) out.add(`${a.type}${a.tier}`);
+      }
+      return out;
+    };
+    expect([...armorOf(3, 'warrior')]).toEqual(['heavy1']);
+    expect([...armorOf(9, 'mage')]).toEqual(['light2']);
+    expect([...armorOf(14, 'ranger')]).toEqual(['medium3']);
+    expect([...armorOf(30, 'warrior')]).toEqual(['heavy6']);
+    expect([...armorOf(7)].sort()).toEqual(['heavy2', 'light2', 'medium2']);
   });
 
   it('pickRarity follows its weights', () => {
@@ -237,7 +253,7 @@ describe('saving, copying and sending', () => {
     const g = parseGear({ r: 2, l: 500, c: 'nope', s: [['might', 1e9], ['might', 5], ['crit', 2], ['haste', 2], ['ward', 2]] }, I.GREATSWORD)!;
     expect(g.l).toBeLessThanOrEqual(60);
     expect(g.c).toBeUndefined();
-    expect(g.s.length).toBe(3);
+    expect(g.s.length).toBe(MAX_GEAR_STATS);
     expect(g.s[0][1]).toBe(STAT_INFO.might.cap);
   });
 
@@ -442,7 +458,7 @@ describe('what it says', () => {
   const sword = piece(I.GREATSWORD, 3, 7, 'warrior', [['might', 12], ['crit', 4], ['haste', 6]]);
 
   it('is named after its first stat and coloured by rarity', () => {
-    expect(tooltipName(sword)).toBe(`Greatsword ${gearSuffix(sword.gear)}`);
+    expect(tooltipName(sword)).toBe(`${gearTierOf(7).name} Greatsword ${gearSuffix(sword.gear)}`);
     expect(gearSuffix(sword.gear)).toMatch(/^of /);
     expect(tooltipName(makeStack(I.GREATSWORD, 1))).toBe('Greatsword');
     expect(tooltipLines(sword)[0].color).toBe('epic');
@@ -466,7 +482,7 @@ describe('what it says', () => {
   it('a plain item has none of these', () => {
     const lines = tooltipLines(makeStack(I.GREATSWORD, 1));
     expect(lines.some((l) => l.text.startsWith('Requires level'))).toBe(false);
-    expect(lines[1].text).toBe('Equipment');
+    expect(lines[1].text).toBe('Common Equipment');
   });
 });
 

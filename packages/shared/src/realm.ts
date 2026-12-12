@@ -37,7 +37,8 @@ import { isRail, railRemoved } from './rails';
 import { BOAT_DECK, VEHICLE_ITEM, VehicleWorld, type Vehicle, type VehicleKind } from './vehicles';
 import { FluidSim, isFluid } from './fluids';
 import { InvasionDirector, whereIs, type InvasionHost, type InvasionView } from './invasion';
-import { RIFT_GRADE_DEFS, RiftDirector, compass, type RiftGrade, type RiftHost, type RiftPlayer, type RiftView } from './rift';
+import { RIFT_GRADES, RIFT_GRADE_DEFS, RiftDirector, compass, type RiftGrade, type RiftHost, type RiftPlayer, type RiftView } from './rift';
+import { GATE_AFTER_ENTRY, GATE_PORTALS, GATE_REACH, GATE_SECONDS, GAUNTLET_ABANDON, GAUNTLET_AFTER, GAUNTLET_DEFS, GAUNTLET_MODS, GAUNTLET_OMEN, GAUNTLET_PAUSE, RIFT_KEYS, gateDesign, isGatePortal, riftKeyDrop, riftKeyGrade, rollGauntletMod, type GauntletMod } from './gauntlet';
 import { randomEnchantedBook } from './enchant';
 import { FireSim } from './fire';
 import { RedstoneSim } from './redstone';
@@ -116,6 +117,51 @@ export const ANVIL_LANDING_WEAR = 0.05;
 /** A lit block of TNT blows up after this many seconds, with this radius (a creeper's is 3). */
 export const TNT_FUSE = 4;
 export const TNT_RADIUS = 4;
+
+/** What a copy's key is prefixed with when it is an arena of the Rift Gauntlet (a player may have one of those and a dungeon copy at the same time). */
+const GAUNTLET_COPY = 'rift:';
+
+/** A place to put a player, and the way they face. */
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+/** A gate to a gauntlet that a Rift Key opened: its blocks, whose it is and how long it stays. */
+interface RiftGate {
+  id: number;
+  /** Whose it is: the `instanceKey` of the player who opened it (a party shares it). */
+  key: string;
+  owner: string;
+  grade: RiftGrade;
+  mod: GauntletMod;
+  /** The blocks it is made of, with what stood there before. */
+  cells: { x: number; y: number; z: number; id: number; prev: number }[];
+  portal: Set<string>;
+  left: number;
+  entered: boolean;
+  /** Where somebody who comes out of the gauntlet is put: in front of the gate, facing away from it. */
+  ret: Spot;
+  /** The middle of the portal (where the sparks are). */
+  mid: Spot;
+}
+
+/** How a gauntlet is going (see `Realm.updateGauntlets`). */
+interface GauntletRun {
+  grade: RiftGrade;
+  mod: GauntletMod;
+  phase: 'omen' | 'fighting' | 'sealed' | 'collapsed';
+  /** The wave that is out (index; -1 before the first) and its monsters. */
+  wave: number;
+  mobs: Mob[];
+  /** Seconds in the phase, since the first wave came, since the wave was beaten, and with nobody alive in the arena. */
+  t: number;
+  age: number;
+  calm: number;
+  lonely: number;
+}
 
 /**
  * What lets a player into a dungeon with a key bought with $SOLRIFT instead of the dungeon's own item (see `TokenService.takeKey`). The
@@ -400,7 +446,10 @@ export class Realm {
         const fancy = this.creativeLoot(owner);
         // A Jewel Luck potion of the killer makes the jewel come more often.
         const luck = owner != null && typeof (owner as Player).fxPower === 'function' ? (owner as Player).fxPower('jewels') : 1;
-        const found = [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck)];
+        // A monster of the land may leave a Rift Key (not one of a gauntlet's: a key that opens a gauntlet is not to be had inside one).
+        const arena = this.generator.instanceAt(x, z);
+        const key = mob.noDrops || arena >= 0 ? null : riftKeyDrop(mob.kind, mob.def.hostile, { elite: mob.elite, rift: mob.rift !== 0, boss: !!mob.def.boss }, this.rand);
+        const found = [skillBookDrop(mob.kind, this.rand), bagDrop(mob.kind, this.rand), jewelDrop(mob.kind, this.rand, luck), key];
         for (const item of found) {
           if (item === null) continue;
           const a = this.rand() * Math.PI * 2;
@@ -702,6 +751,7 @@ export class Realm {
       if (living.length > 0) this.updateVillagers(dt, living);
     }
     this.rifts?.update(dt);
+    this.updateGauntlets(dt);
     this.invasions?.update(dt);
     if (this.stations.length > 0) this.updateNpcs(dt, view);
     if (this.dummySpots.length > 0) this.updateDummies(dt, view);
@@ -917,9 +967,13 @@ export class Realm {
   // loot, spawners and all, ready for the next.
 
   /** Who has each copy (by slot), and how long it has been without anybody in it. */
-  private readonly copies = new Map<number, { key: string; empty: number }>();
+  private readonly copies = new Map<number, { key: string; empty: number; /** Where a gauntlet's people are put back (in front of the gate they came by). */ ret?: Spot }>();
   private readonly copyOf = new Map<string, number>();
   private copyTimer = 0;
+  /** The gates that Rift Keys have opened, and the gauntlets that are being fought (by the slot of their arena). */
+  private readonly gates = new Map<number, RiftGate>();
+  private gateId = 0;
+  private readonly runs = new Map<number, GauntletRun>();
 
   /** Seconds a copy is kept after the last player has left it. */
   static readonly COPY_KEEP = 90;
@@ -936,12 +990,16 @@ export class Realm {
 
   /** A player or group has a new key (a party was formed): its open copy, if any, goes with it. */
   rekeyCopy(from: string, to: string): void {
-    const slot = this.copyOf.get(from);
-    if (slot === undefined || this.copyOf.has(to)) return;
-    this.copyOf.delete(from);
-    this.copyOf.set(to, slot);
-    const c = this.copies.get(slot);
-    if (c) c.key = to;
+    // (the arenas of the gauntlet and the gates that lead to them go with the party too, under their own names)
+    for (const prefix of ['', GAUNTLET_COPY]) {
+      const slot = this.copyOf.get(prefix + from);
+      if (slot === undefined || this.copyOf.has(prefix + to)) continue;
+      this.copyOf.delete(prefix + from);
+      this.copyOf.set(prefix + to, slot);
+      const c = this.copies.get(slot);
+      if (c) c.key = prefix + to;
+    }
+    for (const g of this.gates.values()) if (g.key === from) g.key = to;
   }
 
   /** Whose copy this is (the key of the player or group it belongs to), if anyone's. */
@@ -960,6 +1018,7 @@ export class Realm {
   usePortal(p: Player): void {
     const inside = this.copyAt(p);
     if (inside >= 0) {
+      if (this.generator.instanceKind(inside) === 'gauntlet') return this.leaveGauntlet(p, inside);
       const out = this.generator.instanceExit();
       if (out) this.sendTo(p, out);
       return;
@@ -1020,22 +1079,24 @@ export class Realm {
   }
 
   /** The copy for this key: the one it already has, or the lowest one nobody has (-1 when all are taken). */
-  private assignCopy(key: string): number {
-    const have = this.copyOf.get(key);
+  private assignCopy(key: string, kind: 'dungeon' | 'gauntlet' = 'dungeon'): number {
+    const mine = kind === 'gauntlet' ? GAUNTLET_COPY + key : key;
+    const have = this.copyOf.get(mine);
     if (have !== undefined) {
       this.copies.get(have)!.empty = 0;
       return have;
     }
     for (let slot = 0; slot < this.generator.instanceCount(); slot++) {
-      if (this.copies.has(slot)) continue;
-      this.copies.set(slot, { key, empty: 0 });
-      this.copyOf.set(key, slot);
+      if (this.copies.has(slot) || this.generator.instanceKind(slot) !== kind) continue;
+      this.copies.set(slot, { key: mine, empty: 0 });
+      this.copyOf.set(mine, slot);
       return slot;
     }
     return -1;
   }
 
   private updateCopies(dt: number): void {
+    this.updateRiftGates(dt);
     for (const p of this.players) {
       p.portalCooldown -= dt;
       if (p.portalCooldown > 0 || p.screen === 'dead' || p.spectating || p.sleeping || p.riding) continue;
@@ -1043,7 +1104,8 @@ export class Realm {
       const x = Math.floor(b.x);
       const z = Math.floor(b.z);
       const y = Math.floor(b.y);
-      if (this.world.getBlock(x, y, z) === B.PORTAL || this.world.getBlock(x, y + 1, z) === B.PORTAL) this.usePortal(p);
+      if (this.isPortal(this.world.getBlock(x, y, z))) this.touchPortal(p, x, y, z);
+      else if (this.isPortal(this.world.getBlock(x, y + 1, z))) this.touchPortal(p, x, y + 1, z);
     }
     this.copyTimer += dt;
     if (this.copyTimer < 1) return;
@@ -1054,7 +1116,7 @@ export class Realm {
     for (const p of this.players) {
       const slot = this.copyAt(p);
       if (slot < 0) continue;
-      if (this.copies.get(slot)?.key === p.instanceKey()) {
+      if (this.copies.get(slot)?.key === (this.generator.instanceKind(slot) === 'gauntlet' ? GAUNTLET_COPY : '') + p.instanceKey()) {
         present.add(slot);
         continue;
       }
@@ -1080,6 +1142,7 @@ export class Realm {
       this.copies.delete(slot);
       this.copyOf.delete(c.key);
     }
+    this.runs.delete(slot);
     this.wipeCopy(slot);
   }
 
@@ -1212,6 +1275,454 @@ export class Realm {
     }
   }
 
+  // ---- the Rift Gauntlet ------------------------------------------------------------------------------
+  // A Rift Key (see gauntlet.ts), right-clicked in the bags, opens a gate in front of the player: a frame of obsidian with a
+  // portal in it. The player and their party may walk into it, and are taken to an arena of their own (a copy, like a dungeon's),
+  // where waves of monsters come one after the other and the last is a warden. A sealed gauntlet pays everybody who is still
+  // fighting and leaves chests; the portal in the arena's south wall takes anybody back to the gate's place at any time.
+
+  /** Does this world have arenas at all? */
+  private hasArenas(): boolean {
+    for (let slot = 0; slot < this.generator.instanceCount(); slot++) if (this.generator.instanceKind(slot) === 'gauntlet') return true;
+    return false;
+  }
+
+  /**
+   * Right-click on a Rift Key in the bags (`index` is its slot): a gate of the key's grade stands up a few steps in front of the player, and
+   * the key is used up (a creative player keeps it). Returns whether the slot held a key (so the click that used it does not pick it up).
+   */
+  openRiftGate(p: Player, index: number): boolean {
+    const stack = p.inventory.get(index);
+    const grade = stack ? riftKeyGrade(stack.id) : null;
+    if (!stack || !grade) return false;
+    if (p.vitals.dead || p.spectating || p.sleeping) return true;
+    const refuse = (text: string): true => {
+      p.emit({ t: 'toast', text });
+      return true;
+    };
+    if (!this.hasArenas()) return refuse('The key hums, and nothing answers. There is no rift gauntlet in this world.');
+    if (this.copyAt(p) >= 0) return refuse('The key will not open a gate in here.');
+    const key = p.instanceKey();
+    const open = [...this.gates.values()].find((g) => g.key === key);
+    if (open) return refuse(`Your gate is already open (${Math.ceil(open.left)} seconds left).`);
+    if (this.generator.safeFromMonsters(p.body.x, p.body.z, 0) || this.generator.isProtected(p.body.x, p.body.y, p.body.z)) {
+      return refuse('The rift will not open in a safe place. Go out into the wild.');
+    }
+    const site = this.findGateSite(p, grade);
+    if (!site) return refuse('There is no room for a gate here: find open, level ground.');
+    if (p.mode === 'survival') {
+      stack.count -= 1;
+      if (stack.count <= 0) p.inventory.set(index, null);
+    }
+    const mod = rollGauntletMod(this.rand);
+    const gate: RiftGate = { id: ++this.gateId, key, owner: p.name, grade, mod, cells: site.cells, portal: new Set(), left: GATE_SECONDS, entered: false, ret: site.ret, mid: site.mid };
+    for (const c of gate.cells) {
+      c.prev = this.world.getBlock(c.x, c.y, c.z);
+      this.world.setBlock(c.x, c.y, c.z, c.id);
+      if (isGatePortal(c.id)) gate.portal.add(`${c.x},${c.y},${c.z}`);
+    }
+    this.gates.set(gate.id, gate);
+    const def = GAUNTLET_DEFS[grade];
+    const twist = mod === 'none' ? '' : ` (${GAUNTLET_MODS[mod].name}: ${GAUNTLET_MODS[mod].text}, and it pays more)`;
+    const mid = site.mid;
+    this.emitNear(mid.x, mid.y, mid.z, { t: 'burst', id: GATE_PORTALS[grade], x: Math.floor(mid.x), y: Math.floor(mid.y), z: Math.floor(mid.z), count: 36 });
+    // The party is told too, and so is whoever is near.
+    for (const q of this.players) {
+      if (q.spectating || this.copyAt(q) >= 0) continue;
+      if (q !== p && q.instanceKey() !== key && Math.hypot(q.body.x - mid.x, q.body.z - mid.z) > NEAR_RANGE) continue;
+      q.emit({ t: 'rift', what: 'open', grade, text: `${def.name}: a gate is open${twist}. Step through within ${Math.floor(GATE_SECONDS / 60)} minutes.` });
+    }
+    if (p.screen !== 'none') p.closeMenu();
+    p.emit({ t: 'inv' });
+    return true;
+  }
+
+  /** Is this one of the shimmering blocks that carry a player somewhere (the dungeon's, or a gate's)? */
+  private isPortal(id: number): boolean {
+    return id === B.PORTAL || isGatePortal(id);
+  }
+
+  /**
+   * A place for the gate: in front of the player, on level open ground, with room for its frame (5 across, 5 high) and nothing in it. The rest of
+   * it (the pillars, the crown, the platform) goes where there is room for it. Null when there is no place.
+   */
+  private findGateSite(p: Player, grade: RiftGrade): { cells: RiftGate['cells']; ret: Spot; mid: Spot } | null {
+    const fx = -Math.sin(p.yaw);
+    const fz = -Math.cos(p.yaw);
+    // The frame spans the axis the player is not facing along.
+    const spansZ = Math.abs(fx) > Math.abs(fz);
+    const nx = spansZ ? (fx >= 0 ? 1 : -1) : 0;
+    const nz = spansZ ? 0 : fz >= 0 ? 1 : -1;
+    const px = Math.floor(p.body.x);
+    const pz = Math.floor(p.body.z);
+    const base = Math.floor(p.body.y);
+    const free = (x: number, y: number, z: number): boolean => {
+      if (y < 2 || y >= WORLD_HEIGHT - 2) return false;
+      const id = this.world.getBlock(x, y, z);
+      return !BLOCKS[id].solid && !isFluid(id) && !this.isGriefProof(x, y, z) && this.generator.instanceAt(x, z) < 0;
+    };
+    const ground = (x: number, y: number, z: number): boolean => {
+      const id = this.world.getBlock(x, y, z);
+      return BLOCKS[id].solid && !BLOCKS[id].liquid;
+    };
+    const design = gateDesign(grade);
+    for (const dist of [GATE_REACH + 2, GATE_REACH + 3, GATE_REACH + 4, GATE_REACH + 1, GATE_REACH + 5]) {
+      for (const dy of [0, 1, -1, 2, -2]) {
+        const cx = px + nx * dist;
+        const cz = pz + nz * dist;
+        const y0 = base + dy;
+        // Across the way (u) runs along the frame, and along the way (d) towards the player.
+        const at = (u: number, d: number): { x: number; z: number } => (spansZ ? { x: cx + d, z: cz + u } : { x: cx + u, z: cz + d });
+        let ok = true;
+        for (let u = -2; u <= 2 && ok; u++) {
+          const { x, z } = at(u, 0);
+          if (!ground(x, y0 - 1, z)) ok = false;
+          for (let v = 0; v <= 4 && ok; v++) if (!free(x, y0 + v, z)) ok = false;
+        }
+        if (!ok) continue;
+        const cells: RiftGate['cells'] = [];
+        for (const c of design) {
+          const { x, z } = at(c.u, c.d);
+          const y = y0 + c.v;
+          if (c.kind === 'decor' && !free(x, y, z)) continue;
+          if (c.kind === 'ground') {
+            // Only where there is ground to cover, nobody's own build, and room above it (the platform does not go under a wall or a tree).
+            const covered = ground(x, y, z) && !this.isGriefProof(x, y, z) && this.generator.instanceAt(x, z) < 0;
+            if (!covered || (c.d !== 0 && !free(x, y + 1, z))) continue;
+          }
+          cells.push({ x, y, z, id: c.id, prev: B.AIR });
+        }
+        const mid = at(0, 0);
+        return {
+          cells,
+          // Whoever comes back out is put on the near side of the platform, facing away from the gate.
+          ret: { x: cx + 0.5 - nx * (GATE_REACH + 1), y: y0, z: cz + 0.5 - nz * (GATE_REACH + 1), yaw: Math.atan2(nx, nz) },
+          mid: { x: mid.x + 0.5, y: y0 + 2, z: mid.z + 0.5, yaw: 0 },
+        };
+      }
+    }
+    return null;
+  }
+
+  private gateAt(x: number, y: number, z: number): RiftGate | null {
+    const k = `${x},${y},${z}`;
+    for (const g of this.gates.values()) if (g.portal.has(k)) return g;
+    return null;
+  }
+
+  /** A player stands in a portal block. One of a gate takes its party into the arena; the dungeon's own does what it always did. */
+  private touchPortal(p: Player, x: number, y: number, z: number): void {
+    const gate = this.gateAt(x, y, z);
+    if (gate) return this.enterGate(p, gate);
+    if (this.copyAt(p) >= 0 || this.generator.zoneAt(x, y, z) !== null) return this.usePortal(p);
+    // A portal of the open land with no gate behind it: what a gate left when the server stopped with it open. It goes.
+    this.clearStaleGate(x, y, z);
+  }
+
+  private enterGate(p: Player, gate: RiftGate): void {
+    const turnBack = (why: string): void => {
+      p.emit({ t: 'toast', text: why });
+      p.teleport(gate.ret.x, gate.ret.y, gate.ret.z, gate.ret.yaw, 0);
+      p.portalCooldown = 3;
+    };
+    if (p.instanceKey() !== gate.key) return turnBack(`This gate is ${gate.owner}'s (and their party's).`);
+    const slot = this.assignCopy(gate.key, 'gauntlet');
+    const spot = slot >= 0 ? this.generator.instanceEntry(slot) : null;
+    if (slot < 0 || !spot) return turnBack('Every rift gauntlet is in use. Try again soon.');
+    const copy = this.copies.get(slot);
+    if (copy) copy.ret = gate.ret;
+    if (!this.runs.has(slot)) this.runs.set(slot, { grade: gate.grade, mod: gate.mod, phase: 'omen', wave: -1, mobs: [], t: 0, age: 0, calm: 0, lonely: 0 });
+    // The rest of the party has a little while longer to come in; then the gate is shut.
+    if (!gate.entered) {
+      gate.entered = true;
+      gate.left = Math.min(gate.left, GATE_AFTER_ENTRY);
+    }
+    this.sendTo(p, spot);
+    const def = GAUNTLET_DEFS[gate.grade];
+    const mod = GAUNTLET_MODS[gate.mod];
+    p.emit({ t: 'toast', text: mod.name ? `${def.name}: ${mod.name}, ${mod.text}.` : `${def.name}. The waves begin in a moment.` });
+  }
+
+  /** Take a gate down: what stood there comes back (the blocks of the gate that are still there; anything built over them is left). */
+  private closeGate(gate: RiftGate): void {
+    this.gates.delete(gate.id);
+    for (const c of gate.cells) {
+      if (this.world.getBlock(c.x, c.y, c.z) === c.id) this.world.setBlock(c.x, c.y, c.z, c.prev);
+    }
+    const mid = gate.mid;
+    this.emitNear(mid.x, mid.y, mid.z, { t: 'burst', id: GATE_PORTALS[gate.grade], x: Math.floor(mid.x), y: Math.floor(mid.y), z: Math.floor(mid.z), count: 20 });
+  }
+
+  private updateRiftGates(dt: number): void {
+    for (const g of [...this.gates.values()]) {
+      g.left -= dt;
+      if (g.left <= 0) this.closeGate(g);
+    }
+  }
+
+  /** Clear a portal (and the obsidian round it) that belongs to no gate: the connected portal blocks, at most a frame's worth. */
+  private clearStaleGate(x: number, y: number, z: number): void {
+    const cells: [number, number, number][] = [];
+    const seen = new Set<string>();
+    const queue: [number, number, number][] = [[x, y, z]];
+    while (queue.length > 0 && cells.length < 30) {
+      const [cx, cy, cz] = queue.pop()!;
+      const k = `${cx},${cy},${cz}`;
+      if (seen.has(k) || !this.isPortal(this.world.getBlock(cx, cy, cz))) continue;
+      seen.add(k);
+      cells.push([cx, cy, cz]);
+      for (const [dx, dy, dz] of NEIGHBOURS) queue.push([cx + dx, cy + dy, cz + dz]);
+    }
+    for (const [cx, cy, cz] of cells) {
+      this.world.setBlock(cx, cy, cz, B.AIR);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            if (this.world.getBlock(cx + dx, cy + dy, cz + dz) === B.OBSIDIAN && !this.isGriefProof(cx + dx, cy + dy, cz + dz)) this.world.setBlock(cx + dx, cy + dy, cz + dz, B.AIR);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Put a player back where the gate they came by stands (or, for a stranger, out at the Ancient Portal). When the gauntlet is over (sealed or
+   * lost) the gate has done its work: it goes as soon as somebody steps out of it, and a gate that a stopped server left behind goes with it.
+   */
+  private leaveGauntlet(p: Player, slot: number): void {
+    const copy = this.copies.get(slot);
+    const ret = copy?.ret ?? this.generator.instanceExit();
+    if (ret) this.sendTo(p, ret);
+    else p.portalCooldown = 3;
+    const run = this.runs.get(slot);
+    if (copy?.ret && (!run || run.phase === 'sealed' || run.phase === 'collapsed')) this.takeDownGateAt(copy.ret);
+  }
+
+  /** Take down the gate that stands by this spot (the one whose way back it is), or what is left of one that no gate owns. */
+  private takeDownGateAt(ret: Spot): void {
+    let found = false;
+    for (const g of [...this.gates.values()]) {
+      if (g.ret !== ret) continue;
+      this.closeGate(g);
+      found = true;
+    }
+    if (found) return;
+    // None is registered (the server stopped with it open): clear the shimmer that is still standing near where its way back leads.
+    const R = GATE_REACH + 3;
+    for (let dx = -R; dx <= R; dx++) {
+      for (let dz = -R; dz <= R; dz++) {
+        for (let dy = 0; dy <= 5; dy++) {
+          const x = Math.floor(ret.x) + dx;
+          const y = Math.floor(ret.y) + dy;
+          const z = Math.floor(ret.z) + dz;
+          if (isGatePortal(this.world.getBlock(x, y, z)) && !this.gateAt(x, y, z)) this.clearStaleGate(x, y, z);
+        }
+      }
+    }
+  }
+
+  /** What the players in an arena are told (the banner across the screen, in the colour of the grade). */
+  private tellRun(slot: number, what: 'omen' | 'open' | 'wave' | 'sealed' | 'collapsed', grade: RiftGrade, text: string): void {
+    for (const p of this.players) if (this.copyAt(p) === slot) p.emit({ t: 'rift', what, grade, text });
+  }
+
+  /** A place on the floor of an arena for a monster to come up on, a little way from the middle. */
+  private arenaSpot(arena: { x: number; z: number; floor: number }): { x: number; y: number; z: number } {
+    for (let i = 0; i < 16; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const d = 8 + this.rand() * 13;
+      const x = Math.floor(arena.x + Math.cos(a) * d);
+      const z = Math.floor(arena.z + Math.sin(a) * d);
+      const y = arena.floor + 1;
+      if (this.world.getBlock(x, y, z) === B.AIR && this.world.getBlock(x, y + 1, z) === B.AIR && BLOCKS[this.world.getBlock(x, y - 1, z)].solid) return { x: x + 0.5, y, z: z + 0.5 };
+    }
+    return { x: arena.x + 0.5, y: arena.floor + 1, z: arena.z - 6 + 0.5 };
+  }
+
+  private sendGauntletWave(slot: number, run: GauntletRun, players: number): void {
+    const arena = this.generator.gauntletArena(slot);
+    if (!arena) return;
+    run.wave++;
+    run.t = 0;
+    run.calm = 0;
+    const def = GAUNTLET_DEFS[run.grade];
+    const mod = GAUNTLET_MODS[run.mod];
+    const scale = Math.min(2.5, 1 + 0.4 * Math.max(0, players - 1)) * mod.count;
+    for (const s of def.waves[run.wave]) {
+      const n = s.elite ? s.count : Math.ceil(s.count * scale);
+      for (let i = 0; i < n; i++) {
+        const spot = this.arenaSpot(arena);
+        const m = this.mobs.spawn(s.kind, spot.x, spot.y, spot.z);
+        m.bound = true;
+        m.aggro = true;
+        if (mod.health !== 1) {
+          m.maxHealth *= mod.health;
+          m.health = m.maxHealth;
+        }
+        if (mod.damage !== 1) m.damageMul *= mod.damage;
+        if (s.elite) {
+          m.elite = true;
+          m.maxHealth *= s.elite;
+          m.health = m.maxHealth;
+          m.damageMul *= 1 + (s.elite - 1) * 0.25;
+        }
+        this.emitNear(spot.x, spot.y + 0.5, spot.z, { t: 'burst', id: B.OBSIDIAN, x: Math.floor(spot.x), y: Math.floor(spot.y), z: Math.floor(spot.z), count: 10 });
+        run.mobs.push(m);
+      }
+    }
+    const last = run.wave === def.waves.length - 1;
+    this.tellRun(slot, run.wave === 0 ? 'open' : 'wave', run.grade, run.wave === 0 ? `${def.name} begins!` : last ? 'The warden comes!' : `Wave ${run.wave + 1} of ${def.waves.length}`);
+  }
+
+  /** The gauntlets: the countdown, the waves, the seal and the end of each, in the arenas that somebody is in. */
+  private updateGauntlets(dt: number): void {
+    for (const [slot, run] of this.runs) {
+      const alive = this.players.filter((p) => this.copyAt(p) === slot && p.screen !== 'dead' && !p.spectating && !p.vitals.dead);
+      const def = GAUNTLET_DEFS[run.grade];
+      run.t += dt;
+      switch (run.phase) {
+        case 'omen':
+          // The countdown starts when somebody is in the arena.
+          if (alive.length === 0) run.t = 0;
+          else if (run.t >= GAUNTLET_OMEN) {
+            run.phase = 'fighting';
+            run.t = 0;
+            this.sendGauntletWave(slot, run, alive.length);
+          }
+          break;
+        case 'fighting': {
+          run.age += dt;
+          run.lonely = alive.length > 0 ? 0 : run.lonely + dt;
+          run.mobs = run.mobs.filter((m) => !m.dead && this.mobs.mobs.includes(m));
+          if (run.age > def.seconds || run.lonely > GAUNTLET_ABANDON) {
+            this.collapseGauntlet(slot, run);
+            break;
+          }
+          if (run.mobs.length > 0) break;
+          if (run.wave >= def.waves.length - 1) this.sealGauntlet(slot, run, alive);
+          else {
+            run.calm += dt;
+            if (run.calm >= GAUNTLET_PAUSE) this.sendGauntletWave(slot, run, alive.length);
+          }
+          break;
+        }
+        case 'sealed':
+          if (run.t >= GAUNTLET_AFTER) this.closeGauntlet(slot, run);
+          break;
+        case 'collapsed':
+          if (run.t >= 6) this.closeGauntlet(slot, run);
+          break;
+      }
+    }
+  }
+
+  private collapseGauntlet(slot: number, run: GauntletRun): void {
+    run.phase = 'collapsed';
+    run.t = 0;
+    this.clearRunMobs(run);
+    this.tellRun(slot, 'collapsed', run.grade, `${GAUNTLET_DEFS[run.grade].name} collapsed...`);
+  }
+
+  private clearRunMobs(run: GauntletRun): void {
+    for (const m of run.mobs) {
+      if (m.dead) continue;
+      this.emitNear(m.body.x, m.body.y + 0.5, m.body.z, { t: 'burst', id: B.OBSIDIAN, x: Math.floor(m.body.x), y: Math.floor(m.body.y), z: Math.floor(m.body.z), count: 8 });
+      const i = this.mobs.mobs.indexOf(m);
+      if (i >= 0) this.mobs.mobs.splice(i, 1);
+    }
+    run.mobs = [];
+  }
+
+  /** Everybody is out, the arena is wiped and let go (the next gauntlet gets a clean one). */
+  private closeGauntlet(slot: number, run: GauntletRun): void {
+    this.clearRunMobs(run);
+    for (const p of this.players) if (this.copyAt(p) === slot) this.leaveGauntlet(p, slot);
+    this.releaseCopy(slot);
+  }
+
+  /** The warden is down: the chests are set out, and everybody still on their feet is paid. */
+  private sealGauntlet(slot: number, run: GauntletRun, fighters: readonly Player[]): void {
+    run.phase = 'sealed';
+    run.t = 0;
+    const def = GAUNTLET_DEFS[run.grade];
+    const mod = GAUNTLET_MODS[run.mod];
+    this.tellRun(slot, 'sealed', run.grade, `${def.name} sealed! Chests of treasure appear, and the way out is open.`);
+    this.placeGauntletChests(slot, run, def.chests + mod.chests);
+    for (const p of fighters) this.payGauntlet(p, run);
+  }
+
+  private payGauntlet(p: Player, run: GauntletRun): void {
+    const def = GAUNTLET_DEFS[run.grade];
+    const mod = GAUNTLET_MODS[run.mod];
+    const r = def.reward;
+    const xp = Math.round(r.xp * mod.pay);
+    const coins = Math.round(r.coins * mod.pay);
+    const rand = this.rand;
+    p.addXp(xp);
+    p.addCoins(coins, true);
+    // (as the open rifts do: a piece of gear is for creative; survival has the chests)
+    if (p.mode !== 'survival') {
+      const level = r.gearLevel[0] + Math.floor(rand() * (r.gearLevel[1] - r.gearLevel[0] + 1));
+      p.giveOrDrop(randomGear(level, pickRarity(r.gearRarity, rand), p.cls?.classId, rand));
+    }
+    if (rand() < r.tome) p.giveOrDrop(randomEnchantedBook(rand));
+    // A key back now and then: one like the one that was spent, or the next grade up.
+    const i = RIFT_GRADES.indexOf(run.grade);
+    let back = '';
+    if (rand() < def.up && i + 1 < RIFT_GRADES.length) {
+      p.giveOrDrop(makeStack(RIFT_KEYS[RIFT_GRADES[i + 1]], 1));
+      back = ` A ${GAUNTLET_DEFS[RIFT_GRADES[i + 1]].name.replace(' Gauntlet', ' Key')} drops from the warden.`;
+    } else if (rand() < def.again) {
+      p.giveOrDrop(makeStack(RIFT_KEYS[run.grade], 1));
+      back = ` The key reforms in your hand.`;
+    }
+    p.emit({ t: 'toast', text: `${def.name}: +${xp} xp, +${coins} coins.${back}` });
+    p.emit({ t: 'inv' });
+  }
+
+  /** Chests of treasure in the middle of the arena, round the dais, filled from the grade's table. */
+  private placeGauntletChests(slot: number, run: GauntletRun, count: number): void {
+    const arena = this.generator.gauntletArena(slot);
+    if (!arena) return;
+    const table = LOOT_TABLES[GAUNTLET_DEFS[run.grade].chest];
+    // Offsets from the middle, and the way each chest faces (BED_DIRS: +x, -x, +z, -z): toward the middle.
+    const spots: readonly [number, number, number][] = [[-5, 0, 0], [5, 0, 1], [0, -5, 2], [0, 5, 3], [-4, 4, 0]];
+    const fancy = this.players.some((p) => p.mode === 'creative');
+    for (let i = 0; i < Math.min(count, spots.length); i++) {
+      const [dx, dz, dir] = spots[i];
+      const x = arena.x + dx;
+      const z = arena.z + dz;
+      const y = arena.floor + 1;
+      this.world.setBlock(x, y, z, chestId(dir, 0));
+      this.blockChanged(x, y, z);
+      const chest = this.blockEntities.chest(x, y, z);
+      rollChest(table, this.rand, fancy).forEach((s, k) => chest.set(k, s));
+      this.emitNear(x + 0.5, y + 0.5, z + 0.5, { t: 'burst', id: B.GOLD_ORE, x, y, z, count: 14 });
+    }
+  }
+
+  /** What a player's interface shows of the gauntlet they are in: the rift's own tracker, with the arena's waves. */
+  private gauntletViewFor(slot: number): RiftView | null {
+    const run = this.runs.get(slot);
+    const arena = this.generator.gauntletArena(slot);
+    if (!run || !arena) return null;
+    const def = GAUNTLET_DEFS[run.grade];
+    const seconds = run.phase === 'omen' ? GAUNTLET_OMEN - run.t : run.phase === 'fighting' ? Math.max(0, def.seconds - run.age) : 0;
+    return {
+      grade: run.grade,
+      name: GAUNTLET_MODS[run.mod].name ? `${def.name} (${GAUNTLET_MODS[run.mod].name})` : def.name,
+      phase: run.phase,
+      wave: run.wave + 1,
+      waves: def.waves.length,
+      left: run.mobs.filter((m) => !m.dead).length,
+      seconds: Math.ceil(seconds),
+      x: arena.x + 0.5,
+      y: arena.floor + 1,
+      z: arena.z + 0.5,
+      score: 0,
+    };
+  }
+
   // ---- the boss of a dungeon ---------------------------------------------------------------------
   /** The boss of each open copy (by slot), asleep on his throne until somebody comes near. A boss that has fallen stays fallen until the copy is wiped. */
   private readonly bosses = new Map<number, BossBrain>();
@@ -1284,7 +1795,7 @@ export class Realm {
   /** How far a player is in the dungeon they stand in (null outside one). */
   dungeonViewFor(p: Player): DungeonView | null {
     const slot = this.copyAt(p);
-    if (slot < 0) return null;
+    if (slot < 0 || this.generator.instanceKind(slot) === 'gauntlet') return null;
     const gates = this.generator.instanceGates(slot);
     const st = this.progress.get(slot);
     const cages = new Set(gates.flatMap((g) => g.cages.map((c) => `${c.x},${c.y},${c.z}`)));
@@ -1342,7 +1853,10 @@ export class Realm {
 
   /** What a player's interface shows of the rift (null when there is none near enough to know of). */
   riftViewFor(p: Player): RiftView | null {
-    if (!this.rifts?.current || p.spectating || this.copyAt(p) >= 0) return null;
+    if (p.spectating) return null;
+    const inside = this.copyAt(p);
+    if (inside >= 0) return this.gauntletViewFor(inside);
+    if (!this.rifts?.current) return null;
     return this.rifts.viewFor({ ref: p, x: p.body.x, y: p.body.y, z: p.body.z });
   }
 

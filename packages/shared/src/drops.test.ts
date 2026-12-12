@@ -37,7 +37,10 @@ import { BUBBLE_BLOOM, WHEEL_STONE } from './blocks';
 import { OUTFITS } from './outfitData';
 import { HOLLOW_KING_IDS } from './hollowKingData';
 import { QUEST_ITEMS } from './questDrops';
+import { RIFT_KEYS } from './gauntlet';
 import { COMPANIONS } from './companions';
+import { TIER_ARMOR_NAMES } from './armor';
+import { TIER_WEAPON_BASE, TIER_WEAPON_COUNT } from './tierWeapons';
 import { WINGS } from './wings';
 import { settleOrbs } from './xpOrbs.testutil';
 
@@ -68,7 +71,7 @@ const seq = (v: number) => () => v;
 describe('what every block drops', () => {
   const blocks = BLOCKS.filter((b, i, all) => all.findIndex((o) => o.id === b.id) === i && b.id !== B.AIR);
   // A bed drops one item in all, from its foot half, which carries the colour; the head half drops nothing.
-  const nothing = new Set<number>([B.WATER, B.LAVA, B.SPAWNER, B.BEDROCK, B.PORTAL, B.WAYSTONE, WHEEL_STONE, B.GLASS, BUBBLE_BLOOM, B.ICE, B.PACKED_ICE, B.BED_HEAD_PX, B.BED_HEAD_NX, B.BED_HEAD_PZ, B.BED_HEAD_NZ, B.FIRE]);
+  const nothing = new Set<number>([B.WATER, B.LAVA, B.SPAWNER, B.BEDROCK, B.PORTAL, B.PORTAL_FAINT, B.PORTAL_UNSTABLE, B.PORTAL_RAGING, B.WAYSTONE, WHEEL_STONE, B.GLASS, BUBBLE_BLOOM, B.ICE, B.PACKED_ICE, B.BED_HEAD_PX, B.BED_HEAD_NX, B.BED_HEAD_PZ, B.BED_HEAD_NZ, B.FIRE]);
   for (let id = 0; id < 256; id++) if (isFluid(id)) nothing.add(id);
   // A cake drops nothing when broken, whole or eaten (as in the original).
   for (let bites = 0; bites < 7; bites++) nothing.add(cakeId(bites));
@@ -160,8 +163,8 @@ describe('every item can be obtained', () => {
     // the filled buckets are made by using an empty bucket on a liquid, and the filled bottles by using an empty bottle on the sea, a spring or the rain, not crafted; an enchanted book comes
     // from the enchanting table, chest loot and the anvil (see enchant.test.ts); a bottle o' enchanting from
     // dungeon chests and the cleric; a skill book from the kills of a player of its class, quests and the merchants of
-    // Dawnwatch (see skillBooks.test.ts); the biggest bag from monsters and quests (see bags.test.ts); the jewels from monsters, chests and the arcanist (see jewels.test.ts); the mount horns from the ranger quartermaster (see mounts.test.ts); the clothes of the classes are put on every new character of the class (see outfit.test.ts); the Land Surveyor from Tobin's hook (see landService.test.ts); the two halves of the Hollow Sigil from Tobin's shelves and the chests of the dungeons (see dungeonQuests.test.ts); the relics of the Hollow King from the king himself (see hollowKing.test.ts); the Totem of Undying from the chests a sealed rift leaves (see totem.test.ts); the Repair Kit from the token shop only (see repairKit.test.ts and the server's repairKitShop.test.ts).
-    const wholeOnlyInCreative = new Set<number>([...OUTFIT_CLASSES.flatMap((c) => outfitItems(c)), ...SKILL_BOOKS.map((_, i) => I.SKILL_BOOK_BASE + i), ...OUTFITS.map((_, i) => I.OUTFIT_SET_BASE + i), ...MOUNTS.map((m) => mountItemId(m.id)), ...COMPANIONS.map((c) => companionItemId(c.id)), ...WINGS.map((w) => wingItemId(w.id)), bagId(5), I.EMBERSTONE, I.COMPASS, I.LAND_SURVEYOR, ...QUEST_ITEMS, I.WARDEN_SCROLL, I.HOLLOW_BONE, I.HOLLOW_SIGIL, I.TOTEM, I.REPAIR_KIT, ...POTIONS.map((p) => p.item), ...HOLLOW_KING_IDS, I.JEWEL_DAWN, I.JEWEL_RIFT, I.JEWEL_BLOOM, B.GRASS, B.LEAVES, B.BIRCH_LEAVES, B.SPRUCE_LEAVES, B.COBWEB, B.ICE, B.PACKED_ICE, B.DEEPSLATE, B.MYCELIUM, B.ACACIA_LEAVES, B.JUNGLE_LEAVES, B.DARK_OAK_LEAVES, B.CHERRY_LEAVES, ...groveLeaves(), B.FERN, B.COAL_ORE, B.LAPIS_ORE, B.IRON_ORE, B.GOLD_ORE, B.DIAMOND_ORE, B.EMERALD_ORE, B.REDSTONE_ORE, I.WATER_BUCKET, I.LAVA_BUCKET, I.SALT_BOTTLE, I.FRESH_BOTTLE, BUBBLE_BLOOM, I.ENCHANTED_BOOK, I.EXPERIENCE_BOTTLE]);
+    // Dawnwatch (see skillBooks.test.ts); the biggest bag from monsters and quests (see bags.test.ts); the jewels from monsters, chests and the arcanist (see jewels.test.ts); the mount horns from the ranger quartermaster (see mounts.test.ts); the armor and the weapons of the classes (in six tiers) from the drops of monsters and rifts, see gear.test.ts; the clothes of the classes are put on every new character of the class (see outfit.test.ts); the Land Surveyor from Tobin's hook (see landService.test.ts); the two halves of the Hollow Sigil from Tobin's shelves and the chests of the dungeons (see dungeonQuests.test.ts); the relics of the Hollow King from the king himself (see hollowKing.test.ts); the Rift Keys from the kills of the monsters of the land and the warden of a gauntlet (see gauntlet.test.ts); the Totem of Undying from the chests a sealed rift leaves (see totem.test.ts); the Repair Kit from the token shop only (see repairKit.test.ts and the server's repairKitShop.test.ts).
+    const wholeOnlyInCreative = new Set<number>([...TIER_ARMOR_NAMES.map((_, i) => 720 + i), ...Array.from({ length: TIER_WEAPON_COUNT }, (_, i) => TIER_WEAPON_BASE + i), ...OUTFIT_CLASSES.flatMap((c) => outfitItems(c)), ...SKILL_BOOKS.map((_, i) => I.SKILL_BOOK_BASE + i), ...OUTFITS.map((_, i) => I.OUTFIT_SET_BASE + i), ...MOUNTS.map((m) => mountItemId(m.id)), ...COMPANIONS.map((c) => companionItemId(c.id)), ...WINGS.map((w) => wingItemId(w.id)), bagId(5), I.EMBERSTONE, I.COMPASS, I.LAND_SURVEYOR, ...QUEST_ITEMS, I.WARDEN_SCROLL, I.HOLLOW_BONE, I.HOLLOW_SIGIL, ...Object.values<number>(RIFT_KEYS), I.TOTEM, I.REPAIR_KIT, ...POTIONS.map((p) => p.item), ...HOLLOW_KING_IDS, I.JEWEL_DAWN, I.JEWEL_RIFT, I.JEWEL_BLOOM, B.GRASS, B.LEAVES, B.BIRCH_LEAVES, B.SPRUCE_LEAVES, B.COBWEB, B.ICE, B.PACKED_ICE, B.DEEPSLATE, B.MYCELIUM, B.ACACIA_LEAVES, B.JUNGLE_LEAVES, B.DARK_OAK_LEAVES, B.CHERRY_LEAVES, ...groveLeaves(), B.FERN, B.COAL_ORE, B.LAPIS_ORE, B.IRON_ORE, B.GOLD_ORE, B.DIAMOND_ORE, B.EMERALD_ORE, B.REDSTONE_ORE, I.WATER_BUCKET, I.LAVA_BUCKET, I.SALT_BOTTLE, I.FRESH_BOTTLE, BUBBLE_BLOOM, I.ENCHANTED_BOOK, I.EXPERIENCE_BOTTLE]);
     const missing = [...ITEMS.values()].filter((i) => !have.has(i.id) && !wholeOnlyInCreative.has(i.id)).map((i) => `${i.name} (${i.id})`);
     expect(missing).toEqual([]);
   });

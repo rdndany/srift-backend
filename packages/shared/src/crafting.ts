@@ -1,7 +1,7 @@
 import { B, BB, BARREL, BEACON, BEEHIVE, BLAST_FURNACE, END_ROD, FLETCHING_TABLE, BREWING_STAND, CAULDRON, COMPOSTER, LECTERN, LOOM, SCAFFOLDING, SMITHING_TABLE, SMOKER, STONECUTTER, DIAMOND_BLOCK, EMERALD_BLOCK, GOLD_BLOCK, IRON_BLOCK, SOUL_SAND, BEYOND, BUILD_MATERIALS, CONNECT, DYE_NAMES, DRESS, GROVE, JOINERY, LOG_BLOCKS, woolColor, woolId, terracottaOf, TOOL_KINDS, TOOL_MATERIALS, campfireId, gateId, idByName, ladderId, MASONRY, slabId, stairId, trapdoorId, type ToolKind, type ToolMaterial } from './blocks';
-import { ARMOR_MATERIALS, type ArmorMaterial } from './armor';
+import { ARMOR_MATERIALS, ARMOR_TYPES, type ArmorMaterial, type ArmorType } from './armor';
 import { BEYOND_SHAPES } from './beyondBlocks';
-import { I, armorId, bagId, bedItemId, companionItemId, dyeId, getItem, necklaceId, ringId, toolId, wingItemId } from './items';
+import { I, TIERED_WEAPONS, armorId, bagId, bedItemId, companionItemId, dyeId, getItem, necklaceId, ringId, tierArmorId, tierWeaponId, toolId, weaponTier, wingItemId } from './items';
 import { ACCESSORY_MATERIALS } from './accessories';
 import type { ItemStack } from './inventory';
 
@@ -326,6 +326,28 @@ const ARMOR_PATTERNS: string[][] = [['MMM', 'M M'], ['M M', 'MMM', 'MMM'], ['MMM
 for (const material of ARMOR_MATERIALS) {
   ARMOR_PATTERNS.forEach((pattern, slotIndex) => shaped(armorId(slotIndex, material), 1, pattern, { M: ARMOR_PIECE[material] }));
 }
+// The armor of the classes (see armor.ts): a Common piece of the first four tiers can be made, the two highest are only found. What it is made of is the
+// tier's metal, in the shape of the kind: heavy armor is plate over a leather lining, medium armor is leather with plates riveted on, light armor is wool with
+// threads of the metal worked in.
+const TIER_METAL: readonly number[] = [B.COBBLE, I.IRON_INGOT, I.GOLD_INGOT, I.DIAMOND];
+const KIND_PATTERNS: Record<ArmorType, string[][]> = {
+  heavy: [['MMM', 'MLM'], ['M M', 'MLM', 'MMM'], ['MMM', 'MLM', 'M M'], ['M M', 'L L']],
+  medium: [['LML', 'L L'], ['L L', 'LML', 'LLL'], ['LML', 'L L', 'L L'], ['L L', 'M M']],
+  light: [['WMW', 'W W'], ['W W', 'WMW', 'WWW'], ['WMW', 'W W', 'W W'], ['W W', 'M M']],
+};
+TIER_METAL.forEach((metal, i) => {
+  for (const type of ARMOR_TYPES) {
+    KIND_PATTERNS[type].forEach((pattern, slotIndex) => {
+      shaped(tierArmorId(i + 1, type, slotIndex), 1, pattern, type === 'light' ? { M: metal, W: B.WOOL } : { M: metal, L: I.LEATHER });
+    });
+  }
+});
+// The class weapons of the next tier: the weapon of the tier below, reforged with three bars of the metal of the tier (two diamonds for the fourth).
+// (The Recruit ones are the plain recipes above.)
+const REFORGE: readonly (readonly number[])[] = [[I.IRON_INGOT, I.IRON_INGOT, I.IRON_INGOT], [I.GOLD_INGOT, I.GOLD_INGOT, I.GOLD_INGOT], [I.DIAMOND, I.DIAMOND]];
+for (const base of TIERED_WEAPONS) {
+  REFORGE.forEach((metal, i) => shapeless(tierWeaponId(base, i + 2), 1, [tierWeaponId(base, i + 1), ...metal]));
+}
 // A diving helmet and the air it burns. Both are made from what an island gives you: iron, sand smelted to glass, and kelp.
 shaped(I.DIVER_HELM, 1, ['I I', 'IGI'], { I: I.IRON_INGOT, G: B.GLASS });
 shaped(I.OXYGEN, 4, ['K', 'G'], { K: BB.kelp, G: B.GLASS });
@@ -461,6 +483,8 @@ export function craftMultiplier(grid: (ItemStack | null)[], recipe: Recipe): num
 export function findRecipe(grid: (ItemStack | null)[], w: number, h: number): Recipe | null {
   const ids = grid.map((s) => (s ? s.id : 0));
   const hit = findRecipeFor(ids, w, h);
+  // A weapon with stats or glyphs is not reforged: they would be lost. Only a plain one of the tier below goes in.
+  if (hit && weaponTier(hit.result.id) >= 2 && grid.some((s) => s && (s.gear || s.ench))) return null;
   if (hit) return hit;
   // Wool of any colour counts as plain wool when dyeing it (a bed still needs wool of one colour).
   const plain = ids.map((id) => (woolColor(id) > 0 ? B.WOOL : id));
